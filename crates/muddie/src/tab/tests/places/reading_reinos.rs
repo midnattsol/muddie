@@ -216,3 +216,19 @@ fn with_no_profile_the_plugins_choices_last_the_session() {
         Some(serde_json::json!("xp"))
     );
 }
+
+/// A room the game writes stuck to the prompt, its exits between brackets
+/// as some prompts end, is taken apart from it: shown and read as its own
+/// line, the prompt alone not read.
+#[test]
+fn a_room_stuck_to_the_prompt_is_its_own_line() {
+    let mut playing = Playing::start();
+    let said = playing.heard(&format!("{CAME}Anduar: Plaza Mayor [n,s]"));
+    assert_eq!(said, ["Anduar: Plaza Mayor [n,s]"]);
+    let shown = output_lines(playing.harness.state_mut().tab_mut());
+    assert_eq!(
+        shown.last().map(String::as_str),
+        Some("Anduar: Plaza Mayor [n,s]")
+    );
+    assert!(shown[shown.len() - 2].ends_with("Jgd:> "), "{shown:?}");
+}

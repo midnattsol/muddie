@@ -110,12 +110,14 @@ function prompt.rest(line)
     while true do
         local found = nil
         for _, one in known() do
-            if left:match(one.whole or one.alone) then
-                return ""
-            end
+            -- What follows the first end of it first: a prompt alone may
+            -- seem to end where a room's exits do, as "[n,s]".
             found = one.before and left:match(one.before)
             if found then
                 break
+            end
+            if left:match(one.whole or one.alone) then
+                return ""
             end
         end
         if not found then

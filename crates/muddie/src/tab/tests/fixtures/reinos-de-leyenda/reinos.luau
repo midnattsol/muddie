@@ -14,12 +14,12 @@
 --   keys.luau        keys as in VipMud
 --   sounds.luau      the sounds of ScriptsRL
 --
--- And what they share, which makes nothing by itself:
+-- And what they share, in lib, which makes nothing by itself:
 --
---   phrases.luau     what the game writes that the plugin knows by its words
---   prompt.luau      what a prompt is, and what is after it on its line
---   common.luau      the mode, whether a line is someone's words, lists
---   corrector.luau   what players write, as it is better read
+--   lib/phrases.luau     what the game writes that the plugin knows by its words
+--   lib/prompt.luau      what a prompt is, and what is after it on its line
+--   lib/common.luau      the mode, whether a line is someone's words, lists
+--   lib/corrector.luau   what players write, as it is better read
 --
 -- The gauges of life, energy and faith are among those of the editor.
 --
