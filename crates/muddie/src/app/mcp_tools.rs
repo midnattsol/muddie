@@ -63,7 +63,10 @@ impl App {
             if std::time::Instant::now() > one.until {
                 continue;
             }
-            let answer = self.do_asked(&one.tool, &one.arguments);
+            let answer = (self.do_asked(&one.tool, &one.arguments)).map(|said| match one.tool.ends_with("_list") {
+                true => crate::mcp::page(&said, one.arguments["from"].as_u64()),
+                false => said,
+            });
             let _ = one.answer.send(answer);
         }
     }
@@ -124,12 +127,28 @@ impl App {
         arguments: &Value,
         folder: &str,
     ) -> Result<String, String> {
+        let tab = &mut self.tabs[self.active];
+        // What changes a session says whose it is: the one on screen may
+        // not be the one the AI thinks.
+        let whose = match tab.profile_name() {
+            Some(profile) => format!(" (Profile {profile}.)"),
+            None => " (A session with no profile.)".to_owned(),
+        };
+        let changes = ["rule_set", "rule_remove", "script_set", "variable_set", "plugin_set", "luau_run"];
+        let done = Self::session_tool(tab, tool, arguments, folder);
+        match changes.contains(&tool) {
+            true => done.map(|said| said + &whose),
+            false => done,
+        }
+    }
+
+    /// What one tool of the session on screen does.
+    fn session_tool(tab: &mut crate::tab::Tab, tool: &str, arguments: &Value, folder: &str) -> Result<String, String> {
         let text = |name: &str| -> Result<String, String> {
             (arguments[name].as_str())
                 .map(str::to_owned)
                 .ok_or_else(|| format!("{tool} needs {name}"))
         };
-        let tab = &mut self.tabs[self.active];
         match tool {
             "rules_list" => tab.rules_listed(arguments["kind"].as_str()),
             "rule_get" => tab.rule_text(&text("kind")?, &text("name")?, folder),

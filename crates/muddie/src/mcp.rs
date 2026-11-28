@@ -22,7 +22,12 @@ pub fn tools() -> Value {
 }
 
 /// A tool as MCP lists it: what it only reads, and what takes away.
-fn tool(name: &str, about: &str, properties: Value, required: &[&str]) -> Value {
+fn tool(name: &str, about: &str, mut properties: Value, required: &[&str]) -> Value {
+    // A list may be long: it is given a page at a time.
+    if name.ends_with("_list") {
+        let from = json!({"type": "integer", "description": format!("the line to start from, 1 the first; a page is {PAGE} lines")});
+        properties["from"] = from;
+    }
     let input = json!({
         "type": "object",
         "properties": properties,
@@ -82,6 +87,7 @@ fn of_kind(kind: &Value, value: &Value) -> bool {
     let fits = match kind["type"].as_str() {
         Some("string") => value.is_string(),
         Some("boolean") => value.is_boolean(),
+        Some("integer") => value.as_u64().is_some_and(|number| number >= 1),
         Some("array") => (value.as_array())
             .is_some_and(|items| items.iter().all(|item| of_kind(&kind["items"], item))),
         _ => true,
@@ -101,7 +107,7 @@ fn of_muddie() -> Vec<Value> {
     vec![
         tool(
             "reference_get",
-            "The reference of this Muddie, as it is installed: scripting, the whole Luau API; types, its definitions; plugins, how to make one. Read it before writing rules or scripts.",
+            "The reference of this Muddie, as it is installed, in the player's language if it is written in it: scripting, the whole Luau API; types, its definitions; plugins, how to make one. Read it before writing rules or scripts.",
             json!({"part": {"type": "string", "enum": ["scripting", "types", "plugins"], "description": "which part"}}),
             &["part"],
         ),
@@ -254,12 +260,38 @@ fn of_session() -> Vec<Value> {
     ]
 }
 
-/// The reference of this Muddie, as it was built: what reference_get gives.
+/// How many lines of a list are given at once.
+pub const PAGE: usize = 200;
+
+/// The page of `listed` that starts at the line `from`, and where the next
+/// starts, if there is more.
+pub fn page(listed: &str, from: Option<u64>) -> String {
+    let lines: Vec<&str> = listed.lines().collect();
+    let start = (from.unwrap_or(1) as usize).saturating_sub(1);
+    if start == 0 && lines.len() <= PAGE {
+        return listed.to_owned();
+    }
+    let shown: Vec<&str> = lines.iter().skip(start).take(PAGE).copied().collect();
+    let next = start + shown.len();
+    let mut paged = shown.join("\n");
+    paged += &match next < lines.len() {
+        true => format!("\n(Lines {} to {next} of {}: the rest from {}.)", start + 1, lines.len(), next + 1),
+        false => format!("\n(Lines {} to {} of {}.)", (start + 1).min(lines.len()), lines.len(), lines.len()),
+    };
+    paged
+}
+
+/// The reference of this Muddie, as it was built: what reference_get gives,
+/// in the interface's language where there is one in it.
 pub fn reference(part: &str) -> Option<&'static str> {
-    match part {
-        "scripting" => Some(include_str!("../../../docs/scripting.md")),
-        "types" => Some(include_str!("../../../docs/muddie.d.luau")),
-        "plugins" => Some(include_str!("../../../docs/plugins.md")),
+    let languages = [("en".to_owned(), "en".to_owned()), ("es".to_owned(), "es".to_owned())];
+    let spanish = muddie_script::in_interface_language(&languages).is_some_and(|code| code == "es");
+    match (part, spanish) {
+        ("scripting", false) => Some(include_str!("../../../docs/scripting.md")),
+        ("scripting", true) => Some(include_str!("../../../docs/scripting.es.md")),
+        ("plugins", false) => Some(include_str!("../../../docs/plugins.md")),
+        ("plugins", true) => Some(include_str!("../../../docs/plugins.es.md")),
+        ("types", _) => Some(include_str!("../../../docs/muddie.d.luau")),
         _ => None,
     }
 }

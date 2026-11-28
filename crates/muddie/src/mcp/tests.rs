@@ -177,3 +177,24 @@ fn versions_are_agreed_and_lines_are_bounded() {
     assert_eq!(next_line(&mut input), Some(None));
     assert_eq!(next_line(&mut input), None);
 }
+
+/// A long list is given a page at a time, saying where the rest starts;
+/// the reference, in the interface's language where it is written in it.
+#[test]
+fn long_lists_come_in_pages_and_the_reference_in_the_language() {
+    let listed: Vec<String> = (1..=450).map(|at| format!("line {at}")).collect();
+    let listed = listed.join("\n");
+    let first = page(&listed, None);
+    assert_eq!(first.lines().count(), PAGE + 1);
+    assert!(first.ends_with("(Lines 1 to 200 of 450: the rest from 201.)"), "{first}");
+    let last = page(&listed, Some(401));
+    assert!(last.starts_with("line 401\n") && last.ends_with("(Lines 401 to 450 of 450.)"), "{last}");
+    assert_eq!(page("a\nb", None), "a\nb");
+    assert!(check("rules_list", &json!({"from": 0})).is_err());
+    assert!(check("rules_list", &json!({"from": 3})).is_ok());
+    muddie_script::set_interface_language("es");
+    assert!(reference("scripting").unwrap().starts_with("# Referencia de scripts"));
+    assert_ne!(reference("scripting"), Some(include_str!("../../../../docs/scripting.md")));
+    muddie_script::set_interface_language("en");
+    assert_eq!(reference("scripting"), Some(include_str!("../../../../docs/scripting.md")));
+}
