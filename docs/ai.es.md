@@ -3,9 +3,10 @@
 English: [ai.md](ai.md).
 
 Puedes pedirle a una IA que configure Muddie por ti, con tus palabras:
-"léeme la vida solo cuando baje del 30 %", "ponle Ctrl+Mayús+P a la paleta",
+"léeme la vida solo cuando baje del 30 %", "créame un perfil para Reinos de Leyenda", "ponle Ctrl+Mayús+P a la paleta",
 "hazme una macro que mande *sur* con el 2 del teclado numérico", "escríbeme
-un script que me avise cuando llegue un telepático". La IA cambia Muddie
+un script que me avise cuando llegue un telepático", "baja los sonidos de
+combate al 40". La IA cambia Muddie
 mientras está abierto, igual que lo harías tú, y Muddie comprueba cada
 cambio y te lo dice en voz alta.
 
@@ -65,16 +66,25 @@ argumento, `--mcp`.
 
 ## Qué puede hacer la IA
 
+Cada cosa se hace de una sola forma, y las herramientas se llaman igual:
+`_list` para ver lo que hay, `_get` para leer una cosa, `_set` para cambiarla
+o crearla, y `_remove` para quitarla.
+
 | Puede | Con las herramientas |
 |---|---|
+| Leer la referencia de este mismo Muddie: la API de scripts, sus tipos y cómo hacer un plugin | `reference_get` |
 | Ver y cambiar los ajustes: tema, idioma, voz, sonidos… | `settings_get`, `settings_set` |
-| Ver todos los atajos y ponerle otras teclas a uno | `shortcuts_get`, `shortcut_set` |
-| Ver y cambiar las reglas: triggers, alias, macros, temporizadores, indicadores | `rules_get`, `rules_set` |
-| Ver, leer y escribir tus scripts | `scripts_list`, `script_read`, `script_write` |
-| Ver los plugins y encenderlos o apagarlos | `plugins_list`, `plugin_switch` |
+| Ver todos los atajos y ponerle otras teclas a uno | `shortcuts_list`, `shortcut_set` |
+| Ver, cambiar y crear perfiles: servidor, puerto, personaje, codificación, reconexión, registros… | `profiles_list`, `profile_get`, `profile_set` |
+| Ver, cambiar, añadir y quitar reglas, de una en una: triggers, alias, macros, temporizadores, indicadores | `rules_list`, `rule_get`, `rule_set`, `rule_remove` |
+| Ver, leer y escribir tus scripts, y así montar tus propios módulos | `scripts_list`, `script_get`, `script_set` |
+| Ver y cambiar variables, donde los plugins guardan lo que eliges: un modo, el volumen de un grupo de sonidos… | `variables_list`, `variable_set` |
+| Ver los plugins y encenderlos o apagarlos | `plugins_list`, `plugin_set` |
+| Ver los sonidos que hay, para que los scripts los toquen | `sounds_list` |
+| Probar un poco de Luau, para ver qué da, antes de escribirlo en un script | `luau_run` |
 
-Las reglas, los scripts y los plugins son los de la sesión que tienes en
-pantalla, en su perfil.
+Las reglas, los scripts, las variables, los plugins y los sonidos son los de
+la sesión que tienes en pantalla, en su perfil.
 
 ## Qué lo hace seguro
 
@@ -86,16 +96,16 @@ pantalla, en su perfil.
   atajo no puede tener, reglas que no se pueden leer y scripts que no compilan
   se rechazan, diciendo por qué, y no cambia nada.
 - **Dicho en voz alta.** Cada cambio te lo dice, como "Una IA ha cambiado las
-  reglas.", y queda entre los mensajes de la campana.
-- **Los scripts se quedan en tu carpeta de scripts.** No se puede escribir un
-  script en ningún otro sitio.
+  reglas: macro Sur.", y queda entre los mensajes de la campana.
+- **Solo tú le das paso.** La IA no puede encenderse a sí misma, ni ver tus
+  contraseñas, que guarda el sistema.
+- **Los scripts se quedan en tu carpeta de scripts,** y el Luau que prueba la
+  IA corre encerrado, como todos los scripts: no puede tocar tus archivos.
 
 ## Cómo pedírselo bien
 
-La IA lo hace mejor si sabe cómo funcionan los scripts de Muddie. Dale la
-referencia, [scripting.es.md](scripting.es.md), o indícale
-`https://github.com/midnattsol/muddie/blob/main/docs/scripting.es.md`. Y
-luego:
+La IA lee la referencia del propio Muddie, de la misma versión que tienes,
+con `reference_get`: no tienes que darle nada. Y luego:
 
 - Dile lo que quieres, no cómo: "cuando mi vida baje del 30 %, dímelo,
   cortando lo que se esté diciendo".

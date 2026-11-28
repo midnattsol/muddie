@@ -129,7 +129,7 @@ local DOING: { [string]: () -> () } = {
         emit("reinos_history", "reply_to")
     end,
     f11 = function()
-        emit("reinos_mode", "next")
+        emit("reinos_next_mode")
     end,
     f12 = function()
         emit("reinos_quiet", true)

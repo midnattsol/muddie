@@ -435,33 +435,107 @@ fn an_ai_sets_up_muddie_while_it_is_let() {
     assert!(ok, "{said}");
     let (ok, said) = call("shortcut_set", json!({"name": "palette", "keys": ["p"]}));
     assert!(!ok, "{said}");
-    // Rules, read and put in place, saved.
-    let (ok, rules) = call("rules_get", json!({}));
-    assert!(ok, "{rules}");
-    let macro_rule = "[[macro]]\nname = \"Sur\"\nkey = \"numpad2\"\nsend = \"sur\"\n";
-    let with_macro = format!("{}\n{macro_rule}", rules.replace("macro = []\n", ""));
-    let (ok, said) = call("rules_set", json!({"rules": with_macro}));
+    // Rules, one at a time: added, changed, refused if unreadable, taken.
+    let sur = "name = \"Sur\"\nkey = \"numpad2\"\nsend = \"sur\"\n";
+    let (ok, said) = call("rule_set", json!({"kind": "macro", "rule": sur}));
+    assert!(ok && said.contains("added"), "{said}");
+    let (ok, said) = call(
+        "rule_set",
+        json!({"kind": "macro", "rule": sur.replace("\"sur\"", "\"s\"")}),
+    );
+    assert!(ok && said.contains("changed"), "{said}");
+    let norte = "name = \"Norte\"\nkey = \"numpad8\"\nsend = \"norte\"\n";
+    let (ok, said) = call("rule_set", json!({"kind": "macro", "rule": norte}));
     assert!(ok, "{said}");
-    let (ok, said) = call("rules_set", json!({"rules": "[[macro]]\nname = 3"}));
+    let (ok, said) = call("rule_set", json!({"kind": "macro", "rule": "name = 3"}));
+    assert!(!ok, "{said}");
+    let (ok, said) = call("rule_set", json!({"kind": "spell", "rule": sur}));
+    assert!(!ok, "{said}");
+    let (ok, listed) = call("rules_list", json!({}));
+    assert!(
+        ok && listed.contains("macro: Sur") && listed.contains("macro: Norte"),
+        "{listed}"
+    );
+    let (ok, got) = call("rule_get", json!({"kind": "macro", "name": "Sur"}));
+    assert!(ok && got.contains("send = \"s\""), "{got}");
+    let (ok, said) = call("rule_remove", json!({"kind": "macro", "name": "Norte"}));
+    assert!(ok, "{said}");
+    let (ok, said) = call("rule_remove", json!({"kind": "macro", "name": "Norte"}));
     assert!(!ok, "{said}");
     // Scripts: one that does not compile is not written, nor one outside.
     let (ok, said) = call(
-        "script_write",
+        "script_set",
         json!({"path": "ai/hi.luau", "code": "echo(\"hi\""}),
     );
     assert!(!ok && said.contains("Not written"), "{said}");
     let (ok, said) = call(
-        "script_write",
+        "script_set",
         json!({"path": "../out.luau", "code": "echo(1)"}),
     );
     assert!(!ok, "{said}");
-    let (ok, said) = call(
-        "script_write",
-        json!({"path": "ai/hi.luau", "code": "echo(\"hi\")"}),
-    );
+    let code = "vars.greeting = \"hi\"";
+    let (ok, said) = call("script_set", json!({"path": "ai/hi.luau", "code": code}));
     assert!(ok, "{said}");
     let (ok, listed) = call("scripts_list", json!({}));
     assert!(ok && listed.contains("ai/hi.luau"), "{listed}");
+    let (ok, got) = call("script_get", json!({"path": "ai/hi.luau"}));
+    assert!(ok && got == code, "{got}");
+    // Variables, set and read; Luau tried, and its errors told.
+    let (ok, said) = call("variable_set", json!({"name": "volume", "value": 40}));
+    assert!(ok, "{said}");
+    let (ok, listed) = call("variables_list", json!({}));
+    assert!(ok && listed.contains("volume = 40"), "{listed}");
+    let (ok, said) = call("luau_run", json!({"code": "echo(vars.volume + 2)"}));
+    assert!(ok && said.contains("42"), "{said}");
+    let (ok, said) = call("luau_run", json!({"code": "error(\"broken\")"}));
+    assert!(!ok && said.contains("broken"), "{said}");
+    // Sounds, by the names scripts play them by.
+    let sounds = profiles.sound_dirs(Some("Test"))[0].join("combat");
+    std::fs::create_dir_all(&sounds).unwrap();
+    std::fs::write(sounds.join("hit.ogg"), b"").unwrap();
+    let (ok, listed) = call("sounds_list", json!({}));
+    assert!(
+        ok && listed.contains("combat/hit.ogg") && !listed.lines().any(|line| line == "combat"),
+        "{listed}"
+    );
+    // Profiles: one made, one changed, its plugins left to plugin_set.
+    let (ok, said) = call(
+        "profile_set",
+        json!({"name": "Reinos", "changes": "host = \"reinosdeleyenda.es\"\nport = 23\n[session]\nreconnect = false\n"}),
+    );
+    assert!(ok && said.contains("made"), "{said}");
+    let (ok, got) = call("profile_get", json!({"name": "Reinos"}));
+    assert!(
+        ok && got.contains("reinosdeleyenda.es") && !got.contains("plugins_on"),
+        "{got}"
+    );
+    let (ok, said) = call(
+        "profile_set",
+        json!({"name": "Reinos", "changes": "plugins_on = [\"x\"]"}),
+    );
+    assert!(!ok, "{said}");
+    let (ok, said) = call(
+        "profile_set",
+        json!({"name": "Reinos", "changes": "colour = 1"}),
+    );
+    assert!(!ok, "{said}");
+    let (ok, listed) = call("profiles_list", json!({}));
+    assert!(
+        ok && listed.contains("Reinos: reinosdeleyenda.es:23"),
+        "{listed}"
+    );
+    let reinos = profiles.load("Reinos").unwrap();
+    assert!(!reinos.session.unwrap().reconnect);
+    // The player alone lets an AI in, or not.
+    let (ok, said) = call("settings_set", json!({"changes": "ai_setup = false"}));
+    assert!(!ok, "{said}");
+    let (ok, shown) = call("settings_get", json!({}));
+    assert!(
+        ok && !shown.contains("ai_setup") && !shown.contains("[shortcuts]"),
+        "{shown}"
+    );
+    let (ok, reference) = call("reference_get", json!({"part": "types"}));
+    assert!(ok && reference.contains("declare"), "{reference}");
     let (ok, plugins) = call("plugins_list", json!({}));
     assert!(ok, "{plugins}");
     // What it did is there, and was said.
@@ -475,7 +549,15 @@ fn an_ai_sets_up_muddie_while_it_is_let() {
         said.contains("An AI changed the settings: timestamps."),
         "{said}"
     );
-    assert!(said.contains("An AI changed the rules."), "{said}");
+    assert!(
+        said.contains("An AI changed the rules: macro Sur."),
+        "{said}"
+    );
+    assert!(
+        said.contains("An AI took away from the rules: macro Norte."),
+        "{said}"
+    );
+    assert!(said.contains("An AI made the profile Reinos."), "{said}");
     // The wrong key is refused.
     let wrong = {
         use std::io::{BufRead, Write};

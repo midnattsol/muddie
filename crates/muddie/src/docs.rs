@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 /// The documents, by their names, in English and in Spanish where there is
 /// a Spanish one.
-const DOCS: [(&str, &str); 6] = [
+const DOCS: [(&str, &str); 8] = [
     ("scripting.md", include_str!("../../../docs/scripting.md")),
     ("plugins.md", include_str!("../../../docs/plugins.md")),
     (
@@ -25,6 +25,8 @@ const DOCS: [(&str, &str); 6] = [
         "first-scripts.es.md",
         include_str!("../../../docs/first-scripts.es.md"),
     ),
+    ("ai.md", include_str!("../../../docs/ai.md")),
+    ("ai.es.md", include_str!("../../../docs/ai.es.md")),
 ];
 
 /// The fenced blocks of a document, each with what they are written in.

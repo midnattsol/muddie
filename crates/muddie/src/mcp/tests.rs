@@ -21,7 +21,19 @@ fn mcp_is_spoken_as_clients_expect() {
     assert_eq!(answer(&told, &door), None);
     let listed = answer(&message("tools/list", json!({})), &door).unwrap();
     let tools = listed["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 11);
+    assert_eq!(tools.len(), 21);
+    // One way to do each thing, named alike.
+    for tool in tools {
+        let name = tool["name"].as_str().unwrap();
+        let ending = name.rsplit('_').next().unwrap();
+        assert!(
+            ["list", "get", "set", "remove", "run"].contains(&ending),
+            "{name}"
+        );
+    }
+    // The reference it gives is this Muddie's.
+    assert!(reference("scripting").unwrap().contains("muddie."));
+    assert!(reference("types").unwrap().contains("declare"));
     for tool in tools {
         assert_eq!(tool["inputSchema"]["type"], "object", "{tool}");
         assert!(

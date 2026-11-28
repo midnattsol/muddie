@@ -2157,11 +2157,23 @@ msgstr ""
 msgid "Output"
 msgstr ""
 
-msgid "An AI changed the rules."
+#, python-brace-format
+msgid "An AI wrote the script {0}."
 msgstr ""
 
 #, python-brace-format
-msgid "An AI wrote the script {0}."
+msgid "An AI changed the rules: {0}."
+msgstr ""
+
+#, python-brace-format
+msgid "An AI took away from the rules: {0}."
+msgstr ""
+
+#, python-brace-format
+msgid "An AI changed the variable {0}."
+msgstr ""
+
+msgid "An AI ran Luau."
 msgstr ""
 
 msgid "At the left"
@@ -2526,6 +2538,14 @@ msgstr ""
 
 #, python-brace-format
 msgid "An AI changed the keys of {0}."
+msgstr ""
+
+#, python-brace-format
+msgid "An AI made the profile {0}."
+msgstr ""
+
+#, python-brace-format
+msgid "An AI changed the profile {0}."
 msgstr ""
 
 msgid "No profiles yet. A profile keeps a MUD's connection, scripts, map and layout."

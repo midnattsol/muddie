@@ -3,9 +3,9 @@
 Español: [ai.es.md](ai.es.md).
 
 You can ask an AI to set Muddie up for you, in your own words: "read my
-life aloud only when it is under 30 %", "give the palette Ctrl+Shift+P",
+life aloud only when it is under 30 %", "make me a profile for Reinos de Leyenda", "give the palette Ctrl+Shift+P",
 "make a macro that sends *sur* with keypad 2", "write me a script that
-warns me when a tell arrives". The AI changes Muddie while it is open, the
+warns me when a tell arrives", "turn the combat sounds down to 40". The AI changes Muddie while it is open, the
 way you would yourself, and Muddie checks each change and tells you about it
 aloud.
 
@@ -65,16 +65,25 @@ and its argument, `--mcp`.
 
 ## What the AI can do
 
+There is one way to do each thing, and the tools are named alike: `_list`
+to see what there is, `_get` to read one, `_set` to change or make one, and
+`_remove` to take one away.
+
 | It can | With the tools |
 |---|---|
+| Read this Muddie's own reference: the scripting API, its types, and how to make a plugin | `reference_get` |
 | Read and change the settings: theme, language, speech, sounds… | `settings_get`, `settings_set` |
-| Read every shortcut and give one other keys | `shortcuts_get`, `shortcut_set` |
-| Read and change the rules: triggers, aliases, macros, timers, gauges | `rules_get`, `rules_set` |
-| List, read and write your scripts | `scripts_list`, `script_read`, `script_write` |
-| See the plugins and switch them on or off | `plugins_list`, `plugin_switch` |
+| See every shortcut and give one other keys | `shortcuts_list`, `shortcut_set` |
+| See, change and make profiles: server, port, character, encoding, reconnecting, logs… | `profiles_list`, `profile_get`, `profile_set` |
+| See, change, add and take away rules, one at a time: triggers, aliases, macros, timers, gauges | `rules_list`, `rule_get`, `rule_set`, `rule_remove` |
+| See, read and write your scripts, and so make modules of your own | `scripts_list`, `script_get`, `script_set` |
+| See and change variables, where plugins keep what you choose: a mode, the volume of a group of sounds… | `variables_list`, `variable_set` |
+| See the plugins and switch them on or off | `plugins_list`, `plugin_set` |
+| See the sounds there are, to play them from scripts | `sounds_list` |
+| Try a little Luau, to see what it gives, before writing it into a script | `luau_run` |
 
-Rules, scripts and plugins are those of the session on screen, in its
-profile.
+Rules, scripts, variables, plugins and sounds are those of the session on
+screen, in its profile.
 
 ## What keeps it safe
 
@@ -85,16 +94,17 @@ profile.
 - **Checked as if you did it.** Settings that do not exist, keys a shortcut
   cannot have, rules that cannot be read, and scripts that do not compile are
   refused, with why, and nothing changes.
-- **Said aloud.** Each change is told to you, as "An AI changed the rules.",
-  and kept among the messages under the bell.
-- **Scripts stay in your scripts folder.** A script cannot be written
-  anywhere else.
+- **Said aloud.** Each change is told to you, as "An AI changed the rules:
+  macro Sur.", and kept among the messages under the bell.
+- **You alone let it in.** The AI cannot switch itself on, nor see your
+  passwords, which the system keeps.
+- **Scripts stay in your scripts folder,** and Luau the AI tries runs closed
+  in, as every script does: it cannot touch your files.
 
 ## Asking well
 
-The AI does better when it knows how Muddie's scripts work. Give it the
-reference, [scripting.md](scripting.md), or point it at
-`https://github.com/midnattsol/muddie/blob/main/docs/scripting.md`. Then:
+The AI reads Muddie's own reference, of the very version you have, with
+`reference_get`: you need not give it anything. Then:
 
 - Say what you want, not how: "when my life is under 30 %, say it, cutting
   in".

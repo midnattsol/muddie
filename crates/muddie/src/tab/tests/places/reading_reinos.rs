@@ -126,3 +126,46 @@ fn an_accented_target_is_known() {
     let said = playing.heard("Ángel llega desde el norte.");
     assert_eq!(said, ["Target here: Ángel, norte!"]);
 }
+
+/// The plugin's choices are its variables, seen from the first: whoever
+/// changes one, the player's alias or an AI over MCP, it is put in place at
+/// once, as typing it would.
+#[test]
+fn the_plugins_choices_follow_their_variables_whoever_changes_them() {
+    let mut harness = window(None);
+    let app = harness.state_mut().tab_mut();
+    app.voice.away = false;
+    reinos(app);
+    let listed = app.variables_listed();
+    assert!(listed.contains("reinos_mode = \"combat\""), "{listed}");
+    assert!(listed.contains("reinos_volume_combat = 1"), "{listed}");
+    app.voice.said.clear();
+    app.put_variable("reinos_mode", serde_json::json!("original"))
+        .unwrap();
+    let said = app.voice.said.join(" | ");
+    assert!(said.contains("Original."), "{said}");
+    // Original reads all: what is read short is switched off.
+    assert!(app.scripts.switches().tags.contains("reinos-brief"));
+    app.put_variable("reinos_volume_combat", serde_json::json!(0.4))
+        .unwrap();
+    let heard = app
+        .try_luau("echo(math.round(sounds.volume(\"combat\") * 100))")
+        .unwrap();
+    assert_eq!(heard, "40");
+    // The alias keeps it the same way, and says what it put.
+    app.voice.said.clear();
+    app.input = "volumen combate 70".into();
+    app.submit();
+    app.run_actions();
+    assert!(
+        app.voice.said.join(" ").contains("70"),
+        "{:?}",
+        app.voice.said
+    );
+    let heard = app
+        .try_luau(
+            "echo(`{vars.reinos_volume_combat} {math.round(sounds.volume(\"combat\") * 100)}`)",
+        )
+        .unwrap();
+    assert_eq!(heard, "0.7 70");
+}

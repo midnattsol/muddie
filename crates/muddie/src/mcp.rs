@@ -14,68 +14,178 @@ use serde_json::{Value, json};
 
 pub mod listen;
 
-/// What an AI can do, with what each needs, as MCP lists them.
+/// What an AI can do, with what each needs, as MCP lists them. One way to
+/// do each thing, named alike: `things_list`, `thing_get`, `thing_set`,
+/// `thing_remove`.
 pub fn tools() -> Value {
-    let none = json!({"type": "object", "properties": {}});
-    let tool = |name: &str, about: &str, input: Value| json!({"name": name, "description": about, "inputSchema": input});
-    let text = |about: &str| json!({"type": "string", "description": about});
-    json!([
+    Value::Array([of_muddie(), of_rules(), of_session()].concat())
+}
+
+/// A tool as MCP lists it.
+fn tool(name: &str, about: &str, properties: Value, required: &[&str]) -> Value {
+    let input = json!({"type": "object", "properties": properties, "required": required});
+    json!({"name": name, "description": about, "inputSchema": input})
+}
+
+fn text(about: &str) -> Value {
+    json!({"type": "string", "description": about})
+}
+
+/// What is of Muddie as a whole: its reference, settings, shortcuts and
+/// profiles.
+fn of_muddie() -> Vec<Value> {
+    vec![
+        tool(
+            "reference_get",
+            "The reference of this Muddie, as it is installed: scripting, the whole Luau API; types, its definitions; plugins, how to make one. Read it before writing rules or scripts.",
+            json!({"part": {"type": "string", "enum": ["scripting", "types", "plugins"]}}),
+            &["part"],
+        ),
         tool(
             "settings_get",
-            "Muddie's settings, as TOML: theme, language, speech, sounds, and the rest.",
-            none.clone()
+            "Muddie's settings, as TOML: theme, language, speech, sounds and the rest. The keys of shortcuts are not among them: shortcuts_list.",
+            json!({}),
+            &[],
         ),
         tool(
             "settings_set",
             "Changes some settings: a TOML of only the keys to change, as settings_get writes them. Checked as Muddie reads them; nothing changes if one is wrong.",
-            json!({"type": "object", "properties": {"changes": text("TOML with the keys to change")}, "required": ["changes"]})
+            json!({"changes": text("TOML with the keys to change")}),
+            &["changes"],
         ),
         tool(
-            "shortcuts_get",
+            "shortcuts_list",
             "Every shortcut: its name, where it works, what it does and its keys.",
-            none.clone()
+            json!({}),
+            &[],
         ),
         tool(
             "shortcut_set",
             "Gives a shortcut other keys, as \"ctrl+shift+p\" or \"numpad8\"; none to leave it with none. Keys it cannot have are refused, with why.",
-            json!({"type": "object", "properties": {"name": text("the shortcut's name, from shortcuts_get"), "keys": {"type": "array", "items": {"type": "string"}}}, "required": ["name", "keys"]})
+            json!({"name": text("its name, from shortcuts_list"), "keys": {"type": "array", "items": {"type": "string"}}}),
+            &["name", "keys"],
         ),
         tool(
-            "rules_get",
-            "The rules of the session on screen, as its rules.toml: triggers, aliases, macros, timers, gauges and folders.",
-            none.clone()
+            "profiles_list",
+            "The saved profiles: a MUD each, with where it connects.",
+            json!({}),
+            &[],
         ),
         tool(
-            "rules_set",
-            "Puts these rules, the whole rules.toml as rules_get gives it, in place of the session's: checked first, saved and run at once.",
-            json!({"type": "object", "properties": {"rules": text("the whole rules.toml")}, "required": ["rules"]})
+            "profile_get",
+            "A profile, as TOML: server, port, encryption, character, encoding, language, and its session's preferences. Its password is kept by the system, never here; its plugins are switched with plugin_set.",
+            json!({"name": text("the profile's name")}),
+            &["name"],
         ),
+        tool(
+            "profile_set",
+            "Changes a profile, or makes it if there is none of that name: a TOML of only the keys to change, as profile_get writes them. A session playing with it takes it on reconnecting.",
+            json!({"name": text("the profile's name"), "changes": text("TOML with the keys to change")}),
+            &["name", "changes"],
+        ),
+    ]
+}
+
+/// The rules of the session on screen, one at a time.
+fn of_rules() -> Vec<Value> {
+    let kind = json!({"type": "string", "enum": ["trigger", "alias", "macro", "timer", "gauge"]});
+    let folder = text("its folder, as rules_list shows it; none for the top");
+    vec![
+        tool(
+            "rules_list",
+            "The rules of the session on screen: triggers, aliases, macros, timers and gauges, a line each, with its kind, folder and name.",
+            json!({"kind": kind.clone()}),
+            &[],
+        ),
+        tool(
+            "rule_get",
+            "One rule, as its TOML: what it matches or is bound to, what it does, its folder and tags.",
+            json!({"kind": kind.clone(), "name": text("its name"), "folder": folder.clone()}),
+            &["kind", "name"],
+        ),
+        tool(
+            "rule_set",
+            "Puts one rule in place of the one of its folder and name, or adds it: its TOML as rule_get gives it. Checked first, saved, and run at once.",
+            json!({"kind": kind.clone(), "rule": text("the rule's TOML")}),
+            &["kind", "rule"],
+        ),
+        tool(
+            "rule_remove",
+            "Takes one rule away.",
+            json!({"kind": kind, "name": text("its name"), "folder": folder}),
+            &["kind", "name"],
+        ),
+    ]
+}
+
+/// What else is of the session on screen, in its profile.
+fn of_session() -> Vec<Value> {
+    vec![
         tool(
             "scripts_list",
             "The Luau scripts of the session's profile, by their paths inside its scripts folder.",
-            none.clone()
+            json!({}),
+            &[],
         ),
         tool(
-            "script_read",
-            "The code of one of those scripts.",
-            json!({"type": "object", "properties": {"path": text("its path, as scripts_list gives it")}, "required": ["path"]})
+            "script_get",
+            "The code of one script.",
+            json!({"path": text("its path, as scripts_list gives it")}),
+            &["path"],
         ),
         tool(
-            "script_write",
-            "Writes a script, new or not, and runs the scripts again. Its code is checked first; one that does not compile is not written. The API is in https://github.com/midnattsol/muddie/blob/main/docs/scripting.md",
-            json!({"type": "object", "properties": {"path": text("a path inside the scripts folder, ending in .luau"), "code": text("its Luau code")}, "required": ["path", "code"]})
+            "script_set",
+            "Writes a script, new or not, and runs the scripts again. Its code is checked first; one that does not compile is not written.",
+            json!({"path": text("a path inside the scripts folder, ending in .luau"), "code": text("its Luau code")}),
+            &["path", "code"],
+        ),
+        tool(
+            "variables_list",
+            "What scripts and plugins keep, as variables: a plugin's choices are among them, as the volume of its sounds or its mode.",
+            json!({}),
+            &[],
+        ),
+        tool(
+            "variable_set",
+            "Sets a variable to a value, as JSON; null forgets it. Scripts that listen to it are told.",
+            json!({"name": text("its name"), "value": {"description": "its value, as JSON"}}),
+            &["name", "value"],
         ),
         tool(
             "plugins_list",
             "The plugins there are for the session's profile, and which are on.",
-            none.clone()
+            json!({}),
+            &[],
         ),
         tool(
-            "plugin_switch",
+            "plugin_set",
             "Switches a plugin on or off in the session's profile.",
-            json!({"type": "object", "properties": {"name": text("its name, from plugins_list"), "on": {"type": "boolean"}}, "required": ["name", "on"]})
+            json!({"name": text("its name, from plugins_list"), "on": {"type": "boolean"}}),
+            &["name", "on"],
         ),
-    ])
+        tool(
+            "sounds_list",
+            "The sound files there are for the session's profile, by the names scripts play them by.",
+            json!({}),
+            &[],
+        ),
+        tool(
+            "luau_run",
+            "Runs Luau in the session, to try what the API does or gives: what it prints is the answer. Not a way to set things up: what is set this way is not kept as a script is.",
+            json!({"code": text("Luau code")}),
+            &["code"],
+        ),
+    ]
+}
+
+/// The reference of this Muddie, as it was built: what reference_get gives.
+pub fn reference(part: &str) -> Option<&'static str> {
+    match part {
+        "scripting" => Some(include_str!("../../../docs/scripting.md")),
+        "types" => Some(include_str!("../../../docs/muddie.d.luau")),
+        "plugins" => Some(include_str!("../../../docs/plugins.md")),
+        _ => None,
+    }
 }
 
 /// Where Muddie, while it listens, leaves where and with what key.
@@ -122,7 +232,7 @@ pub fn answer(message: &Value, door: &Path) -> Option<Value> {
                 "protocolVersion": version,
                 "capabilities": {"tools": {}},
                 "serverInfo": {"name": "muddie", "version": crate::plugins::version::CURRENT},
-                "instructions": "Muddie is a MUD client. These tools change it while it is open, as its player would; each change is said to the player.",
+                "instructions": "Muddie is an accessible MUD client, much used by blind players. These tools change it while it is open, as its player would: each change is checked as Muddie checks the player's, and said to the player. Read reference_get before writing rules or scripts, and read what there is before changing it.",
             })
         }
         "ping" => json!({}),

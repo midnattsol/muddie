@@ -62,7 +62,7 @@ on("gmcp", "Char.Status", function()
         speak(said)
     end
     if change <= -BIG_HIT and common.mode() == "xp" then
-        emit("reinos_mode", "combat")
+        vars.reinos_mode = "combat"
     end
 end)
 

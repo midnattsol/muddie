@@ -3371,9 +3371,29 @@ msgstr "Una IA ha cambiado los ajustes: {0}."
 msgid "An AI changed the keys of {0}."
 msgstr "Una IA ha cambiado las teclas de {0}."
 
-msgid "An AI changed the rules."
-msgstr "Una IA ha cambiado las reglas."
-
 #, python-brace-format
 msgid "An AI wrote the script {0}."
 msgstr "Una IA ha escrito el script {0}."
+
+#, python-brace-format
+msgid "An AI changed the rules: {0}."
+msgstr "Una IA ha cambiado las reglas: {0}."
+
+#, python-brace-format
+msgid "An AI took away from the rules: {0}."
+msgstr "Una IA ha quitado de las reglas: {0}."
+
+#, python-brace-format
+msgid "An AI changed the variable {0}."
+msgstr "Una IA ha cambiado la variable {0}."
+
+msgid "An AI ran Luau."
+msgstr "Una IA ha ejecutado Luau."
+
+#, python-brace-format
+msgid "An AI made the profile {0}."
+msgstr "Una IA ha creado el perfil {0}."
+
+#, python-brace-format
+msgid "An AI changed the profile {0}."
+msgstr "Una IA ha cambiado el perfil {0}."

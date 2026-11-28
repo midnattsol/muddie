@@ -347,8 +347,13 @@ players who listen.
 - **Tell the player a thing once.** Some things the player must know, such as
   a module to switch on in the game or a newer map. Say each of them once.
   Remember in `vars` that you said it, if it should stay said.
-- **Remember the player's choices in `vars`**, under names that belong to the
-  plugin, such as `vars.example_learning`.
+- **Keep each of the player's choices in one variable, and follow it.** Use a
+  name that belongs to the plugin, such as `vars.example_volume`. Set it when
+  the plugin starts, if it is not set, so that the player and their AI see it
+  among the variables. Put the choice in place in `on("var")`, not in the
+  alias that changes it: then it works the same whoever changes it, the
+  player's alias, another script, or the player's AI
+  (see [ai.md](ai.md)).
 - **Leave the player's keys alone.** A plugin for a MUD does not change
   Muddie's keys: the player learns them once, for every MUD. Keys go in a
   plugin of their own, which the player chooses (see

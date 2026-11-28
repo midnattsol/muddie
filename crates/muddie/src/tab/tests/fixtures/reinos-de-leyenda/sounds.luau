@@ -7,7 +7,8 @@
 -- On by default with a screen reader, off without: switched with the alias
 -- "sonidos" or from the palette, and remembered. Each group of sounds has
 -- its own volume, from 0 to 100, remembered: "volumen alertas 40"; with no
--- figure, it is said.
+-- figure, it is said. It is kept, from 0 to 1, in vars.reinos_volume_alerts
+-- and the like, and heard at once whoever changes it.
 --
 --   alerts      life under 50, 30 and 10 %, again and again until it
 --               comes back up
@@ -90,14 +91,34 @@ local function play(cue: string, options: { [string]: any }?)
     return nil
 end
 
+local VOLUMED = { "alerts", "combat", "messages", "movement", "ambient" }
+
+-- Puts the volume of a group as it is kept, from 0 to 1, in
+-- vars.reinos_volume_<group>.
+local function volume_of(group: string)
+    local volume = vars[`reinos_volume_{group}`]
+    if type(volume) == "number" then
+        sounds.volume(group, math.clamp(volume, 0, 1))
+    end
+end
+
 -- Puts the volume of each group as the player left it.
 local function volumes()
-    for _, group in { "alerts", "combat", "messages", "movement", "ambient" } do
-        local volume = vars[`reinos_volume_{group}`]
-        if type(volume) == "number" then
-            sounds.volume(group, volume)
-        end
+    for _, group in VOLUMED do
+        volume_of(group)
     end
+end
+
+-- Whoever changes a volume, the alias below or the player's AI, it is
+-- heard at once. Kept from the first, so that it is seen among the
+-- variables.
+for _, group in VOLUMED do
+    if vars[`reinos_volume_{group}`] == nil then
+        vars[`reinos_volume_{group}`] = sounds.volume(group)
+    end
+    on("var", `reinos_volume_{group}`, function()
+        volume_of(group)
+    end)
 end
 
 local function set_on(now: boolean)
@@ -155,12 +176,11 @@ alias("^volumen (\\S+) ?(\\d*)$", function(m)
         })
         return
     end
-    if m[2] ~= "" then
-        local volume = math.clamp(tonumber(m[2]) or 100, 0, 100) / 100
-        vars[`reinos_volume_{group}`] = volume
-        sounds.volume(group, volume)
-    end
     local now = math.floor(sounds.volume(group) * 100 + 0.5)
+    if m[2] ~= "" then
+        now = math.clamp(tonumber(m[2]) or 100, 0, 100)
+        vars[`reinos_volume_{group}`] = now / 100
+    end
     speak({ en = `Volume of {m[1]}: {now}.`, es = `Volumen de {m[1]}: {now}.` })
 end, { place = `{PLACE}/Volume` })
 

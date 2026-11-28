@@ -10,12 +10,13 @@
 --
 -- And the game read aloud or not at all, apart from the mode.
 --
--- The mode is changed from the palette, with the alias
--- "modo" (the next, or "modo xp"), or with a key of keys.luau; it is said
--- once as it changes, and remembered. The other scripts of the plugin read
--- it, vars.reinos_mode, and ask for another with emit("reinos_mode", name):
--- a big hit leaves xp, being attacked leaves idle. What is read short is so
--- while the tag "reinos-brief" is on, which original switches off.
+-- The mode is vars.reinos_mode, remembered: whoever changes it, the
+-- palette, the alias "modo" (the next, or "modo xp"), another script of the
+-- plugin, or the player's AI, it is put in place and said once as it
+-- changes. A big hit leaves xp, being attacked leaves idle. The next mode
+-- is asked for with emit("reinos_next_mode"), as the key of keys.luau
+-- does. What is read short is so while the tag "reinos-brief" is on, which
+-- original switches off.
 
 local MODES = { "original", "combat", "xp", "idle" }
 local NAMES = {
@@ -55,17 +56,10 @@ local function apply(mode: string)
     end
 end
 
--- Puts a mode, and says it once.
+-- Chooses a mode: put in place as the variable changes, below.
 local function choose_mode(mode: string)
-    if not NAMES[mode] then
-        return
-    end
-    local before = current()
-    vars[KEPT] = mode
-    apply(mode)
-    if mode ~= before then
-        emit("reinos_event", { kind = "mode", mode = mode })
-        speak({ en = `Mode: {NAMES[mode].en}.`, es = `Modo: {NAMES[mode].es}.` }, { aloud = "cut" })
+    if NAMES[mode] then
+        vars[KEPT] = mode
     end
 end
 
@@ -81,7 +75,22 @@ local function next_mode()
     choose_mode(MODES[1])
 end
 
-apply(current())
+-- The mode put in place, and said once, as the variable changes. Kept
+-- from the first, so that it is seen among the variables.
+if vars[KEPT] == nil then
+    vars[KEPT] = "combat"
+end
+local shown = current()
+apply(shown)
+on("var", KEPT, function()
+    local mode = current()
+    apply(mode)
+    if mode ~= shown then
+        shown = mode
+        emit("reinos_event", { kind = "mode", mode = mode })
+        speak({ en = `Mode: {NAMES[mode].en}.`, es = `Modo: {NAMES[mode].es}.` }, { aloud = "cut" })
+    end
+end)
 
 action({ en = "Next way of playing (mode)", es = "Siguiente modo de juego" }, next_mode)
 
@@ -98,13 +107,7 @@ alias("^modo (\\w+)$", function(m)
     end
 end, { place = "Reinos de Leyenda/Modes/Choose" })
 
-on("emit", "reinos_mode", function(mode)
-    if mode == "next" then
-        next_mode()
-    elseif type(mode) == "string" then
-        choose_mode(mode)
-    end
-end)
+on("emit", "reinos_next_mode", next_mode)
 
 -- What mode it is, without changing it.
 alias("^modo\\?$", function()

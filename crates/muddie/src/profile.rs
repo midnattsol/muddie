@@ -325,7 +325,7 @@ impl Profiles {
 
 /// Goes through what is in a folder and in the folders in it, the folders
 /// too.
-fn walk(dir: &Path, found: &mut impl FnMut(&Path)) {
+pub(crate) fn walk(dir: &Path, found: &mut impl FnMut(&Path)) {
     for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let path = entry.path();
         found(&path);

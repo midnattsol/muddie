@@ -115,7 +115,7 @@ end
 -- Attacked while idle: back to combat.
 trigger(phrases.attacked, function()
     if common.mode() == "idle" then
-        emit("reinos_mode", "combat")
+        vars.reinos_mode = "combat"
     end
 end, { place = "Reinos de Leyenda/History/Attacked" })
 

@@ -350,8 +350,12 @@ quien escucha.
 - **Avisa al jugador una sola vez.** Hay cosas que el jugador tiene que saber,
   como un módulo que activar en el juego o un mapa más nuevo. Díselas una vez.
   Guarda en `vars` que ya lo dijiste, si debe quedar dicho.
-- **Guarda en `vars` lo que elige el jugador**, con nombres propios del
-  plugin, como `vars.example_learning`.
+- **Guarda cada cosa que elige el jugador en una variable, y síguela.** Usa
+  un nombre propio del plugin, como `vars.example_volume`. Dale valor al
+  arrancar el plugin, si no lo tiene, para que el jugador y su IA la vean
+  entre las variables. Aplica lo elegido en `on("var")`, no en el alias que
+  lo cambia: así funciona igual lo cambie quien lo cambie, el alias del
+  jugador, otro script o la IA del jugador (mira [ai.es.md](ai.es.md)).
 - **No toques las teclas del jugador.** El plugin de un MUD no cambia las
   teclas de Muddie: el jugador se las aprende una vez, para todos los MUD.
   Las teclas van en un plugin propio, que elige el jugador (mira
