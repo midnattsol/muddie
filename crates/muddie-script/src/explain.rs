@@ -151,13 +151,19 @@ impl Engine {
                     .unwrap_or_default(),
             )
         };
-        let named = |call: &String| match short {
-            "" => self.is_there(call),
-            short => {
-                call == short
-                    || call.ends_with(&format!(".{short}"))
-                    || call.ends_with(&format!(":{short}"))
-            }
+        // Unnamed, it is the one call of the line to what there is, if it
+        // has but one: else it is not guessed at.
+        if short.is_empty() {
+            let there: Vec<&String> = calls.iter().filter(|call| self.is_there(call)).collect();
+            return match there.as_slice() {
+                [one] => (*one).clone(),
+                _ => String::new(),
+            };
+        }
+        let named = |call: &String| {
+            call == short
+                || call.ends_with(&format!(".{short}"))
+                || call.ends_with(&format!(":{short}"))
         };
         (calls.iter().find(|call| named(call)).cloned()).unwrap_or_else(|| short.to_owned())
     }

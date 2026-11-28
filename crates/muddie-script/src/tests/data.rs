@@ -565,6 +565,14 @@ fn what_cannot_come_back_the_same_is_refused_and_shared_data_is_each_ones() {
             "a variable is named by text, not by number",
         ),
         (
+            r#"local t = {} t.me = t vars.t = t"#,
+            "vars.t: a table too deep, or one in itself",
+        ),
+        (
+            r#"local t = {} t[1] = t store.t = t"#,
+            "store.t: a table too deep, or one in itself",
+        ),
+        (
             r#"gmcp.send("Core.Hello", {[1] = "a", [3] = "c"})"#,
             "cannot be sent",
         ),

@@ -134,3 +134,47 @@ fn what_a_setting_may_not_be_is_said() {
         assert!(error_text(&actions).contains(said), "{code}: {actions:?}");
     }
 }
+
+/// What the audit found of settings: two scripts of one plugin declaring
+/// one; a plugin with a dot in its name; 3 and 3.0; nil for the default;
+/// steps; the name define; going through the store.
+#[test]
+fn settings_hold_up_at_their_edges() {
+    let mut engine = super::engine("");
+    engine.know_place("/p/R.L/a.luau", "R.L/a", Some("R.L"));
+    engine.know_place("/p/R.L/b.luau", "R.L/b", Some("R.L"));
+    let spec = r#"{kind = "number", default = 3, min = 0, max = 10, label = "V"}"#;
+    engine.exec("/p/R.L/a.luau", &format!(r#"settings.define("v", {spec}) on("setting", "v", function(v, n) echo(`{{n}} {{v}}`) end)"#));
+    engine.exec("/p/R.L/b.luau", &format!(r#"settings.define("v", {spec})"#));
+    engine.unload("/p/R.L/b.luau");
+    assert_eq!(engine.settings_declared().len(), 1, "a's goes on");
+    // 3.0 is 3: nothing changes, and nothing is told.
+    engine
+        .change_setting("R.L", "v", serde_json::json!(3.0))
+        .unwrap();
+    engine
+        .change_setting("R.L", "v", serde_json::json!(7))
+        .unwrap();
+    engine.exec("/p/R.L/a.luau", "settings.v = nil");
+    assert_eq!(echoed(&mut engine), ["v 7", "v 3"]);
+    for (code, said) in [
+        ("settings.v = 3.5", "in steps of 1"),
+        (
+            r#"settings.define("define", {kind = "switch", default = true, label = "D"})"#,
+            "cannot be called define",
+        ),
+        (
+            r#"settings.define("w", {kind = "number", default = 1, min = 0, max = 9, step = 0, label = "W"})"#,
+            "step is more than 0",
+        ),
+    ] {
+        engine.exec("/p/R.L/a.luau", code);
+        let actions = engine.take_actions();
+        assert!(error_text(&actions).contains(said), "{code}: {actions:?}");
+    }
+    engine.exec(
+        "/p/R.L/a.luau",
+        "store.a = 1 store.b = 2 local n = 0 for _ in store do n += 1 end echo(n)",
+    );
+    assert_eq!(echoed(&mut engine), ["2"]);
+}

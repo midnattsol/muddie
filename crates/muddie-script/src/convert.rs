@@ -213,7 +213,14 @@ fn copied(lua: &Lua, value: &Value, depth: usize) -> mlua::Result<Value> {
 /// numbered from 1 without gaps, or names that are text; numbers that are
 /// numbers; no functions. What is wrong with it, if anything.
 pub(super) fn keepable(value: &Value) -> Result<(), String> {
+    keepable_within(value, 0)
+}
+
+fn keepable_within(value: &Value, depth: usize) -> Result<(), String> {
     match value {
+        Value::Table(_) if depth > 64 => {
+            Err("a table too deep, or one in itself, cannot be kept".to_owned())
+        }
         Value::Nil | Value::Boolean(_) | Value::Integer(_) | Value::String(_) => Ok(()),
         Value::Number(number) if number.is_finite() => Ok(()),
         Value::Number(_) => Err("a number that is not one, or endless, cannot be kept".to_owned()),
@@ -232,7 +239,7 @@ pub(super) fn keepable(value: &Value) -> Result<(), String> {
                         ));
                     }
                 }
-                keepable(&inner)?;
+                keepable_within(&inner, depth + 1)?;
             }
             numbers.sort_unstable();
             let listed = numbers

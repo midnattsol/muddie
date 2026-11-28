@@ -66,10 +66,14 @@ impl Declared {
             }
             ("number", serde_json::Value::Number(number)) => {
                 let number = number.as_f64().unwrap_or(f64::NAN);
-                let (least, most, _) = self.range.unwrap_or((f64::MIN, f64::MAX, 1.0));
-                match number.is_finite() && (least..=most).contains(&number) {
+                let (least, most, step) = self.range.unwrap_or((f64::MIN, f64::MAX, 1.0));
+                let steps = (number - least) / step;
+                let on_a_step = (steps - steps.round()).abs() < 1e-6;
+                match number.is_finite() && (least..=most).contains(&number) && on_a_step {
                     true => Ok(()),
-                    false => Err(format!("{name} is a number from {least} to {most}")),
+                    false => Err(format!(
+                        "{name} is a number from {least} to {most}, in steps of {step}"
+                    )),
                 }
             }
             (kind, _) => Err(format!(
@@ -154,8 +158,12 @@ impl State {
     }
 
     /// The setting of `group` called `name`, if it was declared.
+    /// Several scripts of one plugin may declare it: the last to do so,
+    /// and when it goes, the one before.
     fn declared(&self, group: &str, name: &str) -> Option<&Declared> {
-        (self.declared_settings.iter()).find(|known| known.group == group && known.name == name)
+        (self.declared_settings.iter())
+            .rev()
+            .find(|known| known.group == group && known.name == name)
     }
 
     /// What a setting is now: as it was chosen, else its default.
@@ -179,16 +187,29 @@ impl State {
             .declared(group, name)
             .ok_or_else(|| format!("{group} has no setting {name}"))?
             .clone();
+        // Nothing puts it back as it is until chosen.
+        let value = match value {
+            serde_json::Value::Null => declared.default.clone(),
+            value => value,
+        };
         declared.check(&value)?;
-        if self.setting_now(&declared) == value {
+        if same(&self.setting_now(&declared), &value) {
             return Ok(());
         }
         self.keep(group, "settings", name, Some(value))?;
-        let key = setting_key(group, name);
-        if !self.settings_changed.contains(&key) {
-            self.settings_changed.push(key);
+        let changed = (group.to_owned(), name.to_owned());
+        if !self.settings_changed.contains(&changed) {
+            self.settings_changed.push(changed);
         }
         Ok(())
+    }
+}
+
+/// Whether two values are the same setting: 3 and 3.0 are.
+fn same(one: &serde_json::Value, other: &serde_json::Value) -> bool {
+    match (one.as_f64(), other.as_f64()) {
+        (Some(one), Some(other)) => one == other,
+        _ => one == other,
     }
 }
 
@@ -241,15 +262,10 @@ impl Engine {
     }
 
     /// Tells the handlers of the settings changed.
-    pub(crate) fn tell_settings_changed(&self, changed: Vec<String>) {
-        for key in changed {
-            let listeners = self.state.borrow().listeners(&key);
-            let Some((group, name)) = key
-                .strip_prefix("setting ")
-                .and_then(|rest| rest.split_once('.'))
-            else {
-                continue;
-            };
+    pub(crate) fn tell_settings_changed(&self, changed: Vec<(String, String)>) {
+        for (group, name) in changed {
+            let (group, name) = (group.as_str(), name.as_str());
+            let listeners = self.state.borrow().listeners(&setting_key(group, name));
             let value = {
                 let state = self.state.borrow();
                 state
@@ -281,11 +297,15 @@ fn install_settings(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()> {
         "define",
         lua.create_function(move |lua, (name, spec): (String, Table)| {
             crate::api::named(&name, "a setting")?;
+            if name == "define" {
+                return Err(mlua::Error::runtime("a setting cannot be called define"));
+            }
             let declared = declared_of(&shared.borrow(), &name, &spec)?;
             let mut state = shared.borrow_mut();
-            state
-                .declared_settings
-                .retain(|known| known.group != declared.group || known.name != name);
+            // Its own declared again is replaced; another script's stays.
+            state.declared_settings.retain(|known| {
+                known.group != declared.group || known.name != name || known.owner != declared.owner
+            });
             let now = state.setting_now(&declared);
             state.declared_settings.push(declared);
             lua.to_value(&now)
@@ -355,6 +375,19 @@ fn install_store(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()> {
                 .map_err(mlua::Error::runtime)
         })?,
     )?;
+    let shared = Rc::clone(state);
+    meta.set(
+        "__iter",
+        lua.create_function(move |lua, _: Table| {
+            let state = shared.borrow();
+            let kept = state
+                .kept(&state.group(), "store")
+                .cloned()
+                .unwrap_or_default();
+            let next: Function = lua.globals().get("next")?;
+            Ok((next, lua.to_value(&serde_json::Value::Object(kept))?))
+        })?,
+    )?;
     store.set_metatable(Some(meta))?;
     lua.globals().set("store", store)
 }
@@ -409,7 +442,13 @@ fn declared_of(state: &State, name: &str, spec: &Table) -> mlua::Result<Declared
             let (Some(least), Some(most)) = (least, most) else {
                 return Err(mlua::Error::runtime("a number needs its min and max"));
             };
-            Some((least, most, number("step")?.unwrap_or(1.0)))
+            let step = number("step")?.unwrap_or(1.0);
+            if !(step > 0.0 && step.is_finite() && least <= most) {
+                return Err(mlua::Error::runtime(
+                    "a number's step is more than 0, and its min no more than its max",
+                ));
+            }
+            Some((least, most, step))
         }
         _ => None,
     };

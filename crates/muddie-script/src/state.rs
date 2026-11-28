@@ -340,7 +340,7 @@ pub(super) struct State {
     pub(crate) plugin_data: serde_json::Map<String, serde_json::Value>,
     pub(crate) plugin_file: Option<PathBuf>,
     /// The settings changed since their handlers were last told.
-    pub(crate) settings_changed: Vec<String>,
+    pub(crate) settings_changed: Vec<(String, String)>,
     /// Where each script is, as the frontend tells: its place among the
     /// scripts, and the plugin it is of, if any; by its owner.
     pub(crate) script_places: HashMap<String, (String, Option<String>)>,
