@@ -197,7 +197,7 @@ fn an_action_is_offered_in_the_palette_and_one_of_the_map_on_the_map_too() {
         "modes.luau",
         r#"action({en = "Next mode", es = "Siguiente modo"}, function() echo("next") end)
         action("Quiet", function(on) echo(tostring(on)) end, {checked = false})
-        map.action("Sync the map", function() end)"#,
+        action("Sync the map", function() end, {map = true})"#,
     );
     let offered: Vec<(String, bool, Option<bool>)> = (engine.map_actions().into_iter())
         .map(|tool| (tool.label, tool.on_map, tool.checked))

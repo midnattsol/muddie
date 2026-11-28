@@ -430,7 +430,7 @@ fn what_is_not_understood_is_said() {
             "no option block",
         ),
         (
-            r#"map.action("x", function() end, {chequed = true})"#,
+            r#"action("x", function() end, {chequed = true})"#,
             "no option chequed",
         ),
         (r#"macro("f99", "x")"#, "there is no key f99"),

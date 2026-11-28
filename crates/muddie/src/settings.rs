@@ -52,8 +52,8 @@ pub enum ThemeName {
     Contrast,
 }
 
-/// Missing fields take their defaults, so files written by older versions
-/// keep loading.
+/// Missing fields take their defaults: a file need have only what was
+/// changed.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -62,7 +62,6 @@ pub struct Settings {
     /// English, empty to follow the system.
     pub language: String,
     /// The colours of the MUD's text, whatever the theme.
-    #[serde(alias = "mud_palette")]
     pub mud_colours: MudColours,
     /// Size of the output's text, in points.
     pub font_size: f32,
@@ -159,16 +158,7 @@ impl Settings {
     pub fn load(path: &Path) -> Result<Self, String> {
         match std::fs::read_to_string(path) {
             Ok(text) => {
-                let mut settings: Self = toml::from_str(&text)
-                    .map_err(|error| format!("{}: {error}", path.display()))?;
-                // What earlier versions wrote for the language.
-                settings.language = match settings.language.as_str() {
-                    "auto" => String::new(),
-                    "english" => "en".to_owned(),
-                    "spanish" => "es".to_owned(),
-                    code => code.to_owned(),
-                };
-                Ok(settings)
+                toml::from_str(&text).map_err(|error| format!("{}: {error}", path.display()))
             }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
             Err(error) => Err(format!("cannot read {}: {error}", path.display())),
@@ -226,12 +216,6 @@ mod tests {
         assert!(partial.update_plugins);
         std::fs::write(&path, "update_plugins = false\n").unwrap();
         assert!(!Settings::load(&path).unwrap().update_plugins);
-        // The MUD's colours, as they were once kept, are read.
-        std::fs::write(&path, "mud_palette = \"classic\"\n").unwrap();
-        assert_eq!(
-            Settings::load(&path).unwrap().mud_colours,
-            MudColours::Classic
-        );
         std::fs::write(&path, "theme = \"plaid\"\n").unwrap();
         assert!(Settings::load(&path).is_err());
         // Put aside, and again: neither is lost.

@@ -92,7 +92,7 @@ fn a_profile_keeps_what_is_changed_in_the_settings_as_it_is_changed() {
     let saved = Profiles::at(dir.clone()).load("Reinos").unwrap();
     assert_eq!(saved.character, "Naylhena");
     // It was on, as it is to begin with: off in this profile only.
-    let session = saved.session.unwrap();
+    let session = saved.session;
     assert_eq!(
         (session.reconnect, session.quiet_channels),
         (false, vec!["ooc".to_owned()])

@@ -7,27 +7,7 @@ impl Profiles {
         let path = self.profile_dir(name).join("profile.toml");
         let text = std::fs::read_to_string(&path)
             .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
-        let mut profile: Profile =
-            toml::from_str(&text).map_err(|error| format!("{}: {error}", path.display()))?;
-        // The standard plugin was known as "common".
-        for list in [
-            &mut profile.plugins_on,
-            &mut profile.plugins_off,
-            &mut profile.plugins_declined,
-        ] {
-            for id in list.iter_mut().filter(|id| *id == "common") {
-                *id = crate::plugins::STANDARD.to_owned();
-            }
-        }
-        if let Some(mark) = profile.plugins_installed.remove("common") {
-            (profile.plugins_installed).insert(crate::plugins::STANDARD.to_owned(), mark);
-        }
-        for package in std::mem::take(&mut profile.old_packages) {
-            if !profile.plugins_on.contains(&package) {
-                profile.plugins_on.push(package);
-            }
-        }
-        Ok(profile)
+        toml::from_str(&text).map_err(|error| format!("{}: {error}", path.display()))
     }
 
     /// Writes the profile, creating its folder and an empty `scripts`

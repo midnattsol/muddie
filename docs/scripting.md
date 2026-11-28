@@ -155,7 +155,6 @@ does not hold up the game again with the next line.
    - [The map a MUD publishes](#the-map-a-mud-publishes)
      - [`map.import(address)`](#mapimportaddress)
      - [`map.newer(address, fn)`](#mapneweraddress-fn)
-     - [`map.action(name, fn, options)`](#mapactionname-fn-options)
 22. [Share code between scripts](#share-code-between-scripts)
    - [`require(name)`](#requirename)
 23. [When something goes wrong](#when-something-goes-wrong)
@@ -550,14 +549,17 @@ end)
 ### `action(name, fn, options)`
 
 Offers to do something, chosen by `name` in the palette (Ctrl+K), while the
-script is loaded: what is not of the map, as switching a mode or some keys.
-A plugin's actions are listed under the plugin's name. `action(name)` takes
-it away.
+script is loaded, as switching a mode or some keys. A plugin's actions are
+listed under the plugin's name. `action(name)` takes it away.
 
 **Parameters:** `name` can be given by language, as for [`tr`](#trtexts).
 
-**Options:** `checked`, true or false, makes it a switch: choosing it calls
-`fn(on)` with what it is now.
+**Options:**
+
+- `checked`, true or false, makes it a switch: choosing it calls `fn(on)`
+  with what it is now.
+- `map = true` puts it in the map's menu too, for what is done with the map,
+  as bringing it up to date.
 
 **Returns:** nothing.
 
@@ -569,9 +571,6 @@ action({en = "Read the channels", es = "Leer los canales"}, function(on)
     vars.read_channels = on
 end, {checked = vars.read_channels ~= false})
 ```
-
-**See also:** [`map.action(name, fn, options)`](#mapactionname-fn-options),
-for what is done with the map, which is in the map's menu too.
 
 ### `clipboard.set(text)`
 
@@ -1969,19 +1968,6 @@ the rooms the map added.
 Checks, without downloading it, whether the map at `address` has changed
 since it was imported, and calls `fn()` if it has. Use it to tell the
 player, rather than replace their map without asking.
-
-**Returns:** nothing.
-
-#### `map.action(name, fn, options)`
-
-Adds an entry called `name` to the map's menu and the palette, which runs
-`fn()`. It stays while the script is loaded; a plugin's entries appear under
-the plugin's name. `map.action(name)` removes the entry.
-
-**Parameters:** `name` can be given by language, as for [`tr`](#trtexts).
-
-**Options:** `checked = false` makes the entry a switch: choosing it calls
-`fn(on)` with its new state.
 
 **Returns:** nothing.
 

@@ -173,7 +173,7 @@ pub struct Layout {
     pub columns_full: bool,
     /// The sides collapsed for now, with their panels as they were, to be
     /// expanded as they are.
-    #[serde(default, alias = "hidden", skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub collapsed: Vec<Side>,
     #[serde(rename = "panel", default)]
     pub panels: Vec<PanelSpec>,

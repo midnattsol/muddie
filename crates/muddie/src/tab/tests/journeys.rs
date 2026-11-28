@@ -537,7 +537,7 @@ fn an_ai_sets_up_muddie_while_it_is_let() {
         "{listed}"
     );
     let reinos = profiles.load("Reinos").unwrap();
-    assert!(!reinos.session.unwrap().reconnect);
+    assert!(!reinos.session.reconnect);
     // The player alone lets an AI in, or not.
     let (ok, said) = call("settings_set", json!({"changes": "ai_setup = false"}));
     assert!(!ok, "{said}");

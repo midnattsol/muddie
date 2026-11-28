@@ -16,8 +16,8 @@ use serde::{Deserialize, Serialize};
 
 mod store;
 
-/// What `profile.toml` holds. Missing fields take their defaults, so files
-/// written by older versions keep loading.
+/// What `profile.toml` holds. Missing fields take their defaults: a file
+/// need have only what is not.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Profile {
@@ -37,24 +37,14 @@ pub struct Profile {
     /// The plugins: those switched on that are off unless asked for,
     /// those switched off that are on unless asked not, and those offered
     /// for this MUD and declined.
-    #[serde(alias = "included_on")]
     pub plugins_on: Vec<String>,
-    #[serde(alias = "included_off")]
     pub plugins_off: Vec<String>,
-    #[serde(alias = "included_declined")]
     pub plugins_declined: Vec<String>,
     /// Those installed in it, each with the mark of what it was made of
     /// when it was (see [`crate::plugins::Plugin::fingerprint`]).
-    #[serde(alias = "included_installed")]
     pub plugins_installed: std::collections::BTreeMap<String, String>,
-    /// The plugins downloaded that a profile of an earlier version ran
-    /// from where they were downloaded: on loading, they are switched on,
-    /// to be installed in it as the others are.
-    #[serde(default, skip_serializing, rename = "packages")]
-    pub(crate) old_packages: Vec<String>,
-    /// How its sessions go: none in a profile saved before they were
-    /// kept with it, which then has those of the settings.
-    pub session: Option<SessionPrefs>,
+    /// How its sessions go.
+    pub session: SessionPrefs,
 }
 
 /// What depends on the MUD more than on the person: whether to connect
@@ -99,12 +89,11 @@ impl Default for Profile {
             character: String::new(),
             encoding: "auto".into(),
             language: String::new(),
-            old_packages: Vec::new(),
             plugins_on: Vec::new(),
             plugins_off: Vec::new(),
             plugins_declined: Vec::new(),
             plugins_installed: Default::default(),
-            session: None,
+            session: SessionPrefs::default(),
         }
     }
 }
@@ -217,14 +206,9 @@ impl Profiles {
         self.dir.join("templates")
     }
 
-    /// Where plugins are downloaded to: `packages`, as an earlier version
-    /// called it, is called so once it is looked for.
+    /// Where plugins are downloaded to.
     pub fn plugins_dir(&self) -> PathBuf {
-        let (folder, before) = (self.dir.join("plugins"), self.dir.join("packages"));
-        if !folder.exists() && before.is_dir() {
-            let _ = std::fs::rename(&before, &folder);
-        }
-        folder
+        self.dir.join("plugins")
     }
 
     fn profile_dir(&self, name: &str) -> PathBuf {

@@ -178,20 +178,13 @@ fn rules_round_trip_through_their_file() {
             .unwrap()
             .contains("seconds = 300.0")
     );
-    // Its Luau as it was once written, `lua` and `script`, is read.
-    std::fs::write(
-        &path,
-        "[[trigger]]\npattern = \"x\"\nlua = true\nscript = \"send('a')\"\n",
-    )
-    .unwrap();
-    let old = &Rules::load(&path).unwrap().triggers[0];
-    assert!(old.luau && old.code == "send('a')");
     // A rule written by hand without `enabled` is on.
     std::fs::write(&path, "[[trigger]]\npattern = \"x\"\n").unwrap();
     assert!(Rules::load(&path).unwrap().triggers[0].enabled);
-    // A timer saved in tenths, as they were once, or in whole seconds.
-    std::fs::write(&path, "[[timer]]\ntenths = 25\n[[timer]]\nseconds = 2\n").unwrap();
+    // A timer in whole seconds, or with none, waits as long as one new.
+    std::fs::write(&path, "[[timer]]\nseconds = 2\n[[timer]]\n").unwrap();
     let timers = Rules::load(&path).unwrap().timers;
-    assert_eq!((timers[0].when.tenths, timers[1].when.tenths), (25, 20));
+    let new = OnTime::default().tenths;
+    assert_eq!((timers[0].when.tenths, timers[1].when.tenths), (20, new));
     std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
 }

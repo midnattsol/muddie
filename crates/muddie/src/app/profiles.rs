@@ -118,9 +118,7 @@ impl App {
         };
         match profiles.load(name) {
             Ok(profile) => {
-                let mut draft = profile.clone();
-                // One saved before it kept these has the settings'.
-                draft.session.get_or_insert_with(SessionPrefs::default);
+                let draft = profile.clone();
                 self.editing = Some(ProfileEdit {
                     name: name.to_owned(),
                     seen: draft.clone(),

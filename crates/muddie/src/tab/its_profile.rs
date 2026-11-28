@@ -35,8 +35,7 @@ impl Tab {
             plugins_off: self.plugins_off.clone(),
             plugins_declined: self.plugins_declined.clone(),
             plugins_installed: self.plugins_installed.clone(),
-            session: Some(self.prefs.clone()),
-            old_packages: Vec::new(),
+            session: self.prefs.clone(),
         })
     }
 
@@ -86,7 +85,7 @@ impl Tab {
         self.character.clone_from(&profile.character);
         self.encoding.clone_from(&profile.encoding);
         self.language.chosen.clone_from(&profile.language);
-        self.prefs = profile.session.clone().unwrap_or_default();
+        self.prefs = profile.session.clone();
         self.plugins_on.clone_from(&profile.plugins_on);
         self.plugins_off.clone_from(&profile.plugins_off);
         self.plugins_declined.clone_from(&profile.plugins_declined);

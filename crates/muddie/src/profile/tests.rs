@@ -54,11 +54,10 @@ fn profile_round_trips_and_lists() {
         plugins_off: vec!["standard".into()],
         plugins_declined: Vec::new(),
         plugins_installed: Default::default(),
-        session: Some(SessionPrefs {
+        session: SessionPrefs {
             reconnect: false,
             ..SessionPrefs::default()
-        }),
-        old_packages: Vec::new(),
+        },
     };
     profiles.save("Reinos", &profile).unwrap();
     profiles.save("Aardwolf", &Profile::default()).unwrap();
@@ -101,7 +100,7 @@ fn names_that_are_not_plain_are_refused() {
 }
 
 #[test]
-fn own_scripts_are_in_order_and_old_packages_become_plugins() {
+fn own_scripts_are_in_order() {
     let profiles = scratch("scripts");
     profiles.save("Main", &Profile::default()).unwrap();
     let own = profiles.dir.join("profiles/Main/scripts");
@@ -123,22 +122,6 @@ fn own_scripts_are_in_order_and_old_packages_become_plugins() {
             "profiles/Main/scripts/20-triggers.luau",
         ]
     );
-    // A profile of an earlier version ran plugins downloaded from where
-    // they were: they are switched on, to be installed in it, and the
-    // folder they were downloaded to is the plugins' now.
-    let file = profiles.dir.join("profiles/Main/profile.toml");
-    std::fs::write(
-        &file,
-        "packages = [\"combat\"]\nincluded_off = [\"common\"]\n",
-    )
-    .unwrap();
-    let loaded = profiles.load("Main").unwrap();
-    assert_eq!(
-        (loaded.plugins_on, loaded.plugins_off),
-        (vec!["combat".to_owned()], vec!["standard".to_owned()])
-    );
-    std::fs::create_dir_all(profiles.dir.join("packages/combat")).unwrap();
-    assert!(profiles.plugins_dir().join("combat").is_dir());
     assert_eq!(profiles.init_script(), None);
     std::fs::write(profiles.dir.join("init.luau"), "").unwrap();
     assert!(profiles.init_script().is_some());

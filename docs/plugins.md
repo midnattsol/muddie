@@ -475,12 +475,12 @@ To let the player choose whether the map learns, add an option. It appears in
 the map's menu and in the palette, and Muddie remembers it:
 
 ```lua
-map.action({en = "Learn the map as you go", es = "Aprender el mapa sobre la marcha"},
+action({en = "Learn the map as you go", es = "Aprender el mapa sobre la marcha"},
     function(on)
         vars.example_learning = on
         map.learn = on
     end,
-    {checked = map.learn})
+    {checked = map.learn, map = true})
 ```
 
 ### Keep the prompt quiet

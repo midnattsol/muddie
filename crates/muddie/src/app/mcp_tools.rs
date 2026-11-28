@@ -276,11 +276,6 @@ impl App {
             false => profiles.load(name)?,
         };
         let mut whole = toml::Table::try_from(&profile).map_err(|error| error.to_string())?;
-        let session = toml::Table::try_from(crate::profile::SessionPrefs::default())
-            .map_err(|error| error.to_string())?;
-        whole
-            .entry("session")
-            .or_insert(toml::Value::Table(session));
         if NOT_OF_PROFILES.iter().any(|not| changes.contains_key(*not)) {
             return Err("A profile's plugins are switched with plugin_set.".to_owned());
         }

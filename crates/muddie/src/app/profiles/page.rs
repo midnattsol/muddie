@@ -49,7 +49,7 @@ impl App {
                 login_group(ui, edit);
             }
             ProfileTab::Session => {
-                let prefs = edit.draft.session.get_or_insert_with(SessionPrefs::default);
+                let prefs = &mut edit.draft.session;
                 keeping_group(ui, prefs);
                 logs_group(ui, prefs);
             }

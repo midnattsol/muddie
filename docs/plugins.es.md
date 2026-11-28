@@ -480,12 +480,12 @@ Para que el jugador elija si el mapa aprende, añade una opción. Sale en el
 menú del mapa y en la paleta, y Muddie la recuerda:
 
 ```lua
-map.action({en = "Learn the map as you go", es = "Aprender el mapa sobre la marcha"},
+action({en = "Learn the map as you go", es = "Aprender el mapa sobre la marcha"},
     function(on)
         vars.example_learning = on
         map.learn = on
     end,
-    {checked = map.learn})
+    {checked = map.learn, map = true})
 ```
 
 ### Callar el prompt

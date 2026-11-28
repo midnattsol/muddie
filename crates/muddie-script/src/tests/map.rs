@@ -275,10 +275,10 @@ fn script_offers_to_do_things_with_the_map_and_is_told_when_its_map_changed() {
     );
     engine.exec(
         "plugin",
-        r#"map.action("Sync", function() map.import("https://mud.example.org/map.zip") end)
-        map.action("Gone", function() end)
-        map.action("Gone")
-        map.action("Adding", function(on) echo(`adding {on}`) end, {checked = false})
+        r#"action("Sync", function() map.import("https://mud.example.org/map.zip") end, {map = true})
+        action("Gone", function() end, {map = true})
+        action("Gone")
+        action("Adding", function(on) echo(`adding {on}`) end, {checked = false, map = true})
         map.newer("https://mud.example.org/map.zip", function() notify(`newer, of {map.count()} rooms`) end)"#,
     );
     let actions = engine.take_actions();

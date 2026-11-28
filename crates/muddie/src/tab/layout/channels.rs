@@ -92,11 +92,8 @@ impl Tab {
         if quiet {
             self.prefs.quiet_channels.push(name.to_owned());
         }
-        let prefs = self.prefs.clone();
-        self.keep_in_profile(move |profile| {
-            let kept = prefs.quiet_channels.clone();
-            profile.session.get_or_insert(prefs).quiet_channels = kept;
-        });
+        let kept = self.prefs.quiet_channels.clone();
+        self.keep_in_profile(move |profile| profile.session.quiet_channels = kept);
         self.note(&match quiet {
             false => trf("The {0} channel is read aloud.", &[name]),
             true => trf("The {0} channel is no longer read aloud.", &[name]),

@@ -404,7 +404,7 @@ fn scripts_show_their_text_in_the_language_of_the_interface() {
     // language the interface is in when shown, and chosen by that name.
     engine.exec(
         "test",
-        r#"map.action({en = "Sync", es = "Sincronizar"}, function() echo("synced") end)"#,
+        r#"action({en = "Sync", es = "Sincronizar"}, function() echo("synced") end, {map = true})"#,
     );
     engine.take_actions();
     let named = |engine: &Engine| engine.map_actions()[0].label.clone();

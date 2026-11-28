@@ -156,7 +156,6 @@ siguiente línea.
    - [El mapa que publica un MUD](#el-mapa-que-publica-un-mud)
      - [`map.import(address)`](#mapimportaddress)
      - [`map.newer(address, fn)`](#mapneweraddress-fn)
-     - [`map.action(name, fn, options)`](#mapactionname-fn-options)
 22. [Compartir código entre scripts](#compartir-código-entre-scripts)
    - [`require(name)`](#requirename)
 23. [Cuando algo falla](#cuando-algo-falla)
@@ -555,14 +554,18 @@ end)
 ### `action(name, fn, options)`
 
 Ofrece hacer algo, que se elige por `name` en la paleta (Ctrl+K), mientras el
-script está cargado: lo que no es del mapa, como cambiar de modo o activar
-unas teclas. Las acciones de un plugin salen bajo el nombre del plugin.
-`action(name)` la quita.
+script está cargado, como cambiar de modo o activar unas teclas. Las
+acciones de un plugin salen bajo el nombre del plugin. `action(name)` la
+quita.
 
 **Parámetros:** `name` puede darse por idioma, como en [`tr`](#trtexts).
 
-**Opciones:** `checked`, verdadero o falso, la convierte en un interruptor:
-al elegirla se llama a `fn(on)` con cómo queda.
+**Opciones:**
+
+- `checked`, verdadero o falso, la convierte en un interruptor: al elegirla
+  se llama a `fn(on)` con cómo queda.
+- `map = true` la pone también en el menú del mapa, para lo que se hace con
+  el mapa, como ponerlo al día.
 
 **Devuelve:** nada.
 
@@ -574,9 +577,6 @@ action({en = "Read the channels", es = "Leer los canales"}, function(on)
     vars.read_channels = on
 end, {checked = vars.read_channels ~= false})
 ```
-
-**Ver también:** [`map.action(name, fn, options)`](#mapactionname-fn-options),
-para lo que se hace con el mapa, que sale también en el menú del mapa.
 
 ### `clipboard.set(text)`
 
@@ -1989,19 +1989,6 @@ salidas propias y las salas que añadió el mapa.
 Comprueba, sin descargarlo, si el mapa de `address` ha cambiado desde que se
 importó, y llama a `fn()` si es así. Úsalo para avisar al jugador, en vez de
 cambiarle el mapa sin preguntar.
-
-**Devuelve:** nada.
-
-#### `map.action(name, fn, options)`
-
-Añade una entrada llamada `name` al menú del mapa y a la paleta, que ejecuta
-`fn()`. Dura mientras el script está cargado; las entradas de un plugin
-salen bajo el nombre del plugin. `map.action(name)` quita la entrada.
-
-**Parámetros:** `name` se puede dar por idioma, como en [`tr`](#trtexts).
-
-**Opciones:** `checked = false` hace de la entrada un interruptor: al
-elegirla se llama a `fn(on)` con su nuevo estado.
 
 **Devuelve:** nada.
 

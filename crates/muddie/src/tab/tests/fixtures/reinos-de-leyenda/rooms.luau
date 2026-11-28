@@ -21,10 +21,10 @@ local SYNC = { en = "Sync with the official map", es = "Sincronizar con el mapa 
 -- connection, it would be noise.
 local NEWER_TOLD = "reinos_newer_map_told"
 
-map.action(SYNC, function()
+action(SYNC, function()
     vars[NEWER_TOLD] = nil
     map.import(MAP)
-end)
+end, { map = true })
 
 -- How its rooms are named: the region first, as in "Anduar: Plaza Mayor",
 -- and some with their exits after, as in "Desierto de Sharframna [n,s]".
@@ -76,11 +76,11 @@ local LEARNING = "reinos_learning"
 local LEARNING_ACTION = { en = "Keep the map up to date as you go", es = "Mantener el mapa al día sobre la marcha" }
 local learning = vars[LEARNING] ~= false
 map.learn = learning
-map.action(LEARNING_ACTION, function(on)
+action(LEARNING_ACTION, function(on)
     learning = on
     vars[LEARNING] = on
     map.learn = on
-end, { checked = learning })
+end, { checked = learning, map = true })
 
 -- Whether every exit written is a direction: else the line was something
 -- said with brackets, not a room.

@@ -29,10 +29,8 @@ pub struct Rule<T> {
     /// what the match caught, where there is a match.
     pub send: String,
     /// Luau to run instead.
-    #[serde(alias = "script")]
     pub code: String,
     /// What it does is its Luau, not the commands.
-    #[serde(alias = "lua")]
     pub luau: bool,
 }
 
@@ -113,24 +111,20 @@ pub struct OnTime {
     pub repeat: bool,
 }
 
-/// A timer as it is saved: how long it waits in seconds, or, as it was
-/// saved once, in tenths of a second.
+/// A timer as it is saved: how long it waits, in seconds.
 #[derive(Serialize, Deserialize)]
 struct TimeSaved {
     #[serde(default)]
     seconds: Option<f64>,
-    #[serde(default, skip_serializing)]
-    tenths: Option<u32>,
     #[serde(default = "yes")]
     repeat: bool,
 }
 
 impl From<TimeSaved> for OnTime {
     fn from(saved: TimeSaved) -> Self {
-        let tenths = match (saved.seconds, saved.tenths) {
-            (Some(seconds), _) => (seconds * 10.0).round().max(0.0) as u32,
-            (None, Some(tenths)) => tenths,
-            (None, None) => Self::default().tenths,
+        let tenths = match saved.seconds {
+            Some(seconds) => (seconds * 10.0).round().max(0.0) as u32,
+            None => Self::default().tenths,
         };
         Self {
             tenths,
@@ -143,7 +137,6 @@ impl From<OnTime> for TimeSaved {
     fn from(time: OnTime) -> Self {
         Self {
             seconds: Some(f64::from(time.tenths) / 10.0),
-            tenths: None,
             repeat: time.repeat,
         }
     }
