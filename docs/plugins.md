@@ -71,7 +71,8 @@ name = "Example MUD"
 about = { en = "Its gauges and channels.", es = "Sus indicadores y canales." }
 hosts = ["mud.example.org"]
 names = ["example"]
-muddie = "0.5.0"
+api = 1
+muddie = "0.8.0"
 ```
 
 **Step 2.** Write `rules.toml` with the gauges. Each gauge follows what the
@@ -179,7 +180,7 @@ hosts = ["mud.example.org"]   # part of the address of the MUDs it is for
 names = ["example"]           # or the names they give themselves (MSSP)
 default_on = false            # on in every profile until switched off
 api = 1                       # the API of scripts it is made for
-muddie = "0.5.0"              # the oldest Muddie it works with
+muddie = "0.8.0"              # the oldest Muddie it works with
 sounds = "https://sounds.example.org/example"   # where its sounds are
 ```
 
@@ -531,7 +532,8 @@ no MUD; each player switches it on in the profiles they want.
 ```toml
 name = "Keypad keys"
 about = { en = "Explore and read with the keypad.", es = "Explorar y leer con el teclado numérico." }
-muddie = "0.5.0"
+api = 1
+muddie = "0.8.0"
 ```
 
 `keys.luau`:
@@ -618,7 +620,7 @@ steps:
 
 Before you use the plugin, check that:
 
-- [ ] `plugin.toml` has only the fields above, and `muddie = "0.5.0"` or newer.
+- [ ] `plugin.toml` has only the fields above, with `api = 1` and `muddie = "0.8.0"` or newer.
 - [ ] The scripts have English names with no spaces, and what is heard is in `aloud.luau`.
 - [ ] It uses only functions from `muddie.d.luau`, and `luau-analyze` finds nothing misspelt.
 - [ ] Nothing is said twice: a script does not repeat what a gauge already says.

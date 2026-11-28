@@ -181,7 +181,7 @@ impl Output {
     }
 
     pub fn restyle(&mut self, capacity: usize, timestamps: bool) {
-        self.capacity = capacity.max(100);
+        self.capacity = capacity.clamp(100, 1_000_000);
         self.timestamps = timestamps;
         while self.rows.len() > self.capacity {
             self.drop_oldest();

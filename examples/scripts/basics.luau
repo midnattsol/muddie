@@ -6,7 +6,7 @@
 trigger("^(?<who>\\w+) tells you: (?<what>.*)$", function(m, line)
     line:paint("bright yellow")
     line:mute()
-    channels.say("Tells", line)
+    channels.say("Tells", line.text)
 end)
 
 -- Hide a noisy line.

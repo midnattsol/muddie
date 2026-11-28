@@ -71,7 +71,8 @@ name = "Example MUD"
 about = { en = "Its gauges and channels.", es = "Sus indicadores y canales." }
 hosts = ["mud.example.org"]
 names = ["example"]
-muddie = "0.5.0"
+api = 1
+muddie = "0.8.0"
 ```
 
 **Paso 2.** Escribe `rules.toml` con los indicadores. Cada indicador sigue lo
@@ -180,7 +181,7 @@ hosts = ["mud.example.org"]   # part of the address of the MUDs it is for
 names = ["example"]           # or the names they give themselves (MSSP)
 default_on = false            # on in every profile until switched off
 api = 1                       # the API of scripts it is made for
-muddie = "0.5.0"              # the oldest Muddie it works with
+muddie = "0.8.0"              # the oldest Muddie it works with
 sounds = "https://sounds.example.org/example"   # where its sounds are
 ```
 
@@ -539,7 +540,8 @@ que quiera.
 ```toml
 name = "Keypad keys"
 about = { en = "Explore and read with the keypad.", es = "Explorar y leer con el teclado numérico." }
-muddie = "0.5.0"
+api = 1
+muddie = "0.8.0"
 ```
 
 `keys.luau`:
@@ -629,7 +631,7 @@ estos pasos:
 
 Antes de usar el plugin, comprueba que:
 
-- [ ] `plugin.toml` solo tiene los campos de arriba, y `muddie = "0.5.0"` o posterior.
+- [ ] `plugin.toml` solo tiene los campos de arriba, con `api = 1` y `muddie = "0.8.0"` o posterior.
 - [ ] Los scripts tienen nombre en inglés y sin espacios, y lo que se oye está en `aloud.luau`.
 - [ ] Solo usa funciones de `muddie.d.luau`, y `luau-analyze` no encuentra nada mal escrito.
 - [ ] Nada se dice dos veces: un script no repite lo que ya dice un indicador.

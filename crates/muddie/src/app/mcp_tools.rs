@@ -59,6 +59,10 @@ impl App {
             .map(|listening| listening.asked.try_iter().collect())
             .unwrap_or_default();
         for one in asked {
+            // Who asked has stopped waiting, and may ask again: not done.
+            if std::time::Instant::now() > one.until {
+                continue;
+            }
             let answer = self.do_asked(&one.tool, &one.arguments);
             let _ = one.answer.send(answer);
         }
@@ -82,6 +86,7 @@ impl App {
 
     /// Does one thing asked: what came of it, or why not.
     fn do_asked(&mut self, tool: &str, arguments: &Value) -> Result<String, String> {
+        crate::mcp::check(tool, arguments)?;
         let text = |name: &str| -> Result<String, String> {
             (arguments[name].as_str())
                 .map(str::to_owned)
@@ -95,6 +100,7 @@ impl App {
             "settings_set" => self.change_settings(&text("changes")?),
             "shortcuts_list" => Ok(shortcuts_listed()),
             "shortcut_set" => {
+                // As checked: an array of texts, [] for none.
                 let keys: Vec<String> = (arguments["keys"].as_array().into_iter().flatten())
                     .filter_map(|key| key.as_str().map(str::to_owned))
                     .collect();
@@ -104,7 +110,7 @@ impl App {
             "profile_get" => self.profile_shown(&text("name")?),
             "profile_set" => self.change_profile(&text("name")?, &text("changes")?),
             "plugin_setting_set" => {
-                let (plugin, setting) = (text("plugin")?, text("setting")?);
+                let (plugin, setting) = (text("name")?, text("setting")?);
                 self.set_plugin_setting(&plugin, &setting, arguments["value"].clone())
             }
             _ => self.do_in_session(tool, arguments, folder),
@@ -201,19 +207,53 @@ impl App {
     }
 }
 
+/// Whether a profile is one the window would save: somewhere to connect,
+/// a port there is and an encoding it can read.
+fn sound_profile(profile: &crate::profile::Profile) -> Result<(), String> {
+    if profile.host.trim().is_empty() {
+        return Err("A profile needs a server: host.".to_owned());
+    }
+    if profile.port == 0 {
+        return Err("A profile needs a port from 1 to 65535.".to_owned());
+    }
+    if muddie_core::decode::Decoder::for_label(&profile.encoding).is_none() {
+        return Err(format!(
+            "{} is not an encoding Muddie knows: auto suits most servers.",
+            profile.encoding
+        ));
+    }
+    Ok(())
+}
+
 /// Every shortcut, a line each: its name, where it works, what it does and
-/// its keys.
+/// the keys it is pressed with now; and, where they are others, those the
+/// player chose under a script's, and its own, to put back.
 fn shortcuts_listed() -> String {
-    (crate::shortcuts::for_scripts().into_iter())
+    let written = |keys: &[crate::shortcuts::Press]| match keys.is_empty() {
+        true => "no keys".to_owned(),
+        false => keys
+            .iter()
+            .map(crate::shortcuts::Press::stored)
+            .collect::<Vec<_>>()
+            .join(", "),
+    };
+    (crate::shortcuts::ALL.iter())
         .map(|shortcut| {
-            let keys = match shortcut.keys.is_empty() {
-                true => "no keys".to_owned(),
-                false => shortcut.keys.join(", "),
-            };
-            format!(
-                "{} ({}): {} — {keys}",
-                shortcut.name, shortcut.place, shortcut.about
-            )
+            let (now, chosen, own) = (shortcut.keys(), shortcut.chosen_keys(), shortcut.defaults());
+            let mut line = format!(
+                "{} ({}): {} — {}",
+                shortcut.id,
+                shortcut.place.id(),
+                shortcut.about(),
+                written(&now)
+            );
+            if now != chosen {
+                line += &format!(" (a script's; chosen: {})", written(&chosen));
+            }
+            if chosen != own {
+                line += &format!(" (its own: {})", written(own));
+            }
+            line
         })
         .collect::<Vec<_>>()
         .join("\n")
@@ -284,10 +324,16 @@ impl App {
         if NOT_OF_PROFILES.iter().any(|not| changes.contains_key(*not)) {
             return Err("A profile's plugins are switched with plugin_set.".to_owned());
         }
+        // Trusting a server whose certificate says it is another is the
+        // player's to choose, as letting an AI in is.
+        if changes.contains_key("verify_certificate") {
+            return Err("Whether to check the server's certificate is for the player to choose, in the profile.".to_owned());
+        }
         merged(&mut whole, changes, "")?;
         let profile: crate::profile::Profile = whole
             .try_into()
             .map_err(|error: toml::de::Error| error.to_string())?;
+        sound_profile(&profile)?;
         profiles.save(name, &profile)?;
         self.hand_profile(name, &profile);
         let said = match made {

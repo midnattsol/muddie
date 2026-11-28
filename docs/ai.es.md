@@ -67,8 +67,9 @@ argumento, `--mcp`.
 ## Qué puede hacer la IA
 
 Cada cosa se hace de una sola forma, y las herramientas se llaman igual:
-`_list` para ver lo que hay, `_get` para leer una cosa, `_set` para cambiarla
-o crearla, y `_remove` para quitarla.
+`_list` para ver lo que hay, `_get` para leer una cosa, y `_set` para
+cambiarla o crearla. Las reglas se quitan con `rule_remove`, y una variable
+poniéndola a `null`; los scripts y los perfiles solo los quitas tú.
 
 | Puede | Con las herramientas |
 |---|---|
@@ -100,8 +101,10 @@ la sesión que tienes en pantalla, en su perfil.
   reglas: macro Sur.", y queda entre los mensajes de la campana.
 - **Solo tú le das paso.** La IA no puede encenderse a sí misma, ni ver tus
   contraseñas, que guarda el sistema.
-- **Los scripts se quedan en tu carpeta de scripts,** y el Luau que prueba la
-  IA corre encerrado, como todos los scripts: no puede tocar tus archivos.
+- **Los scripts se quedan en tu carpeta de scripts,** y el Luau que corre la
+  IA está encerrado, como todos los scripts: no llega a tus archivos. Pero
+  puede hacer lo que hace un script: mandar al juego, cambiar el mapa, poner
+  tus variables. Cada vez se te avisa.
 
 ## Cómo pedírselo bien
 

@@ -189,12 +189,14 @@ pub struct Plugin {
     /// Its rules, as in a profile's `rules.toml`.
     pub rules: String,
     pub origin: Origin,
+    /// Why its plugin.toml cannot be read, if it cannot: it is not run.
+    pub unread: Option<String>,
 }
 
 impl Plugin {
     /// One made of its files: what it says of itself, if it says it, its
     /// scripts and its rules. A manifest that cannot be read is taken as
-    /// none, and said by the tests of those that come.
+    /// none, and why kept, to be said when it would run.
     fn made(
         id: &str,
         manifest: &str,
@@ -203,7 +205,10 @@ impl Plugin {
         origin: Origin,
     ) -> Self {
         let name = named(manifest, id);
-        let manifest: Manifest = toml::from_str(manifest).unwrap_or_default();
+        let (manifest, unread) = match toml::from_str::<Manifest>(manifest) {
+            Ok(manifest) => (manifest, None),
+            Err(error) => (Manifest::default(), Some(error.message().to_owned())),
+        };
         Self {
             id: id.to_owned(),
             name,
@@ -211,6 +216,7 @@ impl Plugin {
             scripts,
             rules,
             origin,
+            unread,
         }
     }
 

@@ -23,13 +23,16 @@ const MOST_ASKING: usize = 8;
 const SAYING: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 10 });
 
 /// How long the window may take to answer.
-const ANSWERING: Duration = Duration::from_secs(60);
+const ANSWERING: Duration = Duration::from_secs(if cfg!(test) { 3 } else { 60 });
 
 /// One thing asked of the window, and where its answer goes.
 pub struct Asked {
     pub tool: String,
     pub arguments: Value,
     pub answer: Sender<Result<String, String>>,
+    /// When the one who asked stops waiting: after it, it is not done, as
+    /// it would be done again when asked again.
+    pub until: std::time::Instant,
 }
 
 /// Listening, while switched on.
@@ -153,7 +156,7 @@ fn said_in_time(stream: &mut TcpStream) -> Option<String> {
 /// window answers.
 fn take(line: &str, key: &str, tell: &Sender<Asked>, wake: &dyn Fn()) -> Result<String, String> {
     let asked: Value = serde_json::from_str(line).map_err(|_| "not understood".to_owned())?;
-    if asked["key"].as_str() != Some(key) {
+    if !same_key(asked["key"].as_str().unwrap_or_default(), key) {
         return Err("the key is not Muddie's".to_owned());
     }
     let (answer, answered) = channel();
@@ -162,12 +165,20 @@ fn take(line: &str, key: &str, tell: &Sender<Asked>, wake: &dyn Fn()) -> Result<
         tool,
         arguments: asked["arguments"].clone(),
         answer,
+        until: std::time::Instant::now() + ANSWERING,
     }))
     .map_err(|_| "Muddie is closing".to_owned())?;
     wake();
     answered
         .recv_timeout(ANSWERING)
         .map_err(|_| "Muddie did not answer".to_owned())?
+}
+
+/// Whether `given` is the key, taking as long whatever of it is right.
+fn same_key(given: &str, key: &str) -> bool {
+    let (given, key) = (given.as_bytes(), key.as_bytes());
+    let differ = (given.iter().zip(key)).fold(0u8, |differ, (one, other)| differ | (one ^ other));
+    given.len() == key.len() && differ == 0
 }
 
 /// Leaves `text` at `door`, which only the user can read.

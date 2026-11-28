@@ -51,3 +51,129 @@ fn mcp_is_spoken_as_clients_expect() {
     let said = refused["result"]["content"][0]["text"].as_str().unwrap();
     assert!(said.contains("Let an AI set up Muddie"), "{said}");
 }
+
+/// Each tool is listed, done by the window, and in both tables of the
+/// manual; and every argument says what it is.
+#[test]
+fn tools_are_listed_done_and_told_alike() {
+    let done = include_str!("../app/mcp_tools.rs");
+    let manuals = [
+        include_str!("../../../../docs/ai.md"),
+        include_str!("../../../../docs/ai.es.md"),
+    ];
+    let all = tools();
+    let names: Vec<&str> = all
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|tool| tool["name"].as_str().unwrap())
+        .collect();
+    for tool in all.as_array().unwrap() {
+        let name = tool["name"].as_str().unwrap();
+        assert!(
+            done.contains(&format!("\"{name}\" =>")),
+            "{name} is not done"
+        );
+        for manual in manuals {
+            assert!(
+                manual.contains(&format!("`{name}`")),
+                "{name} is not in a manual"
+            );
+        }
+        for (key, property) in tool["inputSchema"]["properties"].as_object().unwrap() {
+            assert!(property["description"].is_string(), "{name}: {key}");
+        }
+    }
+    // And no tool there is not in the tables.
+    for manual in manuals {
+        for row in manual.lines().filter(|line| line.starts_with('|')) {
+            for named in row
+                .split('`')
+                .skip(1)
+                .step_by(2)
+                .filter(|word| word.contains('_'))
+            {
+                assert!(names.contains(&named), "{named} is no tool");
+            }
+        }
+    }
+}
+
+/// What a tool is given is checked as its schema says, before anything
+/// is asked of Muddie.
+#[test]
+fn arguments_are_checked_as_the_schema_says() {
+    assert!(
+        check("variable_set", &json!({"name": "hp"}))
+            .unwrap_err()
+            .contains("needs value")
+    );
+    assert!(check("variable_set", &json!({"name": "hp", "value": null})).is_ok());
+    assert!(check("plugin_setting_set", &json!({"name": "P", "setting": "s"})).is_err());
+    assert!(
+        check("shortcut_set", &json!({"name": "x"}))
+            .unwrap_err()
+            .contains("needs keys")
+    );
+    assert!(check("shortcut_set", &json!({"name": "x", "keys": "f5"})).is_err());
+    assert!(check("shortcut_set", &json!({"name": "x", "keys": [5]})).is_err());
+    assert!(check("shortcut_set", &json!({"name": "x", "keys": []})).is_ok());
+    assert!(
+        check(
+            "rule_get",
+            &json!({"kind": "trigger", "name": "a", "folder": 123})
+        )
+        .is_err()
+    );
+    assert!(check("rules_list", &json!({"kind": 123})).is_err());
+    assert!(
+        check("rules_list", &json!({"kind": "spell"}))
+            .unwrap_err()
+            .contains("one of")
+    );
+    assert!(check("rules_list", &json!({})).is_ok());
+    assert!(check("settings_get", &Value::Null).is_ok());
+    assert!(
+        check("settings_get", &json!({"extra": 1}))
+            .unwrap_err()
+            .contains("no argument extra")
+    );
+    assert!(
+        check("nothing_set", &json!({}))
+            .unwrap_err()
+            .contains("no tool")
+    );
+    // Refused as JSON-RPC says, without asking Muddie.
+    let door =
+        std::env::temp_dir().join(format!("muddie-no-door-check-{}.json", std::process::id()));
+    let call = json!({"name": "variable_set", "arguments": {"name": "hp"}});
+    let refused = answer(&message("tools/call", call), &door).unwrap();
+    assert_eq!(refused["error"]["code"], -32602);
+}
+
+/// A version of MCP not known here is answered with the newest known; a
+/// line too long, or not text, is passed over whole.
+#[test]
+fn versions_are_agreed_and_lines_are_bounded() {
+    let door = std::env::temp_dir().join("muddie-no-door-versions.json");
+    let asked = |version: &str| {
+        let started = answer(
+            &message("initialize", json!({"protocolVersion": version})),
+            &door,
+        )
+        .unwrap();
+        started["result"]["protocolVersion"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    assert_eq!(asked("2024-11-05"), "2024-11-05");
+    assert_eq!(asked("1999-01-01"), VERSIONS[0]);
+    let mut long = vec![b'x'; LONGEST + 10];
+    long.extend_from_slice(b"\n{\"a\": 1}\n\xff\n");
+    let mut input = std::io::Cursor::new(long);
+    assert_eq!(next_line(&mut input), Some(None));
+    assert_eq!(next_line(&mut input), Some(Some("{\"a\": 1}\n".to_owned())));
+    assert_eq!(next_line(&mut input), Some(None));
+    assert_eq!(next_line(&mut input), None);
+}

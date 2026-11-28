@@ -49,6 +49,14 @@ impl Engine {
         name: &str,
         value: Option<serde_json::Value>,
     ) -> Result<(), String> {
+        if name.is_empty() || name.chars().any(char::is_whitespace) {
+            return Err(format!(
+                "\"{name}\" is not a name a variable can have: a word, as hp_max"
+            ));
+        }
+        if value.as_ref().is_some_and(|value| deeper_than(value, 64)) {
+            return Err("a value too deep cannot be kept".to_owned());
+        }
         let saved = self.state.borrow_mut().set_var(name, value);
         self.tell_changes();
         saved
@@ -103,4 +111,15 @@ impl Engine {
         let sizes = &mut self.state.borrow_mut().panel_sizes;
         sizes.insert(name.trim().to_lowercase(), (columns, rows));
     }
+}
+
+/// Whether `value` holds more than `most` tables, one in another, as no
+/// value a script keeps may.
+fn deeper_than(value: &serde_json::Value, most: usize) -> bool {
+    let inner: Box<dyn Iterator<Item = &serde_json::Value>> = match value {
+        serde_json::Value::Array(items) => Box::new(items.iter()),
+        serde_json::Value::Object(items) => Box::new(items.values()),
+        _ => return false,
+    };
+    most == 0 || inner.into_iter().any(|inner| deeper_than(inner, most - 1))
 }

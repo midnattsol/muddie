@@ -5,7 +5,7 @@
 //! only on this computer, only while switched on in its settings, and only
 //! to who has the key it leaves in the user's configuration folder.
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -21,10 +21,74 @@ pub fn tools() -> Value {
     Value::Array([of_muddie(), of_rules(), of_session()].concat())
 }
 
-/// A tool as MCP lists it.
+/// A tool as MCP lists it: what it only reads, and what takes away.
 fn tool(name: &str, about: &str, properties: Value, required: &[&str]) -> Value {
-    let input = json!({"type": "object", "properties": properties, "required": required});
-    json!({"name": name, "description": about, "inputSchema": input})
+    let input = json!({
+        "type": "object",
+        "properties": properties,
+        "required": required,
+        "additionalProperties": false,
+    });
+    let reads = name.ends_with("_list") || name.ends_with("_get");
+    let annotations = json!({
+        "readOnlyHint": reads,
+        "destructiveHint": name.ends_with("_remove"),
+        "openWorldHint": name == "luau_run",
+    });
+    json!({"name": name, "description": about, "inputSchema": input, "annotations": annotations})
+}
+
+/// Whether what `tool` is given is as its schema says: every key it needs,
+/// none it does not know, each of its kind. Checked where it is asked and
+/// where it is done, as one that has the key may ask without asking here.
+pub fn check(tool: &str, arguments: &Value) -> Result<(), String> {
+    let all = tools();
+    let Some(schema) = (all.as_array().into_iter().flatten()).find(|one| one["name"] == tool)
+    else {
+        return Err(format!("There is no tool {tool}."));
+    };
+    let schema = &schema["inputSchema"];
+    let empty = serde_json::Map::new();
+    let given = match arguments {
+        Value::Null => &empty,
+        Value::Object(given) => given,
+        _ => return Err(format!("{tool} is given an object of its arguments.")),
+    };
+    for needed in schema["required"].as_array().into_iter().flatten() {
+        let needed = needed.as_str().unwrap_or_default();
+        if !given.contains_key(needed) {
+            return Err(format!("{tool} needs {needed}."));
+        }
+    }
+    for (key, value) in given {
+        let Some(kind) = schema["properties"].get(key) else {
+            return Err(format!("{tool} has no argument {key}."));
+        };
+        if !of_kind(kind, value) {
+            let wanted = kind["type"].as_str().unwrap_or("JSON");
+            return Err(match kind["enum"].as_array() {
+                Some(one_of) => {
+                    format!("{tool}: {key} is one of {}.", Value::Array(one_of.clone()))
+                }
+                None => format!("{tool}: {key} is a {wanted}."),
+            });
+        }
+    }
+    Ok(())
+}
+
+/// Whether `value` is of the kind `kind` says: any, if it says none.
+fn of_kind(kind: &Value, value: &Value) -> bool {
+    let fits = match kind["type"].as_str() {
+        Some("string") => value.is_string(),
+        Some("boolean") => value.is_boolean(),
+        Some("array") => (value.as_array())
+            .is_some_and(|items| items.iter().all(|item| of_kind(&kind["items"], item))),
+        _ => true,
+    };
+    fits && kind["enum"]
+        .as_array()
+        .is_none_or(|one_of| one_of.contains(value))
 }
 
 fn text(about: &str) -> Value {
@@ -38,7 +102,7 @@ fn of_muddie() -> Vec<Value> {
         tool(
             "reference_get",
             "The reference of this Muddie, as it is installed: scripting, the whole Luau API; types, its definitions; plugins, how to make one. Read it before writing rules or scripts.",
-            json!({"part": {"type": "string", "enum": ["scripting", "types", "plugins"]}}),
+            json!({"part": {"type": "string", "enum": ["scripting", "types", "plugins"], "description": "which part"}}),
             &["part"],
         ),
         tool(
@@ -55,14 +119,14 @@ fn of_muddie() -> Vec<Value> {
         ),
         tool(
             "shortcuts_list",
-            "Every shortcut: its name, where it works, what it does and its keys.",
+            "Every shortcut: its name, where it works, what it does and the keys it has now; where a script gave it others, those chosen under them; where they are not its own, its own, to put back with shortcut_set.",
             json!({}),
             &[],
         ),
         tool(
             "shortcut_set",
             "Gives a shortcut other keys, as \"ctrl+shift+p\" or \"numpad8\"; none to leave it with none. Keys it cannot have are refused, with why.",
-            json!({"name": text("its name, from shortcuts_list"), "keys": {"type": "array", "items": {"type": "string"}}}),
+            json!({"name": text("its name, from shortcuts_list"), "keys": {"type": "array", "items": {"type": "string"}, "description": "every key it is to have; [] for none"}}),
             &["name", "keys"],
         ),
         tool(
@@ -88,7 +152,7 @@ fn of_muddie() -> Vec<Value> {
 
 /// The rules of the session on screen, one at a time.
 fn of_rules() -> Vec<Value> {
-    let kind = json!({"type": "string", "enum": ["trigger", "alias", "macro", "timer", "gauge"]});
+    let kind = json!({"type": "string", "enum": ["trigger", "alias", "macro", "timer", "gauge"], "description": "the kind of rule"});
     let folder = text("its folder, as rules_list shows it; none for the top");
     vec![
         tool(
@@ -148,7 +212,7 @@ fn of_session() -> Vec<Value> {
         tool(
             "variable_set",
             "Sets a variable to a value, as JSON; null forgets it. Scripts that listen to it are told.",
-            json!({"name": text("its name"), "value": {"description": "its value, as JSON"}}),
+            json!({"name": text("its name"), "value": {"description": "its value, as JSON; null forgets it"}}),
             &["name", "value"],
         ),
         tool(
@@ -160,7 +224,7 @@ fn of_session() -> Vec<Value> {
         tool(
             "plugin_set",
             "Switches a plugin on or off in the session's profile.",
-            json!({"name": text("its name, from plugins_list"), "on": {"type": "boolean"}}),
+            json!({"name": text("its name, from plugins_list"), "on": {"type": "boolean", "description": "true to switch it on"}}),
             &["name", "on"],
         ),
         tool(
@@ -172,8 +236,8 @@ fn of_session() -> Vec<Value> {
         tool(
             "plugin_setting_set",
             "Changes what a plugin lets choose, as the player would in its tab: a value it may be, as plugin_get says. The plugin follows it at once.",
-            json!({"plugin": text("its name"), "setting": text("the setting's name, from plugin_get"), "value": {"description": "what it is to be, as JSON"}}),
-            &["plugin", "setting", "value"],
+            json!({"name": text("its name, from plugins_list"), "setting": text("the setting's name, from plugin_get"), "value": {"description": "what it is to be, as JSON; null for what the plugin gives"}}),
+            &["name", "setting", "value"],
         ),
         tool(
             "sounds_list",
@@ -183,7 +247,7 @@ fn of_session() -> Vec<Value> {
         ),
         tool(
             "luau_run",
-            "Runs Luau in the session, to try what the API does or gives: what it prints is the answer. Not a way to set things up: what is set this way is not kept as a script is.",
+            "Runs Luau in the session, as a script: what it prints is the answer. It can do all a script does, sending to the game too, and what it sets that is kept, as variables, is kept; triggers and the like it makes go when the scripts run again. To set things up for good, write a script with script_set.",
             json!({"code": text("Luau code")}),
             &["code"],
         ),
@@ -213,10 +277,14 @@ fn ask(door: &Path, tool: &str, arguments: &Value) -> Result<String, String> {
     };
     let text = std::fs::read_to_string(door).map_err(|_| closed())?;
     let open: Value = serde_json::from_str(&text).map_err(|_| closed())?;
-    let port = open["port"].as_u64().ok_or_else(closed)?;
-    let mut stream = TcpStream::connect(("127.0.0.1", port as u16)).map_err(|_| closed())?;
-    stream
-        .set_read_timeout(Some(Duration::from_secs(70)))
+    let port = (open["port"].as_u64())
+        .and_then(|port| u16::try_from(port).ok())
+        .ok_or_else(closed)?;
+    let at = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+    let mut stream =
+        TcpStream::connect_timeout(&at, Duration::from_secs(5)).map_err(|_| closed())?;
+    (stream.set_read_timeout(Some(Duration::from_secs(70))))
+        .and_then(|()| stream.set_write_timeout(Some(Duration::from_secs(10))))
         .map_err(|error| error.to_string())?;
     let asked = json!({"key": open["key"], "tool": tool, "arguments": arguments});
     writeln!(stream, "{asked}").map_err(|error| error.to_string())?;
@@ -237,9 +305,10 @@ pub fn answer(message: &Value, door: &Path) -> Option<Value> {
     let id = message.get("id")?.clone();
     let result = match message["method"].as_str().unwrap_or_default() {
         "initialize" => {
-            let version = message["params"]["protocolVersion"]
-                .as_str()
-                .unwrap_or("2025-06-18");
+            // The version the client asks for, if it is one known here;
+            // else the newest known, for the client to say if it can.
+            let asked = message["params"]["protocolVersion"].as_str();
+            let version = (asked.filter(|asked| VERSIONS.contains(asked))).unwrap_or(VERSIONS[0]);
             json!({
                 "protocolVersion": version,
                 "capabilities": {"tools": {}},
@@ -252,6 +321,10 @@ pub fn answer(message: &Value, door: &Path) -> Option<Value> {
         "tools/call" => {
             let name = message["params"]["name"].as_str().unwrap_or_default();
             let arguments = message["params"]["arguments"].clone();
+            if let Err(why) = check(name, &arguments) {
+                let error = json!({"code": -32602, "message": why});
+                return Some(json!({"jsonrpc": "2.0", "id": id, "error": error}));
+            }
             let (said, wrong) = match ask(door, name, &arguments) {
                 Ok(said) => (said, false),
                 Err(why) => (why, true),
@@ -274,20 +347,49 @@ pub fn serve() {
         return;
     };
     let door = door(&config);
-    let stdin = std::io::stdin();
+    let mut stdin = std::io::stdin().lock();
     let mut stdout = std::io::stdout();
-    for line in stdin.lock().lines() {
-        let Ok(line) = line else {
-            return;
+    while let Some(line) = next_line(&mut stdin) {
+        let reply = match line.map(|line| serde_json::from_str::<Value>(&line)) {
+            Some(Ok(message)) => answer(&message, &door),
+            // What cannot be read is answered as JSON-RPC says, with no id.
+            _ => {
+                let error = json!({"code": -32700, "message": "not JSON, or too long"});
+                Some(json!({"jsonrpc": "2.0", "id": null, "error": error}))
+            }
         };
-        let Ok(message) = serde_json::from_str::<Value>(&line) else {
-            continue;
-        };
-        if let Some(reply) = answer(&message, &door) {
+        if let Some(reply) = reply {
             let _ = writeln!(stdout, "{reply}");
             let _ = stdout.flush();
         }
     }
+}
+
+/// The versions of MCP known here, the newest first.
+const VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
+
+/// How long a line may be: as long as Muddie takes one.
+const LONGEST: usize = 4 * 1024 * 1024;
+
+/// The next line said, until the input ends: the line, or none if it was
+/// longer than [`LONGEST`] or not text, the rest of it passed over.
+fn next_line(input: &mut impl BufRead) -> Option<Option<String>> {
+    let mut line = Vec::new();
+    let read = (&mut *input)
+        .take(LONGEST as u64 + 1)
+        .read_until(b'\n', &mut line)
+        .ok()?;
+    if read == 0 {
+        return None;
+    }
+    if line.len() > LONGEST && line.last() != Some(&b'\n') {
+        let mut rest = Vec::new();
+        while input.read_until(b'\n', &mut rest).ok()? > 0 && rest.last() != Some(&b'\n') {
+            rest.clear();
+        }
+        return Some(None);
+    }
+    Some(String::from_utf8(line).ok())
 }
 
 #[cfg(test)]

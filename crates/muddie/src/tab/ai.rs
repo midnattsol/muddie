@@ -15,13 +15,24 @@ impl Tab {
     }
 
     /// `path` inside the scripts folder, if it stays in it and is a script.
+    /// None of the way is a link: one would lead out of it.
     fn script_path(&self, path: &str) -> Result<PathBuf, String> {
-        match crate::whole::inside(path.trim(), &["luau"]) {
-            true => Ok(self.scripts_folder()?.join(path.trim())),
-            false => Err(format!(
+        if !crate::whole::inside(path.trim(), &["luau"]) {
+            return Err(format!(
                 "{path} is not a script inside the scripts folder: a path such as Folder/name.luau"
-            )),
+            ));
         }
+        let folder = self.scripts_folder()?;
+        let mut at = folder.clone();
+        for part in std::path::Path::new(path.trim()) {
+            at.push(part);
+            if std::fs::symlink_metadata(&at).is_ok_and(|there| there.file_type().is_symlink()) {
+                return Err(format!(
+                    "{path} goes through a link, which may lead out of the scripts folder."
+                ));
+            }
+        }
+        Ok(at)
     }
 
     /// The scripts of the profile, by their paths inside its folder.
@@ -228,6 +239,23 @@ impl Tab {
     /// Puts one rule, as its TOML, in place of the one of its folder and
     /// name, or adds it: read first, saved, and run at once.
     pub(crate) fn put_rule(&mut self, kind: &str, text: &str) -> Result<String, String> {
+        match kind_of(kind)? {
+            Kind::Trigger => checked::<crate::rules::Trigger>(text, |rule| {
+                matching(&rule.when.pattern, &rule.when.regex_source())
+            }),
+            Kind::Alias => checked::<crate::rules::Alias>(text, |rule| {
+                matching(&rule.when.pattern, &rule.when.regex_source())
+            }),
+            Kind::Macro => checked::<crate::rules::Macro>(text, |rule| {
+                muddie_script::bindable(&rule.when.key).map_err(|why| format!("its key {why}"))
+            }),
+            Kind::Timer => checked::<crate::rules::Timer>(text, |rule| match rule.when.tenths {
+                0 => Err("it needs seconds, more than none".to_owned()),
+                _ => Ok(()),
+            }),
+            _ => checked::<crate::rules::Gauge>(text, |_| Ok(())),
+        }
+        .map_err(|why| format!("The {kind} cannot be put: {why}"))?;
         let replaced = match kind_of(kind)? {
             Kind::Trigger => self.put_kind(text, |rules| &mut rules.triggers),
             Kind::Alias => self.put_kind(text, |rules| &mut rules.aliases),
@@ -366,4 +394,45 @@ impl Tab {
             false => listed.join("\n"),
         }
     }
+}
+
+/// Whether `text` is a rule of its kind as the editor would make it: of
+/// keys it has, each it needs, and as `sound` says of what it is made of.
+fn checked<R>(text: &str, sound: impl Fn(&R) -> Result<(), String>) -> Result<(), String>
+where
+    R: serde::de::DeserializeOwned + serde::Serialize,
+{
+    let given: toml::Table = toml::from_str(text).map_err(|error| error.to_string())?;
+    let rule: R = given
+        .clone()
+        .try_into()
+        .map_err(|error: toml::de::Error| error.to_string())?;
+    let read = toml::Table::try_from(&rule).map_err(|error| error.to_string())?;
+    // What is not read back is a key it has not, or one left empty.
+    let empty = |value: &toml::Value| match value {
+        toml::Value::String(text) => text.is_empty(),
+        toml::Value::Array(items) => items.is_empty(),
+        toml::Value::Boolean(on) => !on,
+        _ => false,
+    };
+    if let Some((key, _)) = given
+        .iter()
+        .find(|(key, value)| !read.contains_key(*key) && !empty(value))
+    {
+        return Err(format!("it has no {key}"));
+    }
+    if given.contains_key("seconds") || !read.contains_key("seconds") {
+        return sound(&rule);
+    }
+    Err("it needs seconds".to_owned())
+}
+
+/// Whether a trigger's or an alias's pattern is there, and can be read.
+fn matching(pattern: &str, source: &str) -> Result<(), String> {
+    if pattern.trim().is_empty() {
+        return Err("it needs a pattern".to_owned());
+    }
+    regex::Regex::new(source)
+        .map(drop)
+        .map_err(|error| format!("its pattern cannot be read: {error}"))
 }

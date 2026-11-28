@@ -119,11 +119,21 @@ fn each_file_of_a_plugin_shown_reads_as_muddie_reads_it() {
                 continue;
             }
             let read = if code.contains("[[") {
-                toml::from_str::<crate::rules::Rules>(&code).map(drop)
+                toml::from_str::<crate::rules::Rules>(&code)
+                    .map(drop)
+                    .map_err(|error| error.to_string())
             } else if code.contains("port =") {
-                toml::from_str::<crate::templates::Template>(&code).map(drop)
+                toml::from_str::<crate::templates::Template>(&code)
+                    .map(drop)
+                    .map_err(|error| error.to_string())
             } else {
-                toml::from_str::<crate::plugins::Manifest>(&code).map(drop)
+                // One whole, with its name, is one Muddie would run.
+                toml::from_str::<crate::plugins::Manifest>(&code)
+                    .map_err(|error| error.to_string())
+                    .and_then(|manifest| match code.contains("name =") {
+                        true => crate::plugins::api_fits(manifest.api),
+                        false => Ok(()),
+                    })
             };
             if let Err(error) = read {
                 wrong.push(format!("{name}: {error}\n{code}"));

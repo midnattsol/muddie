@@ -416,8 +416,9 @@ fn an_ai_sets_up_muddie_while_it_is_let() {
             std::thread::sleep(Duration::from_millis(5));
         }
         let got = asking.join().unwrap();
-        let text = got["result"]["content"][0]["text"]
-            .as_str()
+        // Refused before asking, as the schema says; else what came of it.
+        let text = (got["result"]["content"][0]["text"].as_str())
+            .or(got["error"]["message"].as_str())
             .unwrap()
             .to_owned();
         (got["result"]["isError"] == false, text)

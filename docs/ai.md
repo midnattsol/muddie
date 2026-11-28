@@ -66,8 +66,9 @@ and its argument, `--mcp`.
 ## What the AI can do
 
 There is one way to do each thing, and the tools are named alike: `_list`
-to see what there is, `_get` to read one, `_set` to change or make one, and
-`_remove` to take one away.
+to see what there is, `_get` to read one, and `_set` to change or make one.
+Rules are taken away with `rule_remove`, and a variable by setting it to
+`null`; scripts and profiles are only taken away by you.
 
 | It can | With the tools |
 |---|---|
@@ -99,8 +100,10 @@ screen, in its profile.
   macro Sur.", and kept among the messages under the bell.
 - **You alone let it in.** The AI cannot switch itself on, nor see your
   passwords, which the system keeps.
-- **Scripts stay in your scripts folder,** and Luau the AI tries runs closed
-  in, as every script does: it cannot touch your files.
+- **Scripts stay in your scripts folder,** and Luau the AI runs is closed in,
+  as every script is: it cannot reach your files. But it can do what a script
+  does: send to the game, change the map, set your variables. Each time, you
+  are told.
 
 ## Asking well
 
