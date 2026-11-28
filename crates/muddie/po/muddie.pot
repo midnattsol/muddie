@@ -2157,6 +2157,13 @@ msgstr ""
 msgid "Output"
 msgstr ""
 
+msgid "An AI changed the rules."
+msgstr ""
+
+#, python-brace-format
+msgid "An AI wrote the script {0}."
+msgstr ""
+
 msgid "At the left"
 msgstr ""
 
@@ -2277,6 +2284,12 @@ msgid "Update plugins automatically"
 msgstr ""
 
 msgid "Muddie looks for newer official plugins each time it starts."
+msgstr ""
+
+msgid "Let an AI set up Muddie"
+msgstr ""
+
+msgid "An AI can change the settings, keys, rules, scripts and plugins through muddie --mcp, from this computer only. Each change is said."
 msgstr ""
 
 msgid "Look for new versions of Muddie"
@@ -2501,6 +2514,18 @@ msgstr ""
 
 #, python-brace-format
 msgid "{0} is already used: {1}."
+msgstr ""
+
+#, python-brace-format
+msgid "An AI cannot set up Muddie: {0}"
+msgstr ""
+
+#, python-brace-format
+msgid "An AI changed the settings: {0}."
+msgstr ""
+
+#, python-brace-format
+msgid "An AI changed the keys of {0}."
 msgstr ""
 
 msgid "No profiles yet. A profile keeps a MUD's connection, scripts, map and layout."

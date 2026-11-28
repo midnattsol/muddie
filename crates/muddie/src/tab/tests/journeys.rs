@@ -373,3 +373,128 @@ fn the_command_line_has_no_hint_to_read() {
         assert_eq!(line.accesskit_node().placeholder(), None, "{typed:?}");
     }
 }
+
+/// What an AI asks through `muddie --mcp`, while Settings lets it: done on
+/// the session on screen as the player would, checked the same way, and
+/// said; with the wrong key, or what cannot be, refused.
+#[test]
+fn an_ai_sets_up_muddie_while_it_is_let() {
+    use serde_json::json;
+    let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/journey-ai");
+    let _ = std::fs::remove_dir_all(&dir);
+    let profiles = Profiles::at(dir.clone());
+    profiles
+        .save("Test", &crate::profile::Profile::default())
+        .unwrap();
+    let mut harness = window(Some(profiles.clone()));
+    assert!(
+        harness
+            .state_mut()
+            .tab_mut()
+            .select_profile(Some("Test".into()))
+    );
+    harness.state_mut().tab_mut().voice.force_voice();
+    let door = crate::mcp::door(&dir);
+    harness.run_steps(2);
+    assert!(!door.exists(), "listening before it is let");
+    harness.state_mut().settings_mut().ai_setup = true;
+    harness.run_steps(2);
+    assert!(door.is_file());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&door).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
+    let mut call = |tool: &str, arguments: serde_json::Value| -> (bool, String) {
+        let asked = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": {"name": tool, "arguments": arguments}});
+        let door = door.clone();
+        let asking = std::thread::spawn(move || crate::mcp::answer(&asked, &door).unwrap());
+        while !asking.is_finished() {
+            harness.step();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let got = asking.join().unwrap();
+        let text = got["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        (got["result"]["isError"] == false, text)
+    };
+    // Settings: one changed, and one there is not refused.
+    let (ok, said) = call("settings_set", json!({"changes": "timestamps = true"}));
+    assert!(ok, "{said}");
+    let (ok, said) = call("settings_set", json!({"changes": "no_such = 1"}));
+    assert!(!ok && said.contains("no_such"), "{said}");
+    // Keys: given, and refused where they would type.
+    let (ok, said) = call(
+        "shortcut_set",
+        json!({"name": "palette", "keys": ["ctrl+shift+p"]}),
+    );
+    assert!(ok, "{said}");
+    let (ok, said) = call("shortcut_set", json!({"name": "palette", "keys": ["p"]}));
+    assert!(!ok, "{said}");
+    // Rules, read and put in place, saved.
+    let (ok, rules) = call("rules_get", json!({}));
+    assert!(ok, "{rules}");
+    let macro_rule = "[[macro]]\nname = \"Sur\"\nkey = \"numpad2\"\nsend = \"sur\"\n";
+    let with_macro = format!("{}\n{macro_rule}", rules.replace("macro = []\n", ""));
+    let (ok, said) = call("rules_set", json!({"rules": with_macro}));
+    assert!(ok, "{said}");
+    let (ok, said) = call("rules_set", json!({"rules": "[[macro]]\nname = 3"}));
+    assert!(!ok, "{said}");
+    // Scripts: one that does not compile is not written, nor one outside.
+    let (ok, said) = call(
+        "script_write",
+        json!({"path": "ai/hi.luau", "code": "echo(\"hi\""}),
+    );
+    assert!(!ok && said.contains("Not written"), "{said}");
+    let (ok, said) = call(
+        "script_write",
+        json!({"path": "../out.luau", "code": "echo(1)"}),
+    );
+    assert!(!ok, "{said}");
+    let (ok, said) = call(
+        "script_write",
+        json!({"path": "ai/hi.luau", "code": "echo(\"hi\")"}),
+    );
+    assert!(ok, "{said}");
+    let (ok, listed) = call("scripts_list", json!({}));
+    assert!(ok && listed.contains("ai/hi.luau"), "{listed}");
+    let (ok, plugins) = call("plugins_list", json!({}));
+    assert!(ok, "{plugins}");
+    // What it did is there, and was said.
+    let app = harness.state();
+    assert!(app.settings().timestamps);
+    assert_eq!(app.settings().shortcuts["palette"], "ctrl+shift+p");
+    let saved = crate::rules::Rules::load(&profiles.rules_path(Some("Test"))).unwrap();
+    assert_eq!(saved.macros.len(), 1);
+    let said = app.tab().voice.said.join(" | ");
+    assert!(
+        said.contains("An AI changed the settings: timestamps."),
+        "{said}"
+    );
+    assert!(said.contains("An AI changed the rules."), "{said}");
+    // The wrong key is refused.
+    let wrong = {
+        use std::io::{BufRead, Write};
+        let open: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&door).unwrap()).unwrap();
+        let port = open["port"].as_u64().unwrap() as u16;
+        let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        writeln!(stream, "{}", json!({"key": "nope", "tool": "settings_get"})).unwrap();
+        let mut line = String::new();
+        std::io::BufReader::new(stream)
+            .read_line(&mut line)
+            .unwrap();
+        line
+    };
+    assert!(wrong.contains("not Muddie's"), "{wrong}");
+    // Not let any more: it stops listening, and the door goes.
+    harness.state_mut().settings_mut().ai_setup = false;
+    harness.run_steps(2);
+    assert!(!door.exists());
+    crate::shortcuts::configure(&std::collections::BTreeMap::new());
+    let _ = std::fs::remove_dir_all(&dir);
+}

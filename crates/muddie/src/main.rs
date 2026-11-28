@@ -18,6 +18,7 @@ mod logger;
 mod luau;
 mod mapfetch;
 mod mapview;
+mod mcp;
 mod media;
 mod output;
 mod output_style;
@@ -53,6 +54,10 @@ const USAGE: &str =
     "usage: muddie [--speech] [--script FILE]... [--profile NAME | HOST PORT [--tls] [--insecure]]
               [--debug]
        muddie --version
+       muddie --mcp
+
+  --mcp    the server, over MCP, through which an AI sets up the Muddie that is
+           open, once Settings, General, lets it.
 
   --debug  shows on the standard output everything that happens: what goes over
            the protocols (GMCP<, GMCP>, MSDP, TELNET...), the game's text, what
@@ -102,6 +107,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if args.iter().any(|arg| arg == "--version") {
         println!("muddie {}", env!("CARGO_PKG_VERSION"));
         println!("speech: {}", muddie_speech::built_in().join(", "));
+        return Ok(());
+    }
+    // The server an AI's client starts, to set up the Muddie that is open.
+    if args.iter().any(|arg| arg == "--mcp") {
+        mcp::serve();
         return Ok(());
     }
     // Everything that happens, on the standard output, if asked.

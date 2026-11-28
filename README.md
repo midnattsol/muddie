@@ -17,6 +17,8 @@ A modern, accessible MUD client written in Rust.
   reconnection, search, clickable links, themes, and English and Spanish.
 - **Protocols:** GMCP, MSDP, MSSP, MCCP2, MCCP3, MXP, MSP, TLS.
 
+An AI can set Muddie up for you, in your own words: [docs/ai.md](docs/ai.md).
+
 Leer en [español](README.es.md).
 
 ## Installing

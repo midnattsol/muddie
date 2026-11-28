@@ -18,6 +18,7 @@ mod bars;
 mod dialogs;
 mod keys;
 mod keys_page;
+mod mcp_tools;
 mod plugin_updates;
 mod profiles;
 mod sessions;
@@ -89,6 +90,10 @@ pub struct App {
     updates: Updates,
     /// A newer Muddie: looked for, offered, got ready.
     upgrades: upgrades::Upgrades,
+    /// Listening to an AI, while the settings say so, and whether that
+    /// could not be started.
+    ai: Option<crate::mcp::listen::Listening>,
+    ai_failed: bool,
     /// Keypad keys noted by the window layer, waiting for the next frame.
     keypad: keypad::Pressed,
 }
@@ -176,6 +181,8 @@ impl App {
             ctx: cc.egui_ctx.clone(),
             updates,
             upgrades,
+            ai: None,
+            ai_failed: false,
             keypad,
         };
         app.say_brought_up();
@@ -191,6 +198,11 @@ impl App {
     #[cfg(test)]
     pub fn tabs(&self) -> &[Tab] {
         &self.tabs
+    }
+
+    #[cfg(test)]
+    pub fn settings_mut(&mut self) -> &mut Settings {
+        &mut self.settings
     }
 
     #[cfg(test)]
@@ -525,6 +537,7 @@ impl eframe::App for App {
         // so that one waiting for them goes on with them.
         self.check_plugin_updates();
         self.check_upgrades();
+        self.serve_ai();
         // Every session keeps running; only the one on screen is drawn.
         let mut asked = Vec::new();
         for (index, tab) in self.tabs.iter_mut().enumerate() {

@@ -17,6 +17,8 @@ Un cliente de MUD moderno y accesible, escrito en Rust.
   reconexión, búsqueda, enlaces, temas, y español e inglés.
 - **Protocolos:** GMCP, MSDP, MSSP, MCCP2, MCCP3, MXP, MSP, TLS.
 
+Una IA puede configurar Muddie por ti, con tus palabras: [docs/ai.es.md](docs/ai.es.md).
+
 ## Instalar
 
 Una forma en cada sistema, solo para tu usuario, sin administrador:

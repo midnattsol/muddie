@@ -29,6 +29,7 @@ use crate::theme;
 use crate::voice::Voice;
 use muddie_sound::{self as sound, Msp, Player};
 
+mod ai;
 mod automation;
 mod client_commands;
 mod commands;

@@ -171,6 +171,11 @@ impl Profiles {
         Self { dir }
     }
 
+    /// The configuration folder itself.
+    pub fn folder(&self) -> &Path {
+        &self.dir
+    }
+
     /// Where translations of the user's own are looked for.
     pub fn locale_dir(&self) -> PathBuf {
         self.dir.join("locale")

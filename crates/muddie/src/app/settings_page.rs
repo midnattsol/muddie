@@ -139,6 +139,14 @@ fn general_settings(ui: &mut Ui, settings: &mut Settings, languages: &[(String, 
         );
         widgets::switch_setting(
             ui,
+            &mut settings.ai_setup,
+            tr("Let an AI set up Muddie"),
+            Some(tr(
+                "An AI can change the settings, keys, rules, scripts and plugins through muddie --mcp, from this computer only. Each change is said.",
+            )),
+        );
+        widgets::switch_setting(
+            ui,
             &mut settings.update_muddie,
             tr("Look for new versions of Muddie"),
             Some(tr(
