@@ -620,6 +620,7 @@ steps:
 
 Before you use the plugin, check that:
 
+- [ ] `muddie --check` on its folder finds nothing: it reads the plugin as Muddie does, without opening a window.
 - [ ] `plugin.toml` has only the fields above, with `api = 1` and `muddie = "0.8.0"` or newer.
 - [ ] The scripts have English names with no spaces, and what is heard is in `aloud.luau`.
 - [ ] It uses only functions from `muddie.d.luau`, and `luau-analyze` finds nothing misspelt.

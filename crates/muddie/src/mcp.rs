@@ -275,8 +275,18 @@ pub fn page(listed: &str, from: Option<u64>) -> String {
     let next = start + shown.len();
     let mut paged = shown.join("\n");
     paged += &match next < lines.len() {
-        true => format!("\n(Lines {} to {next} of {}: the rest from {}.)", start + 1, lines.len(), next + 1),
-        false => format!("\n(Lines {} to {} of {}.)", (start + 1).min(lines.len()), lines.len(), lines.len()),
+        true => format!(
+            "\n(Lines {} to {next} of {}: the rest from {}.)",
+            start + 1,
+            lines.len(),
+            next + 1
+        ),
+        false => format!(
+            "\n(Lines {} to {} of {}.)",
+            (start + 1).min(lines.len()),
+            lines.len(),
+            lines.len()
+        ),
     };
     paged
 }
@@ -284,7 +294,10 @@ pub fn page(listed: &str, from: Option<u64>) -> String {
 /// The reference of this Muddie, as it was built: what reference_get gives,
 /// in the interface's language where there is one in it.
 pub fn reference(part: &str) -> Option<&'static str> {
-    let languages = [("en".to_owned(), "en".to_owned()), ("es".to_owned(), "es".to_owned())];
+    let languages = [
+        ("en".to_owned(), "en".to_owned()),
+        ("es".to_owned(), "es".to_owned()),
+    ];
     let spanish = muddie_script::in_interface_language(&languages).is_some_and(|code| code == "es");
     match (part, spanish) {
         ("scripting", false) => Some(include_str!("../../../docs/scripting.md")),

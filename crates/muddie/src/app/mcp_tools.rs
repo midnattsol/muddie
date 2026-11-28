@@ -63,9 +63,11 @@ impl App {
             if std::time::Instant::now() > one.until {
                 continue;
             }
-            let answer = (self.do_asked(&one.tool, &one.arguments)).map(|said| match one.tool.ends_with("_list") {
-                true => crate::mcp::page(&said, one.arguments["from"].as_u64()),
-                false => said,
+            let answer = (self.do_asked(&one.tool, &one.arguments)).map(|said| {
+                match one.tool.ends_with("_list") {
+                    true => crate::mcp::page(&said, one.arguments["from"].as_u64()),
+                    false => said,
+                }
             });
             let _ = one.answer.send(answer);
         }
@@ -134,7 +136,14 @@ impl App {
             Some(profile) => format!(" (Profile {profile}.)"),
             None => " (A session with no profile.)".to_owned(),
         };
-        let changes = ["rule_set", "rule_remove", "script_set", "variable_set", "plugin_set", "luau_run"];
+        let changes = [
+            "rule_set",
+            "rule_remove",
+            "script_set",
+            "variable_set",
+            "plugin_set",
+            "luau_run",
+        ];
         let done = Self::session_tool(tab, tool, arguments, folder);
         match changes.contains(&tool) {
             true => done.map(|said| said + &whose),
@@ -143,7 +152,12 @@ impl App {
     }
 
     /// What one tool of the session on screen does.
-    fn session_tool(tab: &mut crate::tab::Tab, tool: &str, arguments: &Value, folder: &str) -> Result<String, String> {
+    fn session_tool(
+        tab: &mut crate::tab::Tab,
+        tool: &str,
+        arguments: &Value,
+        folder: &str,
+    ) -> Result<String, String> {
         let text = |name: &str| -> Result<String, String> {
             (arguments[name].as_str())
                 .map(str::to_owned)

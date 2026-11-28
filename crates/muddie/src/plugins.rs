@@ -22,6 +22,7 @@ use crate::profile::Profiles;
 pub mod fixture;
 pub mod git;
 mod judge;
+pub use judge::{Verdict, judge};
 pub mod official;
 pub mod store;
 pub mod unpack;

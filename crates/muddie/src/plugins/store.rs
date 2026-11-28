@@ -7,12 +7,21 @@ use std::path::Path;
 
 use super::unpack::Files;
 
-/// The files of the folder, if it is one and all are readable.
-fn read(folder: &Path) -> Option<Files> {
+/// The files of the folder, and of its lib as `lib/name`, if it is one
+/// and all are readable.
+pub(crate) fn read(folder: &Path) -> Option<Files> {
     let mut files = Files::new();
     for entry in std::fs::read_dir(folder).ok()?.flatten() {
         let name = entry.file_name().into_string().ok()?;
-        files.insert(name, std::fs::read(entry.path()).ok()?);
+        match (name.as_str(), entry.path().is_dir()) {
+            ("lib", true) => {
+                for module in std::fs::read_dir(entry.path()).ok()?.flatten() {
+                    let inner = module.file_name().into_string().ok()?;
+                    files.insert(format!("lib/{inner}"), std::fs::read(module.path()).ok()?);
+                }
+            }
+            _ => drop(files.insert(name, std::fs::read(entry.path()).ok()?)),
+        }
     }
     Some(files)
 }

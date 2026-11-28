@@ -6,6 +6,7 @@
 mod app;
 mod autosave;
 mod brand;
+mod check;
 mod complete;
 mod debug;
 #[cfg(test)]
@@ -55,10 +56,15 @@ const USAGE: &str =
               [--debug]
        muddie --version
        muddie --mcp
+       muddie --check PATH...
        muddie --help
 
   --mcp    the server, over MCP, through which an AI sets up the Muddie that is
            open, once Settings, General, lets it.
+
+  --check  reads scripts, folders of them, and plugins' folders as Muddie
+           reads them, without a window: one line for each mistake, and
+           exits 1 if there is any.
 
   --debug  shows on the standard output everything that happens: what goes over
            the protocols (GMCP<, GMCP>, MSDP, TELNET...), the game's text, what
@@ -119,6 +125,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
     // The server an AI's client starts, to set up the Muddie that is open.
+    // Scripts and plugins checked without a window.
+    if args.first().is_some_and(|first| first == "--check") {
+        let paths = &args[1..];
+        if paths.is_empty() {
+            eprintln!("{USAGE}");
+            std::process::exit(2);
+        }
+        std::process::exit(if check::run(paths) { 0 } else { 1 });
+    }
     if alone("--mcp") {
         mcp::serve();
         return Ok(());
