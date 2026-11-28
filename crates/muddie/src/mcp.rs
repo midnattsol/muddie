@@ -204,7 +204,7 @@ fn ask(door: &Path, tool: &str, arguments: &Value) -> Result<String, String> {
     let port = open["port"].as_u64().ok_or_else(closed)?;
     let mut stream = TcpStream::connect(("127.0.0.1", port as u16)).map_err(|_| closed())?;
     stream
-        .set_read_timeout(Some(Duration::from_secs(30)))
+        .set_read_timeout(Some(Duration::from_secs(70)))
         .map_err(|error| error.to_string())?;
     let asked = json!({"key": open["key"], "tool": tool, "arguments": arguments});
     writeln!(stream, "{asked}").map_err(|error| error.to_string())?;
