@@ -552,3 +552,36 @@ fn an_update_keeps_the_rules_another_session_saved_since() {
     std::fs::remove_dir_all(profiles.official_dir().parent().unwrap()).unwrap();
     assert_eq!(left, 1, "the macro saved by the other session was lost");
 }
+
+/// What the player changed in a plugin's script is kept at each update by
+/// a name of its own: a second update keeps its copy beside the first,
+/// not over it, and one kept again as it was is not kept twice.
+#[test]
+fn each_update_keeps_its_own_copy_of_what_the_player_changed() {
+    let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/kept-aside");
+    let _ = std::fs::remove_dir_all(&dir);
+    let script = dir.join("main.luau");
+    let kept = |name: &str| std::fs::read_to_string(dir.join(name)).ok();
+    assert!(crate::tab::plugin_sync::keep_aside(
+        &script,
+        "echo('mine, first')"
+    ));
+    assert!(crate::tab::plugin_sync::keep_aside(
+        &script,
+        "echo('mine, then')"
+    ));
+    assert!(crate::tab::plugin_sync::keep_aside(
+        &script,
+        "echo('mine, then')"
+    ));
+    assert_eq!(
+        kept("main.luau.before-update").as_deref(),
+        Some("echo('mine, first')")
+    );
+    assert_eq!(
+        kept("main.luau.before-update-2").as_deref(),
+        Some("echo('mine, then')")
+    );
+    assert_eq!(kept("main.luau.before-update-3"), None);
+    let _ = std::fs::remove_dir_all(&dir);
+}

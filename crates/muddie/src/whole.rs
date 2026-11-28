@@ -16,6 +16,32 @@ pub fn write(path: &Path, contents: impl AsRef<[u8]>) -> io::Result<()> {
     written
 }
 
+/// Writes `contents` to `path` as [`write`] does, making the folders it
+/// goes in first: how every file of the player's is written.
+pub fn put(path: &Path, contents: impl AsRef<[u8]>) -> io::Result<()> {
+    if let Some(folder) = path.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
+    write(path, contents)
+}
+
+/// Reads a TOML file of Muddie's, as rules, settings or a layout: a
+/// missing one is as new; one that cannot be understood is an error, so
+/// that it is not written over.
+pub fn load_toml<T: serde::de::DeserializeOwned + Default>(path: &Path) -> Result<T, String> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => toml::from_str(&text).map_err(|error| format!("{}: {error}", path.display())),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(T::default()),
+        Err(error) => Err(format!("cannot read {}: {error}", path.display())),
+    }
+}
+
+/// Writes a TOML file of Muddie's, whole or not at all.
+pub fn save_toml(value: &impl serde::Serialize, path: &Path) -> Result<(), String> {
+    let text = toml::to_string_pretty(value).map_err(|error| error.to_string())?;
+    put(path, text).map_err(|error| format!("cannot write {}: {error}", path.display()))
+}
+
 /// Whether `name`, a file's or a folder's, is one Windows keeps for a
 /// device, whatever its ending: `CON`, `nul.wav`. There it is no file, and
 /// opening it waits on the device; profiles and plugins go from one

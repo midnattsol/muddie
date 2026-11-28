@@ -108,7 +108,5 @@ pub fn keep_version(etags: &Path, source: &str, version: &str) -> io::Result<()>
         let muddie = super::version::CURRENT;
         lines.push(format!("{source}\t{muddie}\t{version}"));
     }
-    let temporary = etags.with_extension("new");
-    std::fs::write(&temporary, lines.join("\n") + "\n")?;
-    std::fs::rename(&temporary, etags)
+    crate::whole::write(etags, lines.join("\n") + "\n")
 }

@@ -110,22 +110,11 @@ const PRELUDE: &str = include_str!("rules/prelude.luau");
 impl Rules {
     /// Reads the rules file; a missing one means no rules.
     pub fn load(path: &Path) -> Result<Self, String> {
-        match std::fs::read_to_string(path) {
-            Ok(text) => {
-                toml::from_str(&text).map_err(|error| format!("{}: {error}", path.display()))
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
-            Err(error) => Err(format!("cannot read {}: {error}", path.display())),
-        }
+        crate::whole::load_toml(path)
     }
 
     pub fn save(&self, path: &Path) -> Result<(), String> {
-        let text = toml::to_string_pretty(self).map_err(|error| error.to_string())?;
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
-        }
-        crate::whole::write(path, text)
-            .map_err(|error| format!("cannot write {}: {error}", path.display()))
+        crate::whole::save_toml(self, path)
     }
 
     /// The rules of a kind, to go through and change whatever their kind;

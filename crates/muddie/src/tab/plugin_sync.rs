@@ -112,7 +112,7 @@ impl Tab {
                 .is_some_and(|mark| *mark == mark_of(&path));
             match std::fs::read_to_string(&path) {
                 Ok(now) if !as_it_was && now != *code => {
-                    kept |= std::fs::write(put_aside(&path), now).is_ok();
+                    kept |= keep_aside(&path, &now);
                 }
                 _ => {}
             }
@@ -146,7 +146,7 @@ impl Tab {
                 .is_some_and(|before| before.scripts.get(&name) == Some(&mark_of(&path)));
             let gone = match as_it_was {
                 true => std::fs::remove_file(&path),
-                false => std::fs::rename(&path, put_aside(&path)),
+                false => move_aside(&path),
             };
             kept |= gone.is_ok() && !as_it_was;
             if let Err(error) = gone {
@@ -205,12 +205,35 @@ fn mark_of(path: &Path) -> String {
     format!("{hash:016x}")
 }
 
-/// Where a script of a plugin is kept when the plugin's takes its place: by
-/// a name that is no script's.
-fn put_aside(path: &Path) -> PathBuf {
-    let mut name = path.file_name().unwrap_or_default().to_owned();
-    name.push(".before-update");
-    path.with_file_name(name)
+/// Keeps `now`, a script of a plugin as the player left it, beside it
+/// before the plugin's takes its place: by a name that is no script's,
+/// and none kept before, so that each update keeps its own. Whether it
+/// was kept, or already was.
+pub(in crate::tab) fn keep_aside(path: &Path, now: &str) -> bool {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let aside = (1..1000).map(|number| match number {
+        1 => path.with_file_name(format!("{name}.before-update")),
+        _ => path.with_file_name(format!("{name}.before-update-{number}")),
+    });
+    for place in aside {
+        match std::fs::read_to_string(&place) {
+            Ok(kept) if kept == now => return true,
+            Ok(_) => {}
+            Err(_) if place.exists() => {}
+            Err(_) => return crate::whole::put(&place, now).is_ok(),
+        }
+    }
+    false
+}
+
+/// Takes a script of a plugin away from where it runs, kept as
+/// [`keep_aside`] keeps it.
+fn move_aside(path: &Path) -> std::io::Result<()> {
+    let now = std::fs::read_to_string(path)?;
+    match keep_aside(path, &now) {
+        true => std::fs::remove_file(path),
+        false => Err(std::io::Error::other("no name was free to keep it by")),
+    }
 }
 
 impl Tab {
@@ -239,7 +262,7 @@ impl Tab {
                 .is_some_and(|before| before.scripts.get(&name) == Some(&mark_of(&path)));
             let _ = match as_it_was {
                 true => std::fs::remove_file(&path),
-                false => std::fs::rename(&path, put_aside(&path)),
+                false => move_aside(&path),
             };
         }
         let _ = std::fs::remove_dir(folder);

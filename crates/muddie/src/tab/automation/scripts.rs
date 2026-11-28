@@ -55,8 +55,7 @@ impl Tab {
         };
         let mut changed = false;
         if self.editor.script_text != self.editor.script_saved {
-            let written = (path.parent().map_or(Ok(()), std::fs::create_dir_all))
-                .and_then(|()| std::fs::write(&path, &self.editor.script_text));
+            let written = crate::whole::put(&path, &self.editor.script_text);
             match written {
                 Ok(()) => {
                     self.editor.script_saved = self.editor.script_text.clone();
@@ -155,8 +154,7 @@ impl Tab {
         let made = path
             .ok_or_else(|| "too many scripts".to_owned())
             .and_then(|path| {
-                std::fs::create_dir_all(&dir)
-                    .and_then(|()| std::fs::write(&path, text))
+                crate::whole::put(&path, text)
                     .map(|()| path)
                     .map_err(|error| error.to_string())
             });

@@ -120,7 +120,7 @@ impl Tab {
             for (name, code) in &plugin.scripts {
                 let path = folder.join(name);
                 if again || !path.exists() {
-                    std::fs::write(&path, code)?;
+                    crate::whole::put(&path, code)?;
                 }
             }
             Ok(())

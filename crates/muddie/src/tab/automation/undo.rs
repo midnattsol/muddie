@@ -42,8 +42,7 @@ impl Tab {
             }
             Undone::Scripts(scripts) => {
                 for (path, code) in scripts {
-                    let written = (path.parent().map_or(Ok(()), std::fs::create_dir_all))
-                        .and_then(|()| std::fs::write(&path, &code));
+                    let written = crate::whole::put(&path, &code);
                     match written {
                         Ok(()) => self.scripts.load_file(&path),
                         Err(error) => self.note(&trf(

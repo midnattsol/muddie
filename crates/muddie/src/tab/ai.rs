@@ -55,10 +55,7 @@ impl Tab {
         if let Some((line, error)) = self.scripts.check(code) {
             return Err(format!("Not written: line {line}: {error}"));
         }
-        if let Some(folder) = file.parent() {
-            std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
-        }
-        crate::whole::write(&file, code).map_err(|error| error.to_string())?;
+        crate::whole::put(&file, code).map_err(|error| error.to_string())?;
         self.load_scripts();
         self.note(&trf("An AI wrote the script {0}.", &[path]));
         Ok(format!("{path} is written, and the scripts run again."))
