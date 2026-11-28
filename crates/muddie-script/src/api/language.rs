@@ -2,23 +2,25 @@
 //! in each language it has, and the one the user reads is chosen.
 
 use super::*;
-use std::sync::RwLock;
 
-/// The language the interface is in, as a code such as `es` or `pt_BR`;
-/// empty for English.
-static INTERFACE: RwLock<String> = RwLock::new(String::new());
+thread_local! {
+    /// The language the interface is in, as a code such as `es` or
+    /// `pt_BR`; empty for English. Of the thread the window and its
+    /// scripts run in, and so of each test alone.
+    static INTERFACE: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+}
 
 /// Says which language the interface is in, for scripts to show their
 /// text in: a code such as `es` or `pt_BR`, `en` or nothing for English.
 pub fn set_interface_language(code: &str) {
-    *INTERFACE.write().expect("language lock") = code.trim().to_owned();
+    INTERFACE.with(|language| *language.borrow_mut() = code.trim().to_owned());
 }
 
 /// Of the texts given by language code, the one in the language of the
 /// interface, or the one of its language without the country, or the
 /// English one, or else the first by code.
 pub fn in_interface_language(texts: &[(String, String)]) -> Option<String> {
-    let code = INTERFACE.read().expect("language lock").clone();
+    let code = INTERFACE.with(|language| language.borrow().clone());
     let base = code.split(['_', '-']).next().unwrap_or_default();
     let found = |wanted: &str| {
         (texts.iter())

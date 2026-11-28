@@ -112,3 +112,139 @@ fn without_texts(line: &str) -> String {
     }
     code
 }
+
+impl Engine {
+    /// A mistake as the author of a script reads it: where in the script,
+    /// what of Muddie's it called, and what was wrong, in plain words; and
+    /// what was called if it was a call to what there is not.
+    pub(super) fn told(&self, error: &mlua::Error) -> String {
+        self.explain(self.placed(error).unwrap_or_else(|| describe(error)))
+    }
+
+    /// A mistake in a function of Muddie's, said where it was called from.
+    fn placed(&self, error: &mlua::Error) -> Option<String> {
+        let mlua::Error::CallbackError { traceback, cause } = error else {
+            return None;
+        };
+        // One called from a function of the script's called by Muddie's: the
+        // innermost is where it went wrong.
+        if let Some(inner) = self.placed(cause) {
+            return Some(inner);
+        }
+        let (short, file, line) = called_from(traceback)?;
+        Some(match self.full_name(&file, line, &short) {
+            name if name.is_empty() => format!("{file}:{line}: {}", plain(cause)),
+            name => format!("{file}:{line}: {name}: {}", plain(cause)),
+        })
+    }
+
+    /// The whole name of what the line called by its last part, as
+    /// `gauges.set` for `set`: as Luau tells it only by that.
+    /// Without its name, the first call of the line to what there is.
+    fn full_name(&self, file: &str, line: usize, short: &str) -> String {
+        let calls = {
+            let state = self.state.borrow();
+            calls_in(
+                state
+                    .sources
+                    .line(&state.owner, file, line)
+                    .unwrap_or_default(),
+            )
+        };
+        let named = |call: &String| match short {
+            "" => self.is_there(call),
+            short => {
+                call == short
+                    || call.ends_with(&format!(".{short}"))
+                    || call.ends_with(&format!(":{short}"))
+            }
+        };
+        (calls.iter().find(|call| named(call)).cloned()).unwrap_or_else(|| short.to_owned())
+    }
+}
+
+/// From Luau's traceback, the function of Muddie's that failed and the
+/// script and line it was called from.
+fn called_from(traceback: &str) -> Option<(String, String, usize)> {
+    let mut lines = traceback.lines().map(str::trim);
+    // Its name, or none if Luau does not know it: `[C]: in ?`.
+    let short = lines.by_ref().find_map(|line| {
+        let called = line.strip_prefix("[C]: in ")?;
+        Some(
+            called
+                .strip_prefix("function '")
+                .and_then(|name| name.strip_suffix('\''))
+                .unwrap_or_default(),
+        )
+    })?;
+    let short = short.to_owned();
+    // `name:12: in ...`, as scripts are named, or `[string "name"]:12:`.
+    let place = lines.next()?;
+    let (file, rest) = match place.strip_prefix("[string \"") {
+        Some(named) => named.split_once("\"]:")?,
+        None => {
+            let at = (place.match_indices(':'))
+                .find(|(at, _)| {
+                    place[at + 1..]
+                        .split(':')
+                        .next()
+                        .is_some_and(|line| line.parse::<usize>().is_ok())
+                })?
+                .0;
+            (&place[..at], &place[at + 1..])
+        }
+    };
+    let line = rest.split(':').next()?.parse().ok()?;
+    Some((short, file.to_owned(), line))
+}
+
+/// What was wrong, in the words a script's author uses.
+fn plain(error: &mlua::Error) -> String {
+    match error {
+        mlua::Error::CallbackError { cause, .. } => plain(cause),
+        mlua::Error::BadArgument { pos, cause, .. } => format!("argument {pos}: {}", plain(cause)),
+        mlua::Error::FromLuaConversionError { from, to, message } => {
+            let more = message
+                .as_deref()
+                .filter(|more| !more.starts_with("expected"));
+            match more {
+                Some(more) => format!("{}, not {} ({more})", wanted(to), given(from)),
+                None => format!("{}, not {}", wanted(to), given(from)),
+            }
+        }
+        mlua::Error::RuntimeError(message) => message
+            .split("\nstack traceback:")
+            .next()
+            .unwrap_or_default()
+            .to_owned(),
+        other => other.to_string(),
+    }
+}
+
+/// What a value had to be, as Rust names its type.
+fn wanted(to: &str) -> String {
+    let said = match to {
+        "String" | "BString" | "StdString" | "string" => "text",
+        "f64" | "f32" | "number" | "Number" => "a number",
+        "i8" | "i16" | "i32" | "i64" | "isize" | "integer" | "Integer" => "a whole number",
+        "u8" | "u16" | "u32" | "u64" | "usize" => "a whole number, zero or more",
+        "bool" | "boolean" => "true or false",
+        "table" | "Table" => "a table",
+        "function" | "Function" => "a function",
+        other => return format!("expected {other}"),
+    };
+    format!("expected {said}")
+}
+
+/// What was given, as Luau names its type.
+fn given(from: &str) -> &str {
+    match from {
+        "nil" => "nil",
+        "integer" | "number" => "a number",
+        "string" => "text",
+        "boolean" => "true or false",
+        "table" => "a table",
+        "function" => "a function",
+        other => other,
+    }
+}

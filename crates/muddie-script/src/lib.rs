@@ -522,7 +522,7 @@ impl Engine {
         match result {
             Ok(()) => true,
             Err(error) => {
-                self.error(self.explain(describe(&error)));
+                self.error(self.told(&error));
                 false
             }
         }
