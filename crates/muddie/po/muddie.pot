@@ -141,6 +141,10 @@ msgid "it needs the plugin {0}, which is not installed"
 msgstr ""
 
 #, python-brace-format
+msgid "it needs {0}, which cannot run: {1}"
+msgstr ""
+
+#, python-brace-format
 msgid "Could not save the profile in {0}: {1}"
 msgstr ""
 

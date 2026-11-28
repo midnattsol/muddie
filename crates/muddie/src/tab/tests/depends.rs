@@ -69,3 +69,47 @@ fn a_plugin_comes_with_what_it_needs_and_goes_with_it() {
     );
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// One that needs what cannot run is not switched on, nor what it needs;
+/// a profile saved with one on and what it needs off has it on again.
+#[test]
+fn what_is_needed_must_run_and_is_put_right_on_loading() {
+    let dir = std::env::temp_dir().join(format!("muddie-depends-run-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let profiles = Profiles::at(dir.clone());
+    std::fs::create_dir_all(profiles.official_dir().join("old")).unwrap();
+    let old = Files::from([
+        (
+            "plugin.toml".to_owned(),
+            b"name = \"old\"\napi = 99\n".to_vec(),
+        ),
+        ("old.luau".to_owned(), b"echo(1)".to_vec()),
+    ]);
+    store::put(&profiles.official_dir(), "old", &old).unwrap();
+    put(&profiles, "needy", "depends = [\"old\"]\n");
+    put(&profiles, "base", "");
+    put(&profiles, "extra", "depends = [\"base\"]\n");
+    let saved = Profile {
+        plugins_on: vec!["extra".into()],
+        ..Default::default()
+    };
+    profiles.save("P", &saved).unwrap();
+    let mut harness = window(Some(profiles.clone()));
+    let tab = harness.state_mut().tab_mut();
+    assert!(tab.select_profile(Some("P".into())));
+    let (base, needy, old) = (
+        tab.plugin("base").unwrap(),
+        tab.plugin("needy").unwrap(),
+        tab.plugin("old").unwrap(),
+    );
+    assert!(tab.plugin_on(&base), "{:?}", notes(tab));
+    assert!(output_lines(tab).iter().any(|line| line == "base runs"));
+    tab.set_plugin(&needy, true);
+    assert!(!tab.plugin_on(&needy) && !tab.plugin_on(&old));
+    assert!(
+        notes(tab).iter().any(|note| note.contains("cannot run")),
+        "{:?}",
+        notes(tab)
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}

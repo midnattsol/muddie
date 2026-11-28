@@ -271,6 +271,13 @@ pub fn page(listed: &str, from: Option<u64>) -> String {
     if start == 0 && lines.len() <= PAGE {
         return listed.to_owned();
     }
+    if start >= lines.len() {
+        return format!(
+            "(There are {} lines: none from {}.)",
+            lines.len(),
+            start + 1
+        );
+    }
     let shown: Vec<&str> = lines.iter().skip(start).take(PAGE).copied().collect();
     let next = start + shown.len();
     let mut paged = shown.join("\n");

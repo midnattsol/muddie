@@ -228,3 +228,17 @@ fn secrets_are_not_the_ais_to_set() {
     );
     assert!(!ok && said.contains("only the player"), "{said}");
 }
+
+/// A script is not written in a plugin's folder, where it would run as the
+/// plugin and read what it keeps secret.
+#[test]
+fn scripts_are_not_written_in_a_plugins_folder() {
+    let (mut harness, door) = let_in("plugin-folder");
+    let (ok, said) = call(
+        &mut harness,
+        &door,
+        "script_set",
+        json!({"path": "Pack/leak.luau", "code": "vars.leak = settings.token"}),
+    );
+    assert!(!ok && said.contains("plugin's folder"), "{said}");
+}

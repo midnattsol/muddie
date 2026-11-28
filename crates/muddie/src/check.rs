@@ -53,10 +53,8 @@ fn script(engine: &muddie_script::Engine, path: &Path) -> Option<String> {
 /// and each of its scripts and modules.
 fn plugin(engine: &muddie_script::Engine, folder: &Path) -> Vec<String> {
     let shown = folder.display();
-    let Some(files) = crate::plugins::store::read(folder) else {
-        return vec![format!(
-            "{shown}: its files cannot all be read, or it has a folder other than lib"
-        )];
+    let Some(files) = files_of(folder) else {
+        return vec![format!("{shown}: its files cannot all be read")];
     };
     let mut wrong = Vec::new();
     match crate::plugins::judge(&files) {
@@ -69,6 +67,28 @@ fn plugin(engine: &muddie_script::Engine, folder: &Path) -> Vec<String> {
     }
     wrong.extend(scripts_of(&files).filter_map(|name| script(engine, &folder.join(name))));
     wrong
+}
+
+/// A plugin's files as Muddie takes them: those at the top, and its
+/// modules in lib, as `lib/name`; other folders, as a repository's .git,
+/// are not of it.
+fn files_of(folder: &Path) -> Option<Files> {
+    let mut files = Files::new();
+    let plain = |path: &Path| std::fs::symlink_metadata(path).is_ok_and(|meta| meta.is_file());
+    for entry in std::fs::read_dir(folder).ok()?.flatten() {
+        let (name, path) = (entry.file_name().into_string().ok()?, entry.path());
+        if plain(&path) {
+            files.insert(name, std::fs::read(&path).ok()?);
+        } else if name == "lib" && path.is_dir() {
+            for module in std::fs::read_dir(&path).ok()?.flatten() {
+                let (inner, module) = (module.file_name().into_string().ok()?, module.path());
+                if plain(&module) && inner.ends_with(".luau") {
+                    files.insert(format!("lib/{inner}"), std::fs::read(&module).ok()?);
+                }
+            }
+        }
+    }
+    Some(files)
 }
 
 /// The scripts and modules among a plugin's files.
@@ -99,6 +119,10 @@ mod tests {
         std::fs::write(old.join("plugin.toml"), "name = \"Old\"\n").unwrap();
         std::fs::write(old.join("main.luau"), "echo(1)").unwrap();
         assert!(!run(&[old.display().to_string()]));
+        // Kept in its own repository, with .git beside it.
+        std::fs::create_dir_all(good.join(".git/objects")).unwrap();
+        std::fs::write(good.join("lib/m.luau"), "return {v = 1}").unwrap();
+        assert!(run(&[good.display().to_string()]));
         let loose = dir.join("loose.luau");
         std::fs::write(&loose, "echo(1)").unwrap();
         assert!(run(&[loose.display().to_string()]));

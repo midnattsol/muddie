@@ -585,8 +585,8 @@ Official plugins reach every Muddie player, and Muddie updates them by itself.
 
 1. Put the plugin in a folder named after its id, in a copy of
    [muddie-plugins](https://github.com/midnattsol/muddie-plugins). There the
-   plugin must also have `rules.toml` and `template.toml`, and no folders
-   inside it.
+   plugin must also have `rules.toml` and `template.toml`, and no folder
+   inside it but `lib`, for its modules.
 2. Run the repository's checks:
 
 ```sh

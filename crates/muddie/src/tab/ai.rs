@@ -63,6 +63,19 @@ impl Tab {
     /// Writes a script, if its code compiles, and runs the scripts again.
     pub(crate) fn write_script(&mut self, path: &str, code: &str) -> Result<String, String> {
         let file = self.script_path(path)?;
+        // A plugin's folder is the plugin's: a script there would run as
+        // it, reading what it keeps secret.
+        let first = path.trim().split('/').next().unwrap_or_default();
+        if path.trim().contains('/')
+            && self
+                .plugins()
+                .iter()
+                .any(|plugin| plugin.folder().eq_ignore_ascii_case(first))
+        {
+            return Err(format!(
+                "{first} is a plugin's folder: its scripts are its own. Write yours elsewhere."
+            ));
+        }
         if let Some((line, error)) = self.scripts.check(code) {
             return Err(format!("Not written: line {line}: {error}"));
         }

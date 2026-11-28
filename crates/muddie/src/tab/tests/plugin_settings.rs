@@ -234,3 +234,46 @@ on("setting", "token", function(token) echo("token has " .. #token) end)
     assert!(!kept.contains("abcd"), "{kept}");
     std::fs::remove_dir_all(profiles.official_dir().parent().unwrap()).unwrap();
 }
+
+/// A secret given in a session with no profile lasts while it does, the
+/// scripts run again too, and goes with it into a profile it is saved as.
+#[test]
+fn a_secret_lasts_the_session_and_goes_into_its_profile() {
+    let profiles = temp("secret-session");
+    let script = r#"
+settings.define("token", {kind = "secret", label = "Token"})
+echo("token=" .. settings.token)
+"#;
+    let files = Files::from([
+        (
+            "plugin.toml".to_owned(),
+            b"name = \"Pack\"\ndefault_on = true\napi = 1\n".to_vec(),
+        ),
+        ("Pack.luau".to_owned(), script.as_bytes().to_vec()),
+    ]);
+    store::put(&profiles.official_dir(), "pack", &files).unwrap();
+    let mut harness = window(Some(profiles.clone()));
+    harness.run_steps(2);
+    let tab = harness.state_mut().tab_mut();
+    tab.change_plugin_setting("Pack", "token", serde_json::json!("abc"))
+        .unwrap();
+    tab.restart_scripts();
+    assert!(
+        output_lines(tab).iter().any(|line| line == "token=abc"),
+        "{:?}",
+        output_lines(tab)
+    );
+    tab.save_as_profile("Q");
+    harness.run_steps(2);
+    let tab = harness.state_mut().tab_mut();
+    tab.restart_scripts();
+    let said = output_lines(tab);
+    assert_eq!(
+        said.iter()
+            .rfind(|line| line.starts_with("token="))
+            .map(String::as_str),
+        Some("token=abc"),
+        "{said:?}"
+    );
+    std::fs::remove_dir_all(profiles.official_dir().parent().unwrap()).unwrap();
+}

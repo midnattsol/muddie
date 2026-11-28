@@ -595,7 +595,7 @@ actualiza él solo.
 1. Pon el plugin en una carpeta con el nombre de su id, en una copia de
    [muddie-plugins](https://github.com/midnattsol/muddie-plugins). Allí el
    plugin tiene que llevar también `rules.toml` y `template.toml`, y ninguna
-   carpeta dentro.
+   carpeta dentro salvo `lib`, para sus módulos.
 2. Pasa las comprobaciones del repositorio:
 
 ```sh

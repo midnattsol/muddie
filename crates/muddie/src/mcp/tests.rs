@@ -196,6 +196,10 @@ fn long_lists_come_in_pages_and_the_reference_in_the_language() {
         "{last}"
     );
     assert_eq!(page("a\nb", None), "a\nb");
+    assert_eq!(
+        page(&listed, Some(451)),
+        "(There are 450 lines: none from 451.)"
+    );
     assert!(check("rules_list", &json!({"from": 0})).is_err());
     assert!(check("rules_list", &json!({"from": 3})).is_ok());
     muddie_script::set_interface_language("es");

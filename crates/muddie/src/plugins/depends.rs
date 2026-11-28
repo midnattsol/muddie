@@ -26,7 +26,8 @@ pub fn switched_with(
             }) {
                 going.push(more.clone());
             }
-            switched.extend(going.into_iter().skip(1));
+            // Those that need others going first: the last found, first.
+            switched.extend(going.into_iter().skip(1).rev());
             switched.push(plugin.clone());
         }
     }
@@ -53,6 +54,17 @@ fn needed(
                 &[named],
             ));
         };
+        // One it needs that cannot run is as one not there.
+        let runs = match &need.unread {
+            Some(why) => Err(why.clone()),
+            None => super::api_fits(need.manifest.api),
+        };
+        if let Err(why) = runs {
+            return Err(crate::i18n::trf(
+                "it needs {0}, which cannot run: {1}",
+                &[&need.shown_name(), &why],
+            ));
+        }
         if !is_on(need) {
             needed(plugins, need, is_on, switched)?;
         }

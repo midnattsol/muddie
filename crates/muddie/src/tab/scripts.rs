@@ -30,6 +30,7 @@ impl Tab {
         self.map.borrow_mut().forget_taught_directions();
         self.speak_the_language();
         self.find_plugins();
+        self.mind_needs();
         let mut files = self.script_files_to_run();
         // The plugins that come with Muddie are among the player's own once
         // installed; one switched on and not installed yet is installed now.
@@ -71,8 +72,12 @@ impl Tab {
     /// they last as long as the session, and go with it into a profile if
     /// it is then saved as one.
     fn fresh_runtime(&mut self) {
-        let passing = std::mem::take(&mut self.variables_passing)
-            .then(|| (self.scripts.variables(), self.scripts.plugin_data()));
+        let passing = std::mem::take(&mut self.variables_passing).then(|| {
+            (
+                self.scripts.variables(),
+                (self.scripts.plugin_data(), self.scripts.secrets()),
+            )
+        });
         let (passing, plugins_passing) = match passing {
             Some((variables, plugins)) => (Some(variables), Some(plugins)),
             None => (None, None),
@@ -108,8 +113,9 @@ impl Tab {
                 let _ = self.scripts.set_variable(&name, Some(value));
             }
         }
-        if let Some(plugins) = plugins_passing {
+        if let Some((plugins, secrets)) = plugins_passing {
             self.scripts.take_plugin_data(plugins);
+            self.scripts.take_secrets(secrets);
         }
     }
 

@@ -133,6 +133,7 @@ fn secret(
         field
     });
     if forget {
+        ui.data_mut(|data| data.remove::<String>(kept));
         return Some(serde_json::Value::Null);
     }
     match left {

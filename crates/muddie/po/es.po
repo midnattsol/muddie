@@ -3434,3 +3434,7 @@ msgstr "Sin poner"
 
 msgid "Forget"
 msgstr "Olvidar"
+
+#, python-brace-format
+msgid "it needs {0}, which cannot run: {1}"
+msgstr "necesita {0}, que no puede funcionar: {1}"

@@ -64,6 +64,15 @@ impl Tab {
             self.note(&said);
         }
         self.set_one_plugin(plugin, on);
+        // What a MUD sends once, on logging in (where the player is, the
+        // gauges whole), it does not send again for a plugin that asks
+        // for it later: said once, for all switched on.
+        if on && self.is_connected() {
+            self.note(&trf(
+                "{0} is on. For the MUD to send what it sends on logging in, such as where you are and your gauges, reconnect: {1}.",
+                &[&plugin.shown_name(), crate::shortcuts::RECONNECT.written()],
+            ));
+        }
     }
 
     /// Switches one plugin on or off, as [`Tab::set_plugin`] does.
@@ -77,15 +86,6 @@ impl Tab {
         }
         self.run_plugin(plugin, on);
         self.keep_plugins();
-        // What a MUD sends once, on logging in (where the player is, the
-        // gauges whole), it does not send again for a plugin that asks
-        // for it later.
-        if on && self.is_connected() {
-            self.note(&trf(
-                "{0} is on. For the MUD to send what it sends on logging in, such as where you are and your gauges, reconnect: {1}.",
-                &[&plugin.shown_name(), crate::shortcuts::RECONNECT.written()],
-            ));
-        }
     }
 
     /// Switches on the plugin made for the MUD at `host` before connecting
@@ -109,6 +109,12 @@ impl Tab {
         for one in &switched {
             one.switch(&mut self.plugins_on, &mut self.plugins_off, true);
             self.run_plugin(one, true);
+            if one.id != plugin.id {
+                self.note(&trf(
+                    "{0} is on too: {1} needs it.",
+                    &[&one.shown_name(), &plugin.shown_name()],
+                ));
+            }
         }
         self.keep_plugins();
         self.note(&trf(
