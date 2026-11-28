@@ -97,30 +97,38 @@ pub fn set_language(code: &str) {
         "" => system_language(),
         code => code.to_owned(),
     };
-    // `pt_BR` falls back to `pt` if only that is there.
-    let base = code.split(['_', '-']).next().unwrap_or_default().to_owned();
-    let found = match catalogue(&code) {
-        Some(found) => Some((found, code)),
-        None => catalogue(&base).map(|found| (found, base)),
-    };
+    let found = found_for(code);
     *CURRENT.write().expect("locale lock") = found.as_ref().map(|(found, _)| *found);
     // Scripts show their own text in it too, if they have it.
     let code = found.map_or_else(|| "en".to_owned(), |(_, code)| code);
     muddie_script::set_interface_language(&code);
 }
 
-/// The language the system is in, as `LANG` and its like say it.
+/// The catalogue for a language, and its code: `pt_BR` falls back to `pt`
+/// if only that is there; none for English, or one Muddie has not.
+fn found_for(code: String) -> Option<(&'static Catalogue, String)> {
+    let base = code.split(['_', '-']).next().unwrap_or_default().to_owned();
+    match catalogue(&code) {
+        Some(found) => Some((found, code)),
+        None => catalogue(&base).map(|found| (found, base)),
+    }
+}
+
+/// The language the system is in: as Windows and macOS say it, and as
+/// `LANG` and its like say it elsewhere.
 fn system_language() -> String {
-    let locale = ["LC_ALL", "LC_MESSAGES", "LANG"]
-        .into_iter()
-        .find_map(|name| std::env::var(name).ok().filter(|value| !value.is_empty()));
-    // `es_ES.UTF-8@euro` is the language `es_ES`.
-    let locale = locale.unwrap_or_default();
-    locale
-        .split(['.', '@'])
-        .next()
-        .unwrap_or_default()
-        .to_owned()
+    language_of(&sys_locale::get_locale().unwrap_or_default())
+}
+
+/// The language of a locale as systems write it, as catalogues are named:
+/// `es_ES.UTF-8@euro` and `es-ES` are `es_ES`; `C` and `POSIX` are none,
+/// so English.
+fn language_of(locale: &str) -> String {
+    let code = locale.split(['.', '@']).next().unwrap_or_default().trim();
+    match code {
+        "C" | "POSIX" => String::new(),
+        code => code.replace('-', "_"),
+    }
 }
 
 /// The text in the current language.
@@ -298,6 +306,20 @@ fn parse(text: &str, code: &str) -> Catalogue {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The system's language is found as each system writes it, and
+    /// English where there is none Muddie has.
+    #[test]
+    fn the_systems_language_is_read_as_each_system_writes_it() {
+        assert_eq!(language_of("es_ES.UTF-8@euro"), "es_ES");
+        assert_eq!(language_of("es-ES"), "es_ES");
+        assert_eq!(language_of("es-419"), "es_419");
+        assert_eq!(language_of("C.UTF-8"), "");
+        assert_eq!(language_of(""), "");
+        let code = |locale: &str| found_for(language_of(locale)).map(|(_, code)| code);
+        assert_eq!(code("es-MX").as_deref(), Some("es"));
+        assert_eq!(code("ja_JP"), None);
+    }
 
     #[test]
     fn catalogues_are_read_with_their_escapes_plurals_and_header() {
