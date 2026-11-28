@@ -401,8 +401,8 @@ fn search_for(
     })
 }
 
-/// The place the arrows are on among those found, said with where it is
-/// in the list: "2 of 5: …".
+/// The place the arrows are on among those found: its name, how far it is,
+/// and last where it is in the list, "…, 2 of 5", as the palette says it.
 fn found_line(map: &Map, here: Option<RoomId>, prompt: &Prompt) -> String {
     let (title, detail) = found_words(map, here, &prompt.found[prompt.at]);
     let place = match detail.is_empty() {
@@ -410,5 +410,5 @@ fn found_line(map: &Map, here: Option<RoomId>, prompt: &Prompt) -> String {
         false => trf("{0}, {1}", &[&title, &detail]),
     };
     let at = [(prompt.at + 1).to_string(), prompt.found.len().to_string()];
-    trf("{0} of {1}: {2}", &[&at[0], &at[1], &place])
+    trf("{0}, {1} of {2}", &[&place, &at[0], &at[1]])
 }

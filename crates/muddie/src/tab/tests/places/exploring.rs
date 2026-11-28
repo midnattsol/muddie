@@ -292,7 +292,7 @@ fn the_map_explored_is_searched_named_noted_and_gone_back_along() {
     typed(&mut harness, "pozo");
     assert_eq!(
         said(&mut harness),
-        "Find on the map: write it, then Enter. | 1 found. 1 of 1: Pozo, 3 moves to the este."
+        "Find on the map: write it, then Enter. | 1 found. Pozo, 3 moves to the este, 1 of 1."
     );
     harness.key_press(Key::Enter);
     harness.run_steps(3);
