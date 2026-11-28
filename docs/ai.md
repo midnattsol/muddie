@@ -99,7 +99,8 @@ screen, in its profile.
 - **Said aloud.** Each change is told to you, as "An AI changed the rules:
   macro Sur.", and kept among the messages under the bell.
 - **You alone let it in.** The AI cannot switch itself on, nor see your
-  passwords, which the system keeps.
+  passwords, which the system keeps, nor the secrets a plugin asks you for,
+  such as a token: it only knows whether you gave one, and cannot change it.
 - **Scripts stay in your scripts folder,** and Luau the AI runs is closed in,
   as every script is: it cannot reach your files. But it can do what a script
   does: send to the game, change the map, set your variables. Each time, you

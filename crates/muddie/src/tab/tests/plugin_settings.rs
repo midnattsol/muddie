@@ -182,3 +182,55 @@ fn a_session_with_no_profile_keeps_its_choices_out_of_another() {
     assert!(!kept.contains("xp"), "{kept}");
     std::fs::remove_dir_all(profiles.official_dir().parent().unwrap()).unwrap();
 }
+
+/// A secret is typed in the plugin's tab, its characters hidden; the
+/// plugin has it, the AI sees only that it is set, and cannot change it.
+#[test]
+fn a_secret_is_typed_by_the_player_alone() {
+    let profiles = temp("secret");
+    let script = r#"
+settings.define("token", {kind = "secret", label = "Token"})
+on("setting", "token", function(token) echo("token has " .. #token) end)
+"#;
+    let files = Files::from([
+        (
+            "plugin.toml".to_owned(),
+            b"name = \"Pack\"\ndefault_on = true\napi = 1\n".to_vec(),
+        ),
+        ("Pack.luau".to_owned(), script.as_bytes().to_vec()),
+    ]);
+    store::put(&profiles.official_dir(), "pack", &files).unwrap();
+    profiles.save("P", &Profile::default()).unwrap();
+    let mut harness = window(Some(profiles.clone()));
+    assert!(
+        harness
+            .state_mut()
+            .tab_mut()
+            .select_profile(Some("P".into()))
+    );
+    harness.state_mut().edit_profile("P");
+    harness
+        .state_mut()
+        .show_profile_tab(crate::app::ProfileTab::Plugins);
+    harness.run_steps(4);
+    harness
+        .get_by_role_and_label(egui::accesskit::Role::PasswordInput, "Token")
+        .focus();
+    harness.run_steps(1);
+    harness
+        .get_by_role_and_label(egui::accesskit::Role::PasswordInput, "Token")
+        .type_text("abcd");
+    harness.run_steps(1);
+    harness.key_press(egui::Key::Tab);
+    harness.run_steps(2);
+    let said = output_lines(harness.state_mut().tab_mut());
+    assert!(said.iter().any(|line| line == "token has 4"), "{said:?}");
+    let told = harness.state().tab().plugin_text("Pack").unwrap();
+    assert!(
+        told.contains("token: Token = set;") && !told.contains("abcd"),
+        "{told}"
+    );
+    let kept = std::fs::read_to_string(profiles.plugins_data_path("P")).unwrap();
+    assert!(!kept.contains("abcd"), "{kept}");
+    std::fs::remove_dir_all(profiles.official_dir().parent().unwrap()).unwrap();
+}

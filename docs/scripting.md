@@ -1692,10 +1692,12 @@ Declares a setting, while the script is loaded.
 
 - `kind`: `"switch"` (true or false), `"choice"` (one of `choices`),
   `"number"` (from `min` to `max`, both needed, in steps of `step`, 1 if
-  not given) or `"text"`.
+  not given), `"text"`, or `"secret"`: a text such as a token, which only
+  the player types.
 - `label`: what the player reads, a text or texts by language; `about`,
   more of it, if it needs saying.
-- `default`: what it is until the player chooses; needed.
+- `default`: what it is until the player chooses; needed, but a secret has
+  none, and is empty until given.
 - `choices`: for a choice, each as `{value = "xp", label = "Experience"}`.
 
 **Returns:** what it is now: as the player chose, else `default`.
@@ -1704,6 +1706,11 @@ After it, `settings.<name>` reads it, and setting it changes it as the
 player would, checked: one it may not be is a mistake, and `nil` puts it
 back as it is until chosen.
 
+A secret is kept where Muddie keeps passwords, with the profile, never
+in a file. The player types it with its characters hidden; neither they
+nor their AI see it again, only whether it is set, and an AI cannot change
+it. A session with no profile keeps it only while it lasts.
+
 **Example:**
 
 ```lua
@@ -1711,6 +1718,7 @@ settings.define("mode", {kind = "choice", default = "combat",
     label = {en = "Way of playing", es = "Modo de juego"},
     choices = {{value = "combat", label = "Combat"}, {value = "xp", label = "Experience"}}})
 on("setting", "mode", function(mode) echo("Mode: " .. mode) end)
+settings.define("token", {kind = "secret", label = {en = "Token of the web", es = "Token de la web"}})
 ```
 
 ### What a plugin keeps: `store`

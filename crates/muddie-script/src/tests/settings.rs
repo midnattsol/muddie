@@ -89,7 +89,7 @@ fn what_a_setting_may_not_be_is_said() {
     for (code, said) in [
         (
             r#"settings.define("x", {kind = "flag", default = true, label = "X"})"#,
-            "switch, choice, number or text",
+            "switch, choice, number, text or secret",
         ),
         (
             r#"settings.define("x", {kind = "switch", default = 1, label = "X"})"#,
@@ -184,4 +184,79 @@ fn settings_hold_up_at_their_edges() {
         "store.a = 1 store.b = 2 local n = 0 for _ in store do n += 1 end echo(n)",
     );
     assert_eq!(echoed(&mut engine), ["2"]);
+}
+
+/// Secrets kept where the frontend keeps passwords, in memory here.
+#[derive(Clone, Default)]
+struct Keeper(std::rc::Rc<std::cell::RefCell<std::collections::HashMap<String, String>>>);
+
+impl crate::Secrets for Keeper {
+    fn get(&self, key: &str) -> Result<Option<String>, String> {
+        Ok(self.0.borrow().get(key).cloned())
+    }
+    fn set(&self, key: &str, value: Option<&str>) -> Result<(), String> {
+        match value {
+            Some(value) => drop(self.0.borrow_mut().insert(key.to_owned(), value.to_owned())),
+            None => drop(self.0.borrow_mut().remove(key)),
+        }
+        Ok(())
+    }
+}
+
+/// A secret is kept apart from the plugins' file, read by the plugin, and
+/// shown only as set or not; it has no default; null forgets it.
+#[test]
+fn a_secret_is_kept_apart_and_shown_only_as_set() {
+    let file = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../target/plugins-secrets.json");
+    let _ = std::fs::remove_file(&file);
+    let keeper = Keeper::default();
+    keeper
+        .0
+        .borrow_mut()
+        .insert("Svc/token".to_owned(), "abc".to_owned());
+    let mut engine = engine("");
+    engine.use_plugins_file(file.clone());
+    engine.use_secrets(Box::new(keeper.clone()));
+    engine.know_place("/p/Svc/a.luau", "Svc/a", Some("Svc"));
+    engine.exec(
+        "/p/Svc/a.luau",
+        r#"settings.define("token", {kind = "secret", label = "Token"})
+        echo(settings.token)
+        on("setting", "token", function(value) echo("now " .. value) end)"#,
+    );
+    assert_eq!(echoed(&mut engine), ["abc"]);
+    assert_eq!(engine.settings_declared()[0].value, serde_json::json!(true));
+    engine
+        .change_setting("Svc", "token", serde_json::json!("xyz"))
+        .unwrap();
+    assert_eq!(echoed(&mut engine), ["now xyz"]);
+    assert_eq!(
+        keeper.0.borrow().get("Svc/token").map(String::as_str),
+        Some("xyz")
+    );
+    assert!(
+        !std::fs::read_to_string(&file)
+            .unwrap_or_default()
+            .contains("xyz")
+    );
+    assert!(
+        engine
+            .change_setting("Svc", "token", serde_json::json!(3))
+            .is_err()
+    );
+    engine
+        .change_setting("Svc", "token", serde_json::Value::Null)
+        .unwrap();
+    assert_eq!(echoed(&mut engine), ["now "]);
+    assert!(keeper.0.borrow().is_empty());
+    assert_eq!(
+        engine.settings_declared()[0].value,
+        serde_json::json!(false)
+    );
+    engine.exec(
+        "/p/Svc/a.luau",
+        r#"settings.define("other", {kind = "secret", label = "O", default = "x"})"#,
+    );
+    assert!(echoed(&mut engine)[0].contains("has no default"));
 }

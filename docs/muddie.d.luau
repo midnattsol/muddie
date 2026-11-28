@@ -330,7 +330,7 @@ declare script: { read place: string, read folder: string, read plugin: string? 
 
 -- What a plugin lets the player choose, declared: read and set by name.
 type SettingSpec = {
-    kind: "switch" | "choice" | "number" | "text",
+    kind: "switch" | "choice" | "number" | "text" | "secret",
     label: string | Texts,
     about: (string | Texts)?,
     default: any,

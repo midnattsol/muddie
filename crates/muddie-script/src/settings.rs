@@ -8,7 +8,7 @@
 use super::*;
 
 /// The kinds a setting is of.
-const KINDS: [&str; 4] = ["switch", "choice", "number", "text"];
+const KINDS: [&str; 5] = ["switch", "choice", "number", "text", "secret"];
 
 /// A setting a script declared.
 #[derive(Debug, Clone)]
@@ -32,10 +32,11 @@ pub struct SettingShown {
     /// The plugin it is of, or the place of the script.
     pub group: String,
     pub name: String,
-    /// `switch`, `choice`, `number` or `text`.
+    /// `switch`, `choice`, `number`, `text` or `secret`.
     pub kind: String,
     pub label: String,
     pub about: String,
+    /// What it is now; of a secret, only whether it is set.
     pub value: serde_json::Value,
     /// For a choice: each value, with what it is called.
     pub choices: Vec<(String, String)>,
@@ -48,9 +49,8 @@ impl Declared {
     fn check(&self, value: &serde_json::Value) -> Result<(), String> {
         let name = &self.name;
         match (self.kind.as_str(), value) {
-            ("switch", serde_json::Value::Bool(_)) | ("text", serde_json::Value::String(_)) => {
-                Ok(())
-            }
+            ("switch", serde_json::Value::Bool(_))
+            | ("text" | "secret", serde_json::Value::String(_)) => Ok(()),
             ("choice", serde_json::Value::String(chosen)) => {
                 match self.choices.iter().any(|(known, _)| known == chosen) {
                     true => Ok(()),
@@ -82,6 +82,7 @@ impl Declared {
                     "switch" => "switch, true or false",
                     "choice" => "choice, a text",
                     "number" => "number",
+                    "secret" => "secret, a text",
                     _ => "text",
                 }
             )),
@@ -121,7 +122,7 @@ impl State {
         self.plugin_data.get(group)?.get(part)?.as_object()
     }
 
-    fn keep(
+    pub(crate) fn keep(
         &mut self,
         group: &str,
         part: &str,
@@ -169,6 +170,9 @@ impl State {
 
     /// What a setting is now: as it was chosen, else its default.
     fn setting_now(&self, declared: &Declared) -> serde_json::Value {
+        if declared.kind == "secret" {
+            return serde_json::json!(self.secret_now(&declared.group, &declared.name));
+        }
         (self.kept(&declared.group, "settings"))
             .and_then(|kept| kept.get(&declared.name))
             .filter(|value| declared.check(value).is_ok())
@@ -188,6 +192,19 @@ impl State {
             .declared(group, name)
             .ok_or_else(|| format!("{group} has no setting {name}"))?
             .clone();
+        if declared.kind == "secret" {
+            declared
+                .check(&value)
+                .or_else(|why| value.is_null().then_some(()).ok_or(why))?;
+            let value = value.as_str().map(str::to_owned);
+            if self.keep_secret(group, name, value)? {
+                let changed = (group.to_owned(), name.to_owned());
+                if !self.settings_changed.contains(&changed) {
+                    self.settings_changed.push(changed);
+                }
+            }
+            return Ok(());
+        }
         // Nothing forgets what was chosen: it is as it is until chosen.
         let before = self.setting_now(&declared);
         let kept = match value {
@@ -274,8 +291,14 @@ impl Engine {
     /// The settings the scripts running declared, each as it is now.
     pub fn settings_declared(&self) -> Vec<SettingShown> {
         let state = self.state.borrow();
+        // A secret, only whether it is set.
         (state.declared_settings.iter())
-            .map(|declared| declared.shown(state.setting_now(declared)))
+            .map(|declared| match declared.kind.as_str() {
+                "secret" => declared.shown(serde_json::json!(
+                    !state.secret_now(&declared.group, &declared.name).is_empty()
+                )),
+                _ => declared.shown(state.setting_now(declared)),
+            })
             .collect()
     }
 
@@ -337,6 +360,9 @@ fn install_settings(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()> {
             state.declared_settings.retain(|known| {
                 known.group != declared.group || known.name != name || known.owner != declared.owner
             });
+            if declared.kind == "secret" {
+                state.load_secret(&declared.group, &name);
+            }
             let now = state.setting_now(&declared);
             state.declared_settings.push(declared);
             lua.to_value(&now)
@@ -424,6 +450,20 @@ fn install_store(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()> {
 }
 
 /// A setting as `spec` declares it, checked.
+/// What a setting is until chosen; a secret, empty, as the player's alone:
+/// none comes with the plugin.
+fn default_of(kind: &str, spec: &Table) -> mlua::Result<serde_json::Value> {
+    let default =
+        serde_json::to_value(spec.get::<Value>("default")?).map_err(mlua::Error::runtime)?;
+    match (kind, default) {
+        ("secret", serde_json::Value::Null) => Ok(serde_json::json!("")),
+        ("secret", _) => Err(mlua::Error::runtime(
+            "a secret has no default: only the player gives it",
+        )),
+        (_, default) => Ok(default),
+    }
+}
+
 fn declared_of(state: &State, name: &str, spec: &Table) -> mlua::Result<Declared> {
     only(
         Some(spec),
@@ -434,7 +474,7 @@ fn declared_of(state: &State, name: &str, spec: &Table) -> mlua::Result<Declared
     let kind: String = spec.get::<Option<String>>("kind")?.unwrap_or_default();
     if !KINDS.contains(&kind.as_str()) {
         return Err(mlua::Error::runtime(format!(
-            "a setting's kind is switch, choice, number or text, not {kind}"
+            "a setting's kind is switch, choice, number, text or secret, not {kind}"
         )));
     }
     let label = match spec.get::<Value>("label")? {
@@ -483,8 +523,7 @@ fn declared_of(state: &State, name: &str, spec: &Table) -> mlua::Result<Declared
         }
         _ => None,
     };
-    let default =
-        serde_json::to_value(spec.get::<Value>("default")?).map_err(mlua::Error::runtime)?;
+    let default = default_of(&kind, spec)?;
     let declared = Declared {
         owner: state.owner.clone(),
         group: state.group(),

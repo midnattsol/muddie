@@ -92,6 +92,8 @@ impl Tab {
                 );
                 self.scripts.use_memory_file(memory);
                 self.scripts.use_plugins_file(plugins);
+                self.scripts
+                    .use_secrets(Box::new(crate::secrets::PluginSecrets::of(profile)));
             }
             _ => self.variables_passing = true,
         }

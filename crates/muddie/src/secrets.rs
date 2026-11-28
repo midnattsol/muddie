@@ -28,6 +28,56 @@ pub fn set_password(profile: &str, password: Option<&str>) -> Result<(), String>
     result.map_err(|error| error.to_string())
 }
 
+/// What a profile's plugins keep secret, as tokens: in the keyring beside
+/// its password, each by the profile, the plugin and the setting.
+pub struct PluginSecrets {
+    profile: String,
+}
+
+impl PluginSecrets {
+    pub fn of(profile: &str) -> Self {
+        Self {
+            profile: profile.to_owned(),
+        }
+    }
+
+    pub(crate) fn user(&self, key: &str) -> String {
+        format!("{}/plugin/{key}", self.profile)
+    }
+}
+
+// The tests keep them in memory, not in the keyring of who runs them.
+#[cfg(test)]
+thread_local! {
+    static KEPT: std::cell::RefCell<std::collections::HashMap<String, String>> = Default::default();
+}
+
+impl muddie_script::Secrets for PluginSecrets {
+    #[cfg(not(test))]
+    fn get(&self, key: &str) -> Result<Option<String>, String> {
+        password(&self.user(key))
+    }
+
+    #[cfg(not(test))]
+    fn set(&self, key: &str, value: Option<&str>) -> Result<(), String> {
+        set_password(&self.user(key), value)
+    }
+
+    #[cfg(test)]
+    fn get(&self, key: &str) -> Result<Option<String>, String> {
+        Ok(KEPT.with(|kept| kept.borrow().get(&self.user(key)).cloned()))
+    }
+
+    #[cfg(test)]
+    fn set(&self, key: &str, value: Option<&str>) -> Result<(), String> {
+        KEPT.with(|kept| match value {
+            Some(value) => drop(kept.borrow_mut().insert(self.user(key), value.to_owned())),
+            None => drop(kept.borrow_mut().remove(&self.user(key))),
+        });
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

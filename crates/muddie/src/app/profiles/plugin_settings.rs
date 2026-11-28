@@ -55,6 +55,13 @@ pub(in crate::app) fn setting_rows(ui: &mut Ui, settings: &[&SettingShown]) -> V
                         .map(|number| serde_json::json!(number)),
                 }
             }
+            "secret" => secret(
+                ui,
+                &id,
+                &setting.label,
+                about,
+                setting.value.as_bool() == Some(true),
+            ),
             _ => {
                 let text = setting.value.as_str().unwrap_or_default();
                 typed(ui, &id, &setting.label, about, text).map(|text| serde_json::json!(text))
@@ -92,6 +99,49 @@ fn typed(ui: &mut Ui, id: &str, label: &str, about: Option<&str>, now: &str) -> 
         }
         (false, false) => {
             ui.data_mut(|data| data.remove::<String>(kept));
+            None
+        }
+    }
+}
+
+/// A secret's row: a field whose characters are hidden, never showing it,
+/// taken on leaving it with something typed; and, while it is set, a
+/// button to forget it. Null to forget it, or what was typed.
+fn secret(
+    ui: &mut Ui,
+    id: &str,
+    label: &str,
+    about: Option<&str>,
+    set: bool,
+) -> Option<serde_json::Value> {
+    let kept = ui.make_persistent_id(("plugin secret typed", id));
+    let mut text = ui
+        .data(|data| data.get_temp::<String>(kept))
+        .unwrap_or_default();
+    let (mut left, mut forget) = (false, false);
+    let hint = match set {
+        true => tr("Set: type to change it"),
+        false => tr("Not set"),
+    };
+    widgets::setting_row(ui, label, about, &mut |ui| {
+        if set {
+            forget = widgets::button(ui, tr("Forget")).clicked();
+            ui.add_space(size::GAP_S);
+        }
+        let field = widgets::secret_field(ui, &mut text, hint, 200.0);
+        left = field.lost_focus();
+        field
+    });
+    if forget {
+        return Some(serde_json::Value::Null);
+    }
+    match left {
+        true => {
+            ui.data_mut(|data| data.remove::<String>(kept));
+            (!text.is_empty()).then(|| serde_json::json!(text))
+        }
+        false => {
+            ui.data_mut(|data| data.insert_temp(kept, text));
             None
         }
     }

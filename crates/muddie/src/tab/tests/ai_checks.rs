@@ -9,6 +9,18 @@ fn let_in<'a>(name: &str) -> (Harness<'a, App>, std::path::PathBuf) {
         .join(format!("../../target/ai-checks-{name}"));
     let _ = std::fs::remove_dir_all(&dir);
     let profiles = Profiles::at(dir.clone());
+    // A plugin with a secret among what it lets choose.
+    let files = crate::plugins::unpack::Files::from([
+        (
+            "plugin.toml".to_owned(),
+            b"name = \"Pack\"\ndefault_on = true\napi = 1\n".to_vec(),
+        ),
+        (
+            "Pack.luau".to_owned(),
+            b"settings.define(\"token\", {kind = \"secret\", label = \"Token\"})".to_vec(),
+        ),
+    ]);
+    crate::plugins::store::put(&profiles.official_dir(), "pack", &files).unwrap();
     let test = crate::profile::Profile {
         host: "mud.example.org".into(),
         ..Default::default()
@@ -202,4 +214,17 @@ fn shortcuts_are_listed_as_they_are_pressed() {
         palette.contains("ctrl+shift+y") && palette.contains("its own:"),
         "{palette}"
     );
+}
+
+/// A secret is the player's to type: the AI is told so.
+#[test]
+fn secrets_are_not_the_ais_to_set() {
+    let (mut harness, door) = let_in("secret");
+    let (ok, said) = call(
+        &mut harness,
+        &door,
+        "plugin_setting_set",
+        json!({"name": "Pack", "setting": "token", "value": "x"}),
+    );
+    assert!(!ok && said.contains("only the player"), "{said}");
 }

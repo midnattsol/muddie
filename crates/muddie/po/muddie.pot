@@ -137,6 +137,10 @@ msgid "Could not save the settings: {0}"
 msgstr ""
 
 #, python-brace-format
+msgid "it needs the plugin {0}, which is not installed"
+msgstr ""
+
+#, python-brace-format
 msgid "Could not save the profile in {0}: {1}"
 msgstr ""
 
@@ -2657,6 +2661,15 @@ msgstr ""
 msgid "Download sounds"
 msgstr ""
 
+msgid "Set: type to change it"
+msgstr ""
+
+msgid "Not set"
+msgstr ""
+
+msgid "Forget"
+msgstr ""
+
 msgid "Install again"
 msgstr ""
 
@@ -3017,10 +3030,6 @@ msgid "costs {0} more to enter"
 msgstr ""
 
 msgid ", "
-msgstr ""
-
-#, python-brace-format
-msgid "it needs the plugin {0}, which is not installed"
 msgstr ""
 
 msgid "Downloaded from a git repository."

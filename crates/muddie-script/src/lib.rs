@@ -35,7 +35,9 @@ mod gauges;
 /// is made for in its plugin.toml, as `api = 1`.
 pub const API: u32 = 1;
 mod layers;
+mod secrets;
 mod settings;
+pub use secrets::Secrets;
 pub use settings::SettingShown;
 mod line;
 mod made;

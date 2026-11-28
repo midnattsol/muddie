@@ -38,13 +38,14 @@ impl Profiles {
     }
 
     /// Gives a profile another name, with all it has: its scripts, rules,
-    /// layout, map and remembered values. Its password goes with it.
+    /// layout, map and remembered values. Its password, and its plugins'
+    /// secrets, go with it.
     pub fn rename(&self, from: &str, to: &str) -> Result<(), String> {
         self.free_name(to)?;
         std::fs::rename(self.profile_dir(from), self.profile_dir(to)).map_err(|error| {
             crate::i18n::trf("Could not rename the profile: {0}", &[&error.to_string()])
         })?;
-        move_password(from, to, true);
+        move_password(from, to, &self.plugin_secrets(to), true);
         Ok(())
     }
 
@@ -54,16 +55,20 @@ impl Profiles {
         copy_dir(&self.profile_dir(from), &self.profile_dir(to)).map_err(|error| {
             crate::i18n::trf("Could not copy the profile: {0}", &[&error.to_string()])
         })?;
-        move_password(from, to, false);
+        move_password(from, to, &self.plugin_secrets(to), false);
         Ok(())
     }
 
     /// Deletes a profile, with all it has, and forgets its password.
     pub fn delete(&self, name: &str) -> Result<(), String> {
+        let secrets = self.plugin_secrets(name);
         std::fs::remove_dir_all(self.profile_dir(name)).map_err(|error| {
             crate::i18n::trf("Could not delete the profile: {0}", &[&error.to_string()])
         })?;
         let _ = crate::secrets::set_password(name, None);
+        for key in &secrets {
+            let _ = crate::secrets::set_password(&plugin_secret(name, key), None);
+        }
         Ok(())
     }
 
@@ -93,13 +98,44 @@ impl Profiles {
     }
 }
 
-/// Copies a profile's password to another name, and with `moving` forgets
-/// it under the first. A keyring that cannot be reached leaves it be.
-fn move_password(from: &str, to: &str, moving: bool) {
-    if let Ok(Some(password)) = crate::secrets::password(from) {
-        let _ = crate::secrets::set_password(to, Some(&password));
-        if moving {
-            let _ = crate::secrets::set_password(from, None);
+impl Profiles {
+    /// The secrets its plugins keep, by `group/name`, as its plugins' file
+    /// lists them.
+    fn plugin_secrets(&self, profile: &str) -> Vec<String> {
+        let kept: serde_json::Value = (std::fs::read_to_string(self.plugins_data_path(profile))
+            .ok())
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default();
+        let groups = kept.as_object().into_iter().flatten();
+        groups
+            .flat_map(|(group, its)| {
+                let names = its["secrets"].as_object().into_iter().flatten();
+                names.map(move |(name, _)| format!("{group}/{name}"))
+            })
+            .collect()
+    }
+}
+
+/// Where a profile's plugin keeps the secret `key`, in the keyring.
+fn plugin_secret(profile: &str, key: &str) -> String {
+    crate::secrets::PluginSecrets::of(profile).user(key)
+}
+
+/// Copies a profile's password, and its plugins' secrets, to another name,
+/// and with `moving` forgets them under the first. A keyring that cannot be
+/// reached leaves them be.
+fn move_password(from: &str, to: &str, secrets: &[String], moving: bool) {
+    let users = std::iter::once((from.to_owned(), to.to_owned())).chain(
+        secrets
+            .iter()
+            .map(|key| (plugin_secret(from, key), plugin_secret(to, key))),
+    );
+    for (from, to) in users {
+        if let Ok(Some(password)) = crate::secrets::password(&from) {
+            let _ = crate::secrets::set_password(&to, Some(&password));
+            if moving {
+                let _ = crate::secrets::set_password(&from, None);
+            }
         }
     }
 }

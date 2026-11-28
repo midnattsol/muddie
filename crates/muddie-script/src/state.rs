@@ -339,6 +339,10 @@ pub(super) struct State {
     /// plugin, and the file they are saved in.
     pub(crate) plugin_data: serde_json::Map<String, serde_json::Value>,
     pub(crate) plugin_file: Option<PathBuf>,
+    /// The secrets declared, as they are now, by group and name; and where
+    /// the frontend keeps them.
+    pub(crate) secrets: HashMap<String, String>,
+    pub(crate) secret_keeper: Option<Rc<dyn crate::secrets::Secrets>>,
     /// The settings changed since their handlers were last told.
     pub(crate) settings_changed: Vec<(String, String)>,
     /// Where each script is, as the frontend tells: its place among the

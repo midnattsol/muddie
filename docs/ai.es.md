@@ -100,7 +100,8 @@ la sesión que tienes en pantalla, en su perfil.
 - **Dicho en voz alta.** Cada cambio te lo dice, como "Una IA ha cambiado las
   reglas: macro Sur.", y queda entre los mensajes de la campana.
 - **Solo tú le das paso.** La IA no puede encenderse a sí misma, ni ver tus
-  contraseñas, que guarda el sistema.
+  contraseñas, que guarda el sistema, ni los secretos que te pide un plugin,
+  como un token: solo sabe si diste uno, y no puede cambiarlo.
 - **Los scripts se quedan en tu carpeta de scripts,** y el Luau que corre la
   IA está encerrado, como todos los scripts: no llega a tus archivos. Pero
   puede hacer lo que hace un script: mandar al juego, cambiar el mapa, poner
