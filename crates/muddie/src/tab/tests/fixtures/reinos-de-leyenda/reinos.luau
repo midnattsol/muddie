@@ -65,7 +65,7 @@ end
 local asking = nil
 
 -- In the game, as rooms.luau tells once a room is written.
-on("emit", "reinos_in_game", function()
+on("emit", "reinos:in_game", function()
     if asking then
         return
     end

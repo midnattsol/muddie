@@ -229,7 +229,7 @@ local entered = false
 local function enter()
     if not entered then
         entered = true
-        emit("reinos_in_game")
+        emit("reinos:in_game")
     end
 end
 

@@ -261,7 +261,7 @@ local GROUP_OF = {
     copied = "ambient",
 }
 
-on("emit", "reinos_event", function(event)
+on("emit", "reinos:event", function(event)
     if type(event) ~= "table" or not on_now then
         return
     end

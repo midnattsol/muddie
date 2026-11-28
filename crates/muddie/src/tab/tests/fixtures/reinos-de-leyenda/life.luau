@@ -132,7 +132,7 @@ local function life_now()
 end
 
 alias("^hvida$", list_changes, { place = "Reinos de Leyenda/Life/List" })
-on("emit", "reinos_life", function(what)
+on("emit", "reinos:life", function(what)
     if what == "last" then
         last_change()
     elseif what == "list" then

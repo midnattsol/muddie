@@ -14,7 +14,7 @@
 -- palette, the alias "modo" (the next, or "modo xp"), another script of the
 -- plugin, or the player's AI, it is put in place and said once as it
 -- changes. A big hit leaves xp, being attacked leaves idle. The next mode
--- is asked for with emit("reinos_next_mode"), as the key of keys.luau
+-- is asked for with emit("reinos:next_mode"), as the key of keys.luau
 -- does. What is read short is so while the tag "reinos-brief" is on, which
 -- original switches off.
 
@@ -91,7 +91,7 @@ on("var", KEPT, function(mode)
     apply(mode)
     if mode ~= shown then
         shown = mode
-        emit("reinos_event", { kind = "mode", mode = mode })
+        emit("reinos:event", { kind = "mode", mode = mode })
         speak({ en = `Mode: {NAMES[mode].en}.`, es = `Modo: {NAMES[mode].es}.` }, { aloud = "cut" })
     end
 end)
@@ -111,7 +111,7 @@ alias("^modo (\\w+)$", function(m)
     end
 end, { place = "Reinos de Leyenda/Modes/Choose" })
 
-on("emit", "reinos_next_mode", next_mode)
+on("emit", "reinos:next_mode", next_mode)
 
 -- What mode it is, without changing it.
 alias("^modo\\?$", function()
@@ -126,7 +126,7 @@ end, { place = "Reinos de Leyenda/Modes/Which" })
 local function quiet()
     local reading = not session.game_aloud
     session.game_aloud = reading
-    emit("reinos_event", { kind = "quiet", on = not reading })
+    emit("reinos:event", { kind = "quiet", on = not reading })
     speak(if reading
         then { en = "The game is read aloud again.", es = "Se vuelve a leer el juego." }
         else { en = "Quiet: the game is not read.", es = "Silencio: el juego no se lee." },
@@ -135,4 +135,4 @@ end
 
 action({ en = "Quiet: the game not read", es = "Silencio: no leer el juego" }, quiet)
 alias("^silencio$", quiet, { place = "Reinos de Leyenda/Modes/Quiet" })
-on("emit", "reinos_quiet", quiet)
+on("emit", "reinos:quiet", quiet)

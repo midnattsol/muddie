@@ -584,9 +584,9 @@ fn what_cannot_come_back_the_same_is_refused_and_shared_data_is_each_ones() {
         "t",
         r#"gmcp.get("Char.Vitals").hp = 999
         echo(gmcp.get("Char.Vitals").hp)
-        on("emit", "shared", function(d) d.x = 2 end)
-        on("emit", "shared", function(d) echo(d.x) end)
-        emit("shared", {x = 1})"#,
+        on("emit", "t:shared", function(d) d.x = 2 end)
+        on("emit", "t:shared", function(d) echo(d.x) end)
+        emit("t:shared", {x = 1})"#,
     );
     let echoed: Vec<String> = (engine.take_actions().into_iter())
         .filter_map(|action| match action {

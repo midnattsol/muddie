@@ -1607,15 +1607,18 @@ Manda un mensaje a los demás scripts, que lo escuchan con
 `on("emit", name, fn)`. Así cuenta un plugin lo que a otros les puede
 interesar.
 
+**Parámetros:** `name` es quién lo dice y qué, como `"reinos:mode"`: primero
+el plugin o el script, para que dos plugins nunca coincidan en un nombre.
+
 **Devuelve:** nada.
 
 **Ejemplo:**
 
 ```lua
 -- In one script:
-emit("fight", {with = "orc"})
+emit("combat:fight", {with = "orc"})
 -- In another:
-on("emit", "fight", function(data) speak(`Fighting {data.with}`) end)
+on("emit", "combat:fight", function(data) speak(`Fighting {data.with}`) end)
 ```
 
 ## Encender y apagar cosas

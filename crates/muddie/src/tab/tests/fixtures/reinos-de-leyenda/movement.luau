@@ -44,7 +44,7 @@ local function moved(who: string, way: string, came: boolean, line: Line)
         then tr({ en = `{name} arrives, {way}`, es = `{name} llega, {way}` })
         else tr({ en = `{name} leaves, {way}`, es = `{name} se va, {way}` })
     keep(short)
-    emit("reinos_event", { kind = if came then "arrives" else "leaves", who = name, way = way, target = is_target(name) })
+    emit("reinos:event", { kind = if came then "arrives" else "leaves", who = name, way = way, target = is_target(name) })
     if came then
         here[corrector.key(name)] = true
     else
@@ -87,7 +87,7 @@ trigger(phrases.here, function(m, line)
     for _, name in corrector.names(m[1]) do
         local key = corrector.key(name)
         if is_target(name) and not here[key] then
-            emit("reinos_event", { kind = "target_here", who = name })
+            emit("reinos:event", { kind = "target_here", who = name })
             speak({ en = `Target here: {name}!`, es = `¡Objetivo aquí: {name}!` }, { aloud = "cut" })
         end
         here[key] = true
@@ -148,7 +148,7 @@ local function list_moves()
 end
 
 alias("^hmov$", list_moves, { place = "Reinos de Leyenda/Movement/List" })
-on("emit", "reinos_moves", function(what)
+on("emit", "reinos:moves", function(what)
     if what == "last" then
         last_move()
     elseif what == "list" then

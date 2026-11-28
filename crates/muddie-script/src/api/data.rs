@@ -34,6 +34,21 @@ const EVENTS: [&str; 8] = [
     "mxp",
 ];
 
+/// That `name`, of what scripts say to one another, is `who:what`, as
+/// `reinos:mode`: who says it first, so that two plugins never meet in
+/// one name.
+fn event_named(name: &str) -> mlua::Result<()> {
+    let named = name.split_once(':').is_some_and(|(who, what)| {
+        !who.trim().is_empty() && !what.trim().is_empty() && !what.contains(':')
+    });
+    match named {
+        true => Ok(()),
+        false => Err(mlua::Error::runtime(format!(
+            "what scripts say to one another is named who:what, as reinos:mode, not {name}"
+        ))),
+    }
+}
+
 /// The key of what `what` and `name` say to listen to, as its data is kept.
 fn listened(what: &str, name: Option<&str>) -> mlua::Result<String> {
     let named = NAMED.iter().find(|(known, _)| *known == what);
@@ -42,7 +57,10 @@ fn listened(what: &str, name: Option<&str>) -> mlua::Result<String> {
             "gmcp" => name.to_lowercase(),
             "msdp" => msdp_key(name),
             "gauge" => format!("{GAUGES}{name}"),
-            "emit" => emit_key(name),
+            "emit" => {
+                event_named(name)?;
+                emit_key(name)
+            }
             "channel" => format!("{CHANNELS}{}", name.trim().to_lowercase()),
             _ => var_key(name),
         }),
@@ -117,6 +135,7 @@ fn install_emit(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()> {
     lua.globals().set(
         "emit",
         lua.create_function(move |_, (name, data): (String, Value)| {
+            event_named(&name)?;
             shared.borrow_mut().emitted.push((name, data));
             Ok(())
         })?,

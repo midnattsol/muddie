@@ -1591,15 +1591,18 @@ Sends a message to the other scripts, which listen with
 `on("emit", name, fn)`. This is how a plugin tells others what they may want
 to know.
 
+**Parameters:** `name` is who says it and what, as `"reinos:mode"`: the
+plugin or script first, so that two plugins never meet in one name.
+
 **Returns:** nothing.
 
 **Example:**
 
 ```lua
 -- In one script:
-emit("fight", {with = "orc"})
+emit("combat:fight", {with = "orc"})
 -- In another:
-on("emit", "fight", function(data) speak(`Fighting {data.with}`) end)
+on("emit", "combat:fight", function(data) speak(`Fighting {data.with}`) end)
 ```
 
 ## Turn things on and off

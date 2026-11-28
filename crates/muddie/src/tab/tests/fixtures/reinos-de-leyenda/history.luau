@@ -42,7 +42,7 @@ trigger(phrases.tell, function(m, line)
     local who = corrector.name(m[1])
     local said = corrector.text(m[2])
     keep(tells, `{who}: {said}`)
-    emit("reinos_event", { kind = "tell", who = who })
+    emit("reinos:event", { kind = "tell", who = who })
     reply_to = who
     for index, known in senders do
         if known == who then
@@ -69,7 +69,7 @@ trigger(phrases.said_in_the_room, function(m, line)
     local who = corrector.name(m[1])
     local said = corrector.text(m[2])
     keep(room, `{who}: {said}`)
-    emit("reinos_event", { kind = "room", who = who })
+    emit("reinos:event", { kind = "room", who = who })
     if common.mode() == "idle" then
         line:mute()
     elseif tags.enabled("reinos-brief") then
@@ -96,7 +96,7 @@ for _, event in EVENTS do
     local pattern, kind = event[1], event[2]
     trigger(pattern, function(_, line)
         keep(events, corrector.text(line.text))
-        emit("reinos_event", { kind = kind })
+        emit("reinos:event", { kind = kind })
     end, { place = "Reinos de Leyenda/History/Events" })
 end
 
@@ -152,7 +152,7 @@ local function open(name: string)
     choose(of.list, function(_, text)
         if text then
             clipboard.set(text)
-            emit("reinos_event", { kind = "copied" })
+            emit("reinos:event", { kind = "copied" })
             speak({ en = "Copied.", es = "Copiado." })
         end
     end, { title = of.title })
@@ -198,7 +198,7 @@ end
 
 alias("^rt$", choose_reply, { place = "Reinos de Leyenda/History/Reply to" })
 
-on("emit", "reinos_history", function(what)
+on("emit", "reinos:history", function(what)
     if what == "reply_to" then
         choose_reply()
     elseif what == "who" then

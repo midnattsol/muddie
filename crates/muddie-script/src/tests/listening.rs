@@ -94,21 +94,26 @@ fn who_listens_to_what_is_sent_stops_it_or_changes_it() {
 #[test]
 fn scripts_say_things_to_each_other() {
     let mut engine = engine(
-        r#"on("emit", "fight", function(data, name) echo(`{name} {data.with}`) end)
-        on("emit", "fight/end", function() echo("end") end)
-        on("emit", "ping", function() emit("pong") end)
-        on("emit", "pong", function() emit("ping") end)"#,
+        r#"on("emit", "t:fight", function(data, name) echo(`{name} {data.with}`) end)
+        on("emit", "t:fight/end", function() echo("end") end)
+        on("emit", "t:ping", function() emit("t:pong") end)
+        on("emit", "t:pong", function() emit("t:ping") end)"#,
     );
-    engine.exec("other", r#"emit("fight", {with = "orc"}) echo("said")"#);
+    engine.exec("other", r#"emit("t:fight", {with = "orc"}) echo("said")"#);
     // Once the script that said it is done.
-    assert_eq!(said(&mut engine), ["said", "fight orc"]);
-    engine.exec("other", r#"emit("nobody") emit("fight/end")"#);
+    assert_eq!(said(&mut engine), ["said", "t:fight orc"]);
+    engine.exec("other", r#"emit("t:nobody") emit("t:fight/end")"#);
     assert_eq!(said(&mut engine), ["end"]);
     // Two that answer each other end.
-    engine.exec("other", r#"emit("ping")"#);
+    engine.exec("other", r#"emit("t:ping")"#);
     assert_eq!(said(&mut engine), [] as [String; 0]);
     engine.exec("other", r#"on("emit", function() end)"#);
     assert!(said(&mut engine)[0].contains("needs the name of what is said"));
+    // Named who:what, so that two plugins never meet in one name.
+    engine.exec("other", r#"emit("fight")"#);
+    assert!(said(&mut engine)[0].contains("named who:what"));
+    engine.exec("other", r#"on("emit", "fight", function() end)"#);
+    assert!(said(&mut engine)[0].contains("named who:what"));
 }
 
 #[test]

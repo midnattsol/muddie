@@ -93,46 +93,46 @@ local DOING: { [string]: () -> () } = {
         say_points("pe", ENERGY, true)
     end,
     f2 = function()
-        emit("reinos_history", { last = "room" })
+        emit("reinos:history", { last = "room" })
     end,
     ["shift+f2"] = function()
-        emit("reinos_history", { open = "room" })
+        emit("reinos:history", { open = "room" })
     end,
     f3 = function()
-        emit("reinos_history", { last = "tells" })
+        emit("reinos:history", { last = "tells" })
     end,
     ["shift+f3"] = function()
-        emit("reinos_history", { open = "tells" })
+        emit("reinos:history", { open = "tells" })
     end,
     f4 = function()
-        emit("reinos_history", { last = "events" })
+        emit("reinos:history", { last = "events" })
     end,
     ["shift+f4"] = function()
-        emit("reinos_history", { open = "events" })
+        emit("reinos:history", { open = "events" })
     end,
     f5 = function()
-        emit("reinos_life", "last")
+        emit("reinos:life", "last")
     end,
     ["shift+f5"] = function()
-        emit("reinos_life", "list")
+        emit("reinos:life", "list")
     end,
     ["alt+3"] = function()
-        emit("reinos_moves", "last")
+        emit("reinos:moves", "last")
     end,
     ["alt+shift+3"] = function()
-        emit("reinos_moves", "list")
+        emit("reinos:moves", "list")
     end,
     ["alt+t"] = function()
-        emit("reinos_history", "who")
+        emit("reinos:history", "who")
     end,
     ["ctrl+shift+t"] = function()
-        emit("reinos_history", "reply_to")
+        emit("reinos:history", "reply_to")
     end,
     f11 = function()
-        emit("reinos_next_mode")
+        emit("reinos:next_mode")
     end,
     f12 = function()
-        emit("reinos_quiet", true)
+        emit("reinos:quiet", true)
     end,
 }
 
