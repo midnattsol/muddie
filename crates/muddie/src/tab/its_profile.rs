@@ -63,15 +63,6 @@ impl Tab {
     /// connect, how the session goes, and its plugins, run or stopped as
     /// they were switched.
     pub fn adopt_profile(&mut self, profile: &Profile) {
-        self.host.clone_from(&profile.host);
-        self.port = profile.port.to_string();
-        self.tls = profile.tls;
-        self.verify_certificate = profile.verify_certificate;
-        self.character.clone_from(&profile.character);
-        self.encoding.clone_from(&profile.encoding);
-        self.language.chosen.clone_from(&profile.language);
-        self.speak_the_language();
-        self.prefs = profile.session.clone().unwrap_or_default();
         let switched: Vec<(crate::plugins::Plugin, bool)> = (self.plugins.iter())
             .map(|plugin| {
                 let on = plugin.is_on(&profile.plugins_on, &profile.plugins_off);
@@ -79,14 +70,28 @@ impl Tab {
             })
             .filter(|(plugin, on)| self.plugin_on(plugin) != *on)
             .collect();
+        self.take_profile(profile);
+        self.speak_the_language();
+        for (plugin, on) in switched {
+            self.run_plugin(&plugin, on);
+        }
+    }
+
+    /// What a profile has, put in the session: the one way it is taken.
+    fn take_profile(&mut self, profile: &Profile) {
+        self.host.clone_from(&profile.host);
+        self.port = profile.port.to_string();
+        self.tls = profile.tls;
+        self.verify_certificate = profile.verify_certificate;
+        self.character.clone_from(&profile.character);
+        self.encoding.clone_from(&profile.encoding);
+        self.language.chosen.clone_from(&profile.language);
+        self.prefs = profile.session.clone().unwrap_or_default();
         self.plugins_on.clone_from(&profile.plugins_on);
         self.plugins_off.clone_from(&profile.plugins_off);
         self.plugins_declined.clone_from(&profile.plugins_declined);
         self.plugins_installed
             .clone_from(&profile.plugins_installed);
-        for (plugin, on) in switched {
-            self.run_plugin(&plugin, on);
-        }
     }
 
     /// Its profile was given another name, and went with all it has.
@@ -190,24 +195,15 @@ impl Tab {
         };
         // What was about to be connected to is not what it is now.
         self.stop_waiting_for_plugins();
+        // Its plugins run as it says once its scripts are loaded, below.
         if let Some(profile) = profile {
-            self.host = profile.host;
-            self.port = profile.port.to_string();
-            self.tls = profile.tls;
-            self.verify_certificate = profile.verify_certificate;
-            self.character = profile.character;
-            self.encoding = profile.encoding;
-            self.language.chosen = profile.language;
-            self.plugins_on = profile.plugins_on;
-            self.plugins_off = profile.plugins_off;
-            self.plugins_declined = profile.plugins_declined;
-            self.plugins_installed = profile.plugins_installed;
-            self.prefs = (profile.session).unwrap_or_default();
+            self.take_profile(&profile);
         } else {
             self.prefs = crate::profile::SessionPrefs::default();
             self.plugins_on.clear();
             self.plugins_off.clear();
             self.plugins_declined.clear();
+            self.plugins_installed.clear();
         }
         self.plugin_offer = None;
         self.profile_name = name.clone().unwrap_or_default();

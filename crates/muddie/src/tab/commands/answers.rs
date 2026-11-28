@@ -25,6 +25,20 @@ impl Tab {
         self.say(text, true);
     }
 
+    /// Runs `run`, collecting what is said meanwhile as what it answers,
+    /// and whether something in it could not be done.
+    pub(in crate::tab) fn answer_of(
+        &mut self,
+        run: impl FnOnce(&mut Self),
+    ) -> (Vec<commands::Said>, bool) {
+        self.palette.answer.clear();
+        (self.palette.answering, self.palette.answer_failed) = (true, false);
+        run(self);
+        self.palette.answering = false;
+        let said = std::mem::take(&mut self.palette.answer);
+        (said, std::mem::take(&mut self.palette.answer_failed))
+    }
+
     /// Carries out a command of the client asked from the map, and shows
     /// what it answers. Returns whether it was one.
     pub(in crate::tab) fn run_command(&mut self, line: &str) -> bool {
@@ -42,12 +56,8 @@ impl Tab {
         self.palette.message = None;
         self.palette.cache = None;
         self.palette.chosen = 0;
-        self.palette.answer.clear();
-        (self.palette.answering, self.palette.answer_failed) = (true, false);
-        let ours = self.do_client_command(line);
-        self.palette.answering = false;
-        let said = std::mem::take(&mut self.palette.answer);
-        let failed = self.palette.answer_failed;
+        let mut ours = false;
+        let (said, failed) = self.answer_of(|tab| ours = tab.do_client_command(line));
         let list = said.len() > 1 || said.iter().any(|said| said.run.is_some());
         match (said.first(), list, from_palette) {
             (None, ..) => {}

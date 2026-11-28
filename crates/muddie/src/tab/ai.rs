@@ -5,6 +5,7 @@
 use std::path::{Component, Path, PathBuf};
 
 use super::*;
+use crate::rules::{Kind, RuleList, Ruled};
 
 impl Tab {
     /// The scripts folder of the profile, which there must be.
@@ -87,60 +88,54 @@ impl Tab {
 }
 
 /// The kind of rule an AI names, as rules.toml names it.
-fn kind_of(name: &str) -> Result<crate::rules::Kind, String> {
-    use crate::rules::Kind;
-    match name.trim() {
-        "trigger" => Ok(Kind::Trigger),
-        "alias" => Ok(Kind::Alias),
-        "macro" => Ok(Kind::Macro),
-        "timer" => Ok(Kind::Timer),
-        "gauge" => Ok(Kind::Gauge),
-        other => Err(format!(
-            "There is no kind of rule {other}: trigger, alias, macro, timer or gauge."
+fn kind_of(name: &str) -> Result<Kind, String> {
+    match serde_json::from_value(serde_json::Value::String(name.trim().to_owned())) {
+        Ok(Kind::Script) | Err(_) => Err(format!(
+            "There is no kind of rule {name}: trigger, alias, macro, timer or gauge."
         )),
+        Ok(kind) => Ok(kind),
     }
 }
 
-/// Where `rule` goes among `list`: in place of the one of its folder and
-/// name, or last. Whether it took one's place.
-fn put_one<R: crate::rules::Ruled + Clone>(list: &mut Vec<R>, rule: &R) -> bool {
-    let same =
-        |known: &R| known.title() == rule.title() && known.folder().trim() == rule.folder().trim();
-    match list.iter().position(same) {
-        Some(at) => {
-            list[at] = rule.clone();
-            true
-        }
-        None => {
-            list.push(rule.clone());
-            false
-        }
-    }
+/// What rules.toml calls a kind of rule.
+fn kind_name(kind: Kind) -> String {
+    (serde_json::to_value(kind).ok())
+        .and_then(|name| name.as_str().map(str::to_owned))
+        .unwrap_or_default()
 }
 
-/// What a rule's TOML calls it, to say which was changed.
-fn rule_title(kind: &str, text: &str) -> String {
-    let table: toml::Table = toml::from_str(text).unwrap_or_default();
-    let field = |name: &str| {
-        table
-            .get(name)
-            .and_then(|value| value.as_str())
-            .map(str::to_owned)
-    };
-    (field("name").filter(|name| !name.is_empty()))
-        .or_else(|| field("pattern"))
-        .or_else(|| field("key"))
-        .unwrap_or_else(|| kind.to_owned())
+/// Whether a rule with `title` in `folder` is the one asked for: the one
+/// way a rule is told from the others here.
+fn is_it(title: &str, folder: &str, name: &str, wanted: &str) -> bool {
+    title == name && folder.trim() == wanted.trim()
+}
+
+/// Where the rule called `name` in `folder` is among `list`.
+fn position(list: &dyn RuleList, name: &str, folder: &str) -> Option<usize> {
+    (0..list.len()).find(|&at| is_it(&list.title(at), list.folder(at), name, folder))
+}
+
+/// Puts `rule` among `list`, in place of the one of its name and folder,
+/// or last. Whether it took one's place.
+fn put_one<R: Ruled + Clone>(list: &mut Vec<R>, rule: &R) -> bool {
+    let found = (list.iter())
+        .position(|known| is_it(&known.title(), known.folder(), &rule.title(), rule.folder()));
+    match found {
+        Some(at) => list[at] = rule.clone(),
+        None => list.push(rule.clone()),
+    }
+    found.is_some()
 }
 
 /// The one of `list` in `folder` called `name`, as its TOML.
-fn one_of<R: crate::rules::Ruled + serde::Serialize>(
+fn one_of<R: Ruled + serde::Serialize>(
     list: &[R],
     name: &str,
     folder: &str,
 ) -> Option<Result<String, String>> {
-    let found = (list.iter())
-        .find(|known| known.title() == name && known.folder().trim() == folder.trim())?;
+    let found = list
+        .iter()
+        .find(|known| is_it(&known.title(), known.folder(), name, folder))?;
     Some(toml::to_string_pretty(found).map_err(|error| error.to_string()))
 }
 
@@ -150,10 +145,10 @@ impl Tab {
     pub(crate) fn rules_listed(&self, kind: Option<&str>) -> Result<String, String> {
         let kinds = match kind {
             Some(kind) => vec![kind_of(kind)?],
-            None => ["trigger", "alias", "macro", "timer", "gauge"]
-                .iter()
-                .map(|kind| kind_of(kind))
-                .collect::<Result<_, _>>()?,
+            None => Kind::ALL
+                .into_iter()
+                .filter(|kind| *kind != Kind::Script)
+                .collect(),
         };
         let mut lines = Vec::new();
         for kind in kinds {
@@ -164,7 +159,7 @@ impl Tab {
                 let on = if list.enabled(index) { "" } else { " (off)" };
                 let folder = list.folder(index).trim();
                 let name = list.title(index);
-                let kind = format!("{kind:?}").to_lowercase();
+                let kind = kind_name(kind);
                 lines.push(match folder.is_empty() {
                     true => format!("{kind}: {name}{on}"),
                     false => format!("{kind}: {folder} / {name}{on}"),
@@ -181,10 +176,10 @@ impl Tab {
     pub(crate) fn rule_text(&self, kind: &str, name: &str, folder: &str) -> Result<String, String> {
         let rules = &self.rules;
         let found = match kind_of(kind)? {
-            crate::rules::Kind::Trigger => one_of(&rules.triggers, name, folder),
-            crate::rules::Kind::Alias => one_of(&rules.aliases, name, folder),
-            crate::rules::Kind::Macro => one_of(&rules.macros, name, folder),
-            crate::rules::Kind::Timer => one_of(&rules.timers, name, folder),
+            Kind::Trigger => one_of(&rules.triggers, name, folder),
+            Kind::Alias => one_of(&rules.aliases, name, folder),
+            Kind::Macro => one_of(&rules.macros, name, folder),
+            Kind::Timer => one_of(&rules.timers, name, folder),
             _ => one_of(&rules.gauges, name, folder),
         };
         found.unwrap_or_else(|| Err(format!("There is no {kind} {name} there.")))
@@ -193,40 +188,47 @@ impl Tab {
     /// Puts one rule, as its TOML, in place of the one of its folder and
     /// name, or adds it: read first, saved, and run at once.
     pub(crate) fn put_rule(&mut self, kind: &str, text: &str) -> Result<String, String> {
-        use crate::rules::Kind;
-        let read = |error: toml::de::Error| format!("The {kind} cannot be read: {error}");
-        let replaced = std::cell::Cell::new(false);
-        match kind_of(kind)? {
-            Kind::Trigger => {
-                let rule = toml::from_str(text).map_err(read)?;
-                self.change_rules(|rules| replaced.set(put_one(&mut rules.triggers, &rule)));
-            }
-            Kind::Alias => {
-                let rule = toml::from_str(text).map_err(read)?;
-                self.change_rules(|rules| replaced.set(put_one(&mut rules.aliases, &rule)));
-            }
-            Kind::Macro => {
-                let rule = toml::from_str(text).map_err(read)?;
-                self.change_rules(|rules| replaced.set(put_one(&mut rules.macros, &rule)));
-            }
-            Kind::Timer => {
-                let rule = toml::from_str(text).map_err(read)?;
-                self.change_rules(|rules| replaced.set(put_one(&mut rules.timers, &rule)));
-            }
-            _ => {
-                let rule = toml::from_str(text).map_err(read)?;
-                self.change_rules(|rules| replaced.set(put_one(&mut rules.gauges, &rule)));
-            }
+        let replaced = match kind_of(kind)? {
+            Kind::Trigger => self.put_kind(text, |rules| &mut rules.triggers),
+            Kind::Alias => self.put_kind(text, |rules| &mut rules.aliases),
+            Kind::Macro => self.put_kind(text, |rules| &mut rules.macros),
+            Kind::Timer => self.put_kind(text, |rules| &mut rules.timers),
+            _ => self.put_kind(text, |rules| &mut rules.gauges),
         }
-        let what = format!("{kind} {}", rule_title(kind, text));
-        self.note(&trf("An AI changed the rules: {0}.", &[&what]));
-        Ok(match replaced.get() {
+        .map_err(|why| format!("The {kind} cannot be put: {why}"))?;
+        let (title, replaced) = replaced;
+        self.note(&trf(
+            "An AI changed the rules: {0}.",
+            &[&format!("{kind} {title}")],
+        ));
+        Ok(match replaced {
             true => format!("The {kind} was changed, and runs."),
             false => format!("The {kind} was added, and runs."),
         })
     }
 
-    /// Takes away the rule of a kind in `folder` called `name`.
+    /// Puts a rule of the list `pick` gives, read from `text`, wherever the
+    /// rules are: its name, and whether it took one's place.
+    fn put_kind<R>(
+        &mut self,
+        text: &str,
+        pick: fn(&mut Rules) -> &mut Vec<R>,
+    ) -> Result<(String, bool), String>
+    where
+        R: Ruled + Clone + serde::de::DeserializeOwned,
+    {
+        let rule: R = toml::from_str(text).map_err(|error| error.to_string())?;
+        let replaced = put_one(pick(&mut self.rules.clone()), &rule);
+        match self.change_rules(|rules| {
+            put_one(pick(rules), &rule);
+        }) {
+            true => Ok((rule.title(), replaced)),
+            false => Err("the rules could not be saved".to_owned()),
+        }
+    }
+
+    /// Takes away the rule of a kind in `folder` called `name`, wherever
+    /// the rules are, found by its name in each.
     pub(crate) fn remove_rule(
         &mut self,
         kind: &str,
@@ -234,21 +236,26 @@ impl Tab {
         folder: &str,
     ) -> Result<String, String> {
         let kind_now = kind_of(kind)?;
-        let at = (self.rules.list(kind_now)).and_then(|list| {
-            (0..list.len()).find(|&index| {
-                list.title(index) == name && list.folder(index).trim() == folder.trim()
-            })
-        });
-        let Some(at) = at else {
+        if (self.rules.list(kind_now))
+            .and_then(|list| position(list, name, folder))
+            .is_none()
+        {
             return Err(format!("There is no {kind} {name} there."));
-        };
-        self.change_rules(|rules| {
-            if let Some(list) = rules.list_mut(kind_now) {
+        }
+        let kept = self.change_rules(|rules| {
+            if let Some(list) = rules.list_mut(kind_now)
+                && let Some(at) = position(list, name, folder)
+            {
                 list.remove(at);
             }
         });
-        let what = format!("{kind} {name}");
-        self.note(&trf("An AI took away from the rules: {0}.", &[&what]));
+        if !kept {
+            return Err("The rules could not be saved.".to_owned());
+        }
+        self.note(&trf(
+            "An AI took away from the rules: {0}.",
+            &[&format!("{kind} {name}")],
+        ));
         Ok(format!("The {kind} {name} is gone."))
     }
 
@@ -282,19 +289,13 @@ impl Tab {
     /// Runs Luau as the palette's Run Lua does: what it prints is what it
     /// answers, and its errors.
     pub(crate) fn try_luau(&mut self, code: &str) -> Result<String, String> {
-        self.palette.answer.clear();
-        self.palette.answering = true;
-        self.palette.answer_failed = false;
-        self.scripts.exec("ai", code);
-        self.run_actions();
-        self.palette.answering = false;
+        let (said, failed) = self.answer_of(|tab| {
+            tab.run_luau(code);
+        });
         self.note(tr("An AI ran Luau."));
-        let failed = std::mem::take(&mut self.palette.answer_failed);
-        let said: Vec<String> = (std::mem::take(&mut self.palette.answer).into_iter())
-            .map(|said| said.text)
-            .collect();
+        let said: Vec<String> = (said.into_iter()).map(|said| said.text).collect();
         let said = match said.is_empty() {
-            true => "Run, and it printed nothing.".to_owned(),
+            true => "Run.".to_owned(),
             false => said.join("\n"),
         };
         match failed {
@@ -323,17 +324,6 @@ impl Tab {
         match listed.is_empty() {
             true => "There are no sounds in the sounds folders.".to_owned(),
             false => listed.join("\n"),
-        }
-    }
-}
-
-impl Tab {
-    /// A profile was changed from outside, as by an AI: a session playing
-    /// with it and not connected takes it now; one connected, on
-    /// reconnecting, as the Profiles window's changes are taken.
-    pub(crate) fn profile_changed_outside(&mut self, name: &str) {
-        if self.uses_profile(name) && !self.is_connected() {
-            self.select_profile(Some(name.to_owned()));
         }
     }
 }

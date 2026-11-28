@@ -530,3 +530,48 @@ fn a_script_run_again_takes_away_what_it_showed() {
     std::fs::remove_dir_all(&dir).unwrap();
     assert!(!left, "the gauge of the script run before is still shown");
 }
+
+/// What changes the rules while a gauge's details are open over the game,
+/// as an AI or a plugin switched, is kept when they are closed; and the
+/// rule an AI takes away while the editor has the player's changes is
+/// the one named, whatever was moved.
+#[test]
+fn rules_changed_meanwhile_are_kept_whatever_editor_is_open() {
+    let mut harness = window(None);
+    let app = harness.state_mut().tab_mut();
+    app.rules.gauges.push(crate::rules::Gauge {
+        name: "Vigour".into(),
+        value: "Told.value".into(),
+        max: "10".into(),
+        ..Default::default()
+    });
+    app.run_rules();
+    app.scripts.on_gmcp("Told", r#"{"value": 7}"#);
+    app.run_actions();
+    app.edit_gauge_here("Vigour");
+    harness.run_steps(4);
+    let sur = "name = \"Sur\"\nkey = \"numpad2\"\nsend = \"sur\"\n";
+    let app = harness.state_mut().tab_mut();
+    app.put_rule("macro", sur).unwrap();
+    harness.key_press(egui::Key::Escape);
+    harness.run_steps(3);
+    assert_eq!(
+        harness.state().tab().rules.macros.len(),
+        1,
+        "lost on closing"
+    );
+    // The editor open, with a rule the player took away not saved yet.
+    let app = harness.state_mut().tab_mut();
+    let norte = "name = \"Norte\"\nkey = \"numpad8\"\nsend = \"norte\"\n";
+    app.put_rule("macro", norte).unwrap();
+    app.open_automation(automation::Section::Macros);
+    app.editor.draft.macros.remove(0);
+    app.remove_rule("macro", "Norte", "").unwrap();
+    assert!(
+        app.editor.draft.macros.is_empty(),
+        "{:?}",
+        app.editor.draft.macros
+    );
+    assert_eq!(app.rules.macros.len(), 1);
+    assert_eq!(app.rules.macros[0].name, "Sur");
+}

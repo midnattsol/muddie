@@ -154,16 +154,14 @@ impl App {
     /// there are, and all read as the settings file is, or none changed.
     fn change_settings(&mut self, changes: &str) -> Result<String, String> {
         let changes: toml::Table = toml::from_str(changes).map_err(|error| error.to_string())?;
-        let mut whole = toml::Table::try_from(&self.settings).map_err(|error| error.to_string())?;
-        for (key, value) in &changes {
-            if let Some((_, why)) = NOT_SETTINGS.iter().find(|(not, _)| not == key) {
-                return Err((*why).to_owned());
-            }
-            if !whole.contains_key(key) {
-                return Err(format!("There is no setting {key}."));
-            }
-            whole.insert(key.clone(), value.clone());
+        if let Some((_, why)) = NOT_SETTINGS
+            .iter()
+            .find(|(not, _)| changes.contains_key(*not))
+        {
+            return Err((*why).to_owned());
         }
+        let mut whole = toml::Table::try_from(&self.settings).map_err(|error| error.to_string())?;
+        merged(&mut whole, changes.clone(), "")?;
         let settings: Settings = whole
             .try_into()
             .map_err(|error: toml::de::Error| error.to_string())?;
@@ -178,15 +176,17 @@ impl App {
 
     /// Gives the shortcut `name` the keys `keys`, each one it may have.
     fn change_shortcut(&mut self, name: &str, keys: &[String]) -> Result<String, String> {
-        let kept: Vec<String> = (keys.iter())
+        let presses: Vec<crate::shortcuts::Press> = (keys.iter())
             .map(|key| {
-                crate::shortcuts::check_for_scripts(name, key)
-                    .map_err(|why| format!("{name}: {key} {why}"))
+                crate::shortcuts::Press::parse(key)
+                    .ok_or_else(|| format!("{key} is not a key Muddie knows."))
             })
             .collect::<Result<_, _>>()?;
-        (self.settings.shortcuts).insert(name.to_owned(), kept.join(", "));
-        let ctx = self.ctx.clone();
-        self.apply_settings(&ctx);
+        self.choose_keys(name, &presses)?;
+        let kept: Vec<String> = presses
+            .iter()
+            .map(crate::shortcuts::Press::stored)
+            .collect();
         let said = trf("An AI changed the keys of {0}.", &[name]);
         self.tabs[self.active].say_again(&said, false);
         Ok(match kept.is_empty() {
@@ -214,17 +214,20 @@ fn shortcuts_listed() -> String {
         .join("\n")
 }
 
-/// `changes` put over `whole`, a table inside one, as a profile's session,
-/// key by key.
-fn merged(whole: &mut toml::Table, changes: toml::Table) {
+/// `changes` put over `whole`, key by key and inside tables, as a
+/// profile's session: only keys there are, or what is not.
+fn merged(whole: &mut toml::Table, changes: toml::Table, inside: &str) -> Result<(), String> {
     for (key, value) in changes {
+        let named = format!("{inside}{key}");
         match (whole.get_mut(&key), value) {
-            (Some(toml::Value::Table(inside)), toml::Value::Table(more)) => merged(inside, more),
-            (_, value) => {
-                whole.insert(key, value);
+            (None, _) => return Err(format!("There is no {named}.")),
+            (Some(toml::Value::Table(there)), toml::Value::Table(more)) => {
+                merged(there, more, &format!("{named}."))?;
             }
+            (Some(there), value) => *there = value,
         }
     }
+    Ok(())
 }
 
 impl App {
@@ -278,29 +281,15 @@ impl App {
         whole
             .entry("session")
             .or_insert(toml::Value::Table(session));
-        for key in changes.keys() {
-            if NOT_OF_PROFILES.contains(&key.as_str()) {
-                return Err("A profile's plugins are switched with plugin_set.".to_owned());
-            }
-            if !whole.contains_key(key) {
-                return Err(format!("A profile has no {key}."));
-            }
+        if NOT_OF_PROFILES.iter().any(|not| changes.contains_key(*not)) {
+            return Err("A profile's plugins are switched with plugin_set.".to_owned());
         }
-        merged(&mut whole, changes);
+        merged(&mut whole, changes, "")?;
         let profile: crate::profile::Profile = whole
             .try_into()
             .map_err(|error: toml::de::Error| error.to_string())?;
         profiles.save(name, &profile)?;
-        for tab in &mut self.tabs {
-            tab.profile_changed_outside(name);
-        }
-        // The Profiles window shows it as it is now, if it was showing it.
-        if self.editing.as_ref().is_some_and(|edit| edit.name == name) {
-            self.editing = None;
-            if self.show_profiles {
-                self.edit_profile(name);
-            }
-        }
+        self.hand_profile(name, &profile);
         let said = match made {
             true => trf("An AI made the profile {0}.", &[name]),
             false => trf("An AI changed the profile {0}.", &[name]),

@@ -260,20 +260,22 @@ impl Tab {
     }
 
     /// Changes the rules as saved, and in the editor if it is open, and
-    /// puts them to work.
-    pub(super) fn change_rules(&mut self, change: impl Fn(&mut Rules)) {
+    /// puts them to work; if they cannot be saved, nothing changes.
+    /// `change` is made to each as it is, so it finds what it changes by
+    /// name, not by where it was. Whether they were kept.
+    pub(super) fn change_rules(&mut self, change: impl Fn(&mut Rules)) -> bool {
         let mut rules = self.rules.clone();
         change(&mut rules);
-        if self.editor.open {
+        if !self.keep_rules(rules) {
+            return false;
+        }
+        // The rules being edited, in the editor or a gauge's details over
+        // the game, so that closing them does not put back what was.
+        if self.editor.open || self.editor.drafting {
             change(&mut self.editor.draft);
             change(&mut self.editor.seen);
         }
-        if let Some(profiles) = &self.profiles
-            && let Err(error) = rules.save(&profiles.rules_path(self.profile.as_deref()))
-        {
-            self.refuse(&trf("Could not save the rules: {0}", &[&error]));
-        }
-        self.reload_rules(Some(rules));
+        true
     }
 
     /// Saves which plugins are on with the profile, if there is one;

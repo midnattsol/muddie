@@ -52,12 +52,20 @@ impl App {
         }
         edit.saved = edit.draft.clone();
         edit.seen = edit.draft.clone();
-        for tab in self
-            .tabs
-            .iter_mut()
-            .filter(|tab| tab.uses_profile(&edit.name))
-        {
-            tab.adopt_profile(&edit.draft);
+        let (name, profile) = (edit.name.clone(), edit.draft.clone());
+        self.hand_profile(&name, &profile);
+    }
+
+    /// Hands a profile just saved to the sessions that play with it, the
+    /// one way they take it, connected or not: from this window, or from
+    /// an AI, which the window then shows, keeping what is being typed in
+    /// it and not saved yet.
+    pub(in crate::app) fn hand_profile(&mut self, name: &str, profile: &crate::profile::Profile) {
+        for tab in self.tabs.iter_mut().filter(|tab| tab.uses_profile(name)) {
+            tab.adopt_profile(profile);
+        }
+        if self.editing.as_ref().is_some_and(|edit| edit.name == name) {
+            self.show_stored(profile.clone());
         }
     }
 
@@ -75,6 +83,15 @@ impl App {
             return;
         };
         let Ok(stored) = profiles.load(&edit.name) else {
+            return;
+        };
+        self.show_stored(stored);
+    }
+
+    /// The profile being edited, as it is stored now, keeping only what is
+    /// being typed and not saved yet.
+    fn show_stored(&mut self, stored: crate::profile::Profile) {
+        let Some(edit) = self.editing.as_mut() else {
             return;
         };
         let mut draft = stored.clone();

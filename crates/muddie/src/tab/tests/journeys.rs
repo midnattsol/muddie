@@ -435,6 +435,12 @@ fn an_ai_sets_up_muddie_while_it_is_let() {
     assert!(ok, "{said}");
     let (ok, said) = call("shortcut_set", json!({"name": "palette", "keys": ["p"]}));
     assert!(!ok, "{said}");
+    // As on the Keys page: none another shortcut has.
+    let (ok, said) = call(
+        "shortcut_set",
+        json!({"name": "palette", "keys": ["ctrl+comma"]}),
+    );
+    assert!(!ok && said.contains("already used"), "{said}");
     // Rules, one at a time: added, changed, refused if unreadable, taken.
     let sur = "name = \"Sur\"\nkey = \"numpad2\"\nsend = \"sur\"\n";
     let (ok, said) = call("rule_set", json!({"kind": "macro", "rule": sur}));
@@ -519,6 +525,12 @@ fn an_ai_sets_up_muddie_while_it_is_let() {
         json!({"name": "Reinos", "changes": "colour = 1"}),
     );
     assert!(!ok, "{said}");
+    let misspelt = "[session]\nrecconect = true";
+    let (ok, said) = call(
+        "profile_set",
+        json!({"name": "Reinos", "changes": misspelt}),
+    );
+    assert!(!ok && said.contains("session.recconect"), "{said}");
     let (ok, listed) = call("profiles_list", json!({}));
     assert!(
         ok && listed.contains("Reinos: reinosdeleyenda.es:23"),

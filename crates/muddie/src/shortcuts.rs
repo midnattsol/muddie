@@ -423,6 +423,26 @@ pub fn check_for_scripts(name: &str, key: &str) -> Result<String, String> {
     Ok(keys.stored())
 }
 
+/// The player's choice of keys for a shortcut, however it is made: each
+/// one it may have, none another shortcut has where they would meet. What
+/// to keep in the settings for it, none when they are its own; or what is
+/// wrong, as said to the player.
+pub fn chosen(id: &str, keys: &[Press]) -> Result<Option<String>, String> {
+    let shortcut = named(id).ok_or_else(|| format!("There is no shortcut {id}."))?;
+    for press in keys {
+        shortcut
+            .check(press)
+            .map_err(|wrong| wrong.said().to_owned())?;
+        if let Some(other) = taken_by(press, shortcut.place, Some(id)) {
+            return Err(crate::i18n::trf(
+                "{0} is already used: {1}.",
+                &[&press.written(), other.about()],
+            ));
+        }
+    }
+    Ok((keys != shortcut.defaults()).then(|| write_list(keys)))
+}
+
 /// What has `keys` among Muddie's shortcuts that would meet one working
 /// in `place`, but `except`: what it does, if one has.
 pub fn taken_by(keys: &Press, place: Place, except: Option<&str>) -> Option<Shortcut> {

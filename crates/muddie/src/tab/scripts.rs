@@ -220,16 +220,23 @@ impl Tab {
 
     /// Saves the rules edited in the rules window and puts them to work.
     pub(super) fn save_rules(&mut self) {
-        let draft = self.editor.draft.clone();
-        let Some(profiles) = &self.profiles else {
-            // Nowhere to keep them: they still work for this session.
-            return self.reload_rules(Some(draft));
-        };
-        let saved = draft.save(&profiles.rules_path(self.profile.as_deref()));
-        match saved {
-            Ok(()) => self.reload_rules(Some(draft)),
-            Err(error) => self.refuse(&trf("Could not save the rules: {0}", &[&error])),
+        self.keep_rules(self.editor.draft.clone());
+    }
+
+    /// Saves `rules` and puts them to work, the one way rules are kept:
+    /// if they cannot be saved, it is said, and they are not used.
+    /// Whether they were kept.
+    pub(super) fn keep_rules(&mut self, rules: Rules) -> bool {
+        // Without a profile there is nowhere to keep them: they still work
+        // for this session.
+        if let Some(profiles) = &self.profiles
+            && let Err(error) = rules.save(&profiles.rules_path(self.profile.as_deref()))
+        {
+            self.refuse(&trf("Could not save the rules: {0}", &[&error]));
+            return false;
         }
+        self.reload_rules(Some(rules));
+        true
     }
 
     fn echo_lines(&mut self, said: &Saying) {

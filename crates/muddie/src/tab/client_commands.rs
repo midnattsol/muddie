@@ -67,7 +67,7 @@ impl Tab {
 
     /// Runs a line of Luau: what it prints is its answer, and if it prints
     /// nothing, that it was run is.
-    fn run_luau(&mut self, code: &str) -> bool {
+    pub(in crate::tab) fn run_luau(&mut self, code: &str) -> bool {
         self.scripts.exec("lua", code);
         self.run_actions();
         if self.palette.answer.is_empty() {

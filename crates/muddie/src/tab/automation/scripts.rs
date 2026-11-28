@@ -108,21 +108,20 @@ impl Tab {
         let Some(path) = self.editor.script_loaded.clone() else {
             return;
         };
-        self.palette.answer.clear();
-        (self.palette.answering, self.palette.answer_failed) = (true, false);
-        // Run now whether or not it is switched on: that says whether it
-        // is run by itself when a session starts, not whether it can be.
-        self.scripts.reload_file(&path);
-        // It is told again how big the panels are.
-        self.panels_untold();
-        self.run_actions();
-        self.palette.answering = false;
-        let said = std::mem::take(&mut self.palette.answer);
+        let (said, failed) = self.answer_of(|tab| {
+            // Run now whether or not it is switched on: that says whether
+            // it is run by itself when a session starts, not whether it can
+            // be.
+            tab.scripts.reload_file(&path);
+            // It is told again how big the panels are.
+            tab.panels_untold();
+            tab.run_actions();
+        });
         let at = crate::output::clock();
         // Run by itself, whether it fails is known again.
         let name = list::title_of(&path);
         self.editor.failed.retain(|failed| *failed != name);
-        if self.palette.answer_failed {
+        if failed {
             self.editor.failed.push(name);
             let error: Vec<String> = said.into_iter().map(|said| said.text).collect();
             self.editor.script_ran = Some((at, Some(error.join("\n"))));

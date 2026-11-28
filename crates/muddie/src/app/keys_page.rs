@@ -4,6 +4,22 @@
 use super::*;
 
 impl App {
+    /// Gives a shortcut the keys `keys`, as the player chooses them on this
+    /// page or an AI does: kept, and in use at once; or what is wrong.
+    pub(super) fn choose_keys(
+        &mut self,
+        id: &str,
+        keys: &[crate::shortcuts::Press],
+    ) -> Result<(), String> {
+        match crate::shortcuts::chosen(id, keys)? {
+            Some(kept) => self.settings.shortcuts.insert(id.to_owned(), kept),
+            None => self.settings.shortcuts.remove(id),
+        };
+        let ctx = self.ctx.clone();
+        self.apply_settings(&ctx);
+        Ok(())
+    }
+
     /// Muddie's shortcuts by where they work, each with the keys it is
     /// pressed with: pressed, the next keys are its; and beside it, to add
     /// other keys, to leave it without, and to give it its own back.
@@ -99,15 +115,10 @@ impl App {
             return;
         };
         let does = shortcut.about();
-        let written = keys.written();
         let escape = keys == crate::shortcuts::Press::parse("escape").expect("a key");
         let said = if escape {
             self.recording_shortcut = None;
             trf("{0} kept: {1}.", &[does, &shortcut.all_written()])
-        } else if let Err(wrong) = shortcut.check(&keys) {
-            wrong.said().to_owned()
-        } else if let Some(other) = crate::shortcuts::taken_by(&keys, shortcut.place, Some(id)) {
-            trf("{0} is already used: {1}.", &[&written, other.about()])
         } else {
             let mut now = match adding {
                 true => shortcut.chosen_keys(),
@@ -116,14 +127,13 @@ impl App {
             if !now.contains(&keys) {
                 now.push(keys);
             }
-            match now == shortcut.defaults() {
-                true => self.settings.shortcuts.remove(id),
-                false => (self.settings.shortcuts)
-                    .insert(id.to_owned(), crate::shortcuts::write_list(&now)),
-            };
-            self.recording_shortcut = None;
-            self.apply_settings(ui.ctx());
-            trf("{0}: {1}.", &[does, &shortcut.all_written()])
+            match self.choose_keys(id, &now) {
+                Ok(()) => {
+                    self.recording_shortcut = None;
+                    trf("{0}: {1}.", &[does, &shortcut.all_written()])
+                }
+                Err(wrong) => wrong,
+            }
         };
         self.tabs[self.active].say_again(&said, false);
     }
