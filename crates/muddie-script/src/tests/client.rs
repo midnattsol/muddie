@@ -353,3 +353,38 @@ fn a_script_knows_its_api_and_muddie() {
     let actions = engine.take_actions();
     assert!(error_text(&actions).contains("readonly"), "{actions:?}");
 }
+
+/// A script reads where it is, as the frontend told, in what it made too;
+/// one not told of is known by its file's name.
+#[test]
+fn a_script_reads_where_it_is() {
+    let mut engine = engine("");
+    engine.know_place(
+        "/profile/scripts/Reinos/modes.luau",
+        "Reinos/modes",
+        Some("Reinos"),
+    );
+    engine.exec(
+        "/profile/scripts/Reinos/modes.luau",
+        r#"echo(`{script.place} {script.folder} {script.plugin}`)
+        trigger("^ping$", function() echo(script.folder .. "/Pong") end)"#,
+    );
+    engine.exec(
+        "/elsewhere/init.luau",
+        r#"echo(`{script.place} [{script.folder}] {script.plugin}`)"#,
+    );
+    engine.on_line("ping");
+    let echoed: Vec<String> = (engine.take_actions().into_iter())
+        .filter_map(|action| match action {
+            Action::Echo(said) => Some(said.text),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        echoed,
+        ["Reinos/modes Reinos Reinos", "init [] nil", "Reinos/Pong"]
+    );
+    engine.exec("t", "script.place = 'x'");
+    let actions = engine.take_actions();
+    assert!(error_text(&actions).contains("not set"), "{actions:?}");
+}

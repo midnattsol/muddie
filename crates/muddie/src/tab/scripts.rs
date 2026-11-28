@@ -46,7 +46,7 @@ impl Tab {
             match off {
                 // What it showed while it ran goes with it.
                 true => (self.gauges).drop_owned_by(&muddie_script::owner_of(file)),
-                false => self.scripts.load_file(file),
+                false => self.run_script(file),
             }
         }
         self.scripts_synced = Some(switches);

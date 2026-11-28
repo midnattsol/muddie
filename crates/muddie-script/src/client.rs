@@ -57,6 +57,16 @@ impl Engine {
         });
     }
 
+    /// Tells where the script of `owner` is, for `script`: its place among
+    /// the scripts, as `Folder/name`, and the plugin it is of, if any.
+    pub fn know_place(&self, owner: &str, place: &str, plugin: Option<&str>) {
+        let known = (place.to_owned(), plugin.map(str::to_owned));
+        self.state
+            .borrow_mut()
+            .script_places
+            .insert(owner.to_owned(), known);
+    }
+
     /// Tells scripts that Muddie put `text` on the clipboard, for
     /// `clipboard.get()`.
     pub fn copied(&mut self, text: &str) {

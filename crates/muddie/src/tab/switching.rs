@@ -34,6 +34,29 @@ impl Tab {
             .replace('\\', "/")
     }
 
+    /// Runs the script in `file`, first or again: what it made before goes
+    /// first. The one way a script of the player's is run, told where it
+    /// is.
+    pub(super) fn run_script(&mut self, file: &Path) {
+        self.tell_place(file);
+        match self.scripts.is_loaded(file) {
+            true => self.scripts.reload_file(file),
+            false => self.scripts.load_file(file),
+        }
+    }
+
+    /// Tells the scripts where the one in `file` is, for `script`: its
+    /// place, and the plugin whose folder it is in, if any.
+    pub(super) fn tell_place(&self, file: &Path) {
+        let place = self.script_place(file);
+        let folder = place.split_once('/').map(|(folder, _)| folder);
+        let plugin = (self.plugins().iter())
+            .find(|plugin| Some(plugin.folder()) == folder)
+            .map(|plugin| plugin.folder().to_owned());
+        let owner = muddie_script::owner_of(file);
+        self.scripts.know_place(&owner, &place, plugin.as_deref());
+    }
+
     /// The player's own scripts, each with what it is switched by.
     pub(super) fn own_scripts(&self) -> Vec<(PathBuf, Belongs)> {
         let files = (self.profiles.as_ref())
@@ -77,7 +100,7 @@ impl Tab {
                 switches.active(Kind::Script, &belongs),
                 self.scripts.is_loaded(&file),
             ) {
-                (true, false) => self.scripts.load_file(&file),
+                (true, false) => self.run_script(&file),
                 (false, true) => self.scripts.unload_file(&file),
                 _ => continue,
             }

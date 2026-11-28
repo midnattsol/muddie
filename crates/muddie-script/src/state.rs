@@ -333,6 +333,9 @@ pub(super) struct State {
     pub(crate) shortcuts: Vec<(String, String, Vec<String>)>,
     /// How many times what scripts chose of the shortcuts changed.
     pub(crate) shortcuts_changed: u64,
+    /// Where each script is, as the frontend tells: its place among the
+    /// scripts, and the plugin it is of, if any; by its owner.
+    pub(crate) script_places: HashMap<String, (String, Option<String>)>,
     /// Folders `require` looks in: those scripts were loaded from.
     pub(crate) module_dirs: Vec<PathBuf>,
     /// The code of what is run, to say more of its mistakes.

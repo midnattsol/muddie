@@ -14,6 +14,7 @@ pub(crate) use wait::Stopped;
 mod aloud;
 mod choosing;
 mod data;
+mod itself;
 mod keys;
 mod language;
 mod memory;
@@ -35,6 +36,7 @@ pub(crate) fn install_api(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result
     muddie.set_readonly(true);
     lua.globals().set("muddie", muddie)?;
     output::install(lua, state)?;
+    itself::install(lua, state)?;
     language::install(lua)?;
     rules::install(lua, state)?;
     memory::install(lua, state)?;

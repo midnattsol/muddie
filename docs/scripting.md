@@ -115,6 +115,7 @@ does not hold up the game again with the next line.
    - [What `trigger`, `alias`, `macro`, `after`, `every` and `on` return](#what-trigger-alias-macro-after-every-and-on-return)
    - [`triggers`, `aliases`, `macros`, `timers`, `gauges`, `scripts`](#triggers-aliases-macros-timers-gauges-scripts)
    - [`tags`](#tags)
+   - [Where a script is: `script`](#where-a-script-is-script)
    - [What goes with a script](#what-goes-with-a-script)
 20. [The session and the command line](#the-session-and-the-command-line)
    - [Fields of `session`](#fields-of-session)
@@ -1645,6 +1646,26 @@ local on = scripts.toggle("Mapping")
 
 The same functions, by tag: `tags.disable("combat")` turns off everything of
 every kind that carries the tag. `tags.all()` returns the tags there are.
+
+### Where a script is: `script`
+
+A script reads where it is, to name the places of what it makes from its
+own rather than write them out each time: a plugin's are in its folder.
+
+| Field | What it is |
+|---|---|
+| `script.place` | Its own place, as `"Example/combat"` for `Example/combat.luau` |
+| `script.folder` | The folder of it, as `"Example"`; empty at the top |
+| `script.plugin` | The plugin it is of, by its folder; `nil` for the player's own |
+
+They are those of the script that made what runs, in a trigger or a timer
+too.
+
+**Example:**
+
+```lua
+alias("^flee$", function() send("flee") end, {place = script.folder .. "/Combat/Flee"})
+```
 
 ### What goes with a script
 

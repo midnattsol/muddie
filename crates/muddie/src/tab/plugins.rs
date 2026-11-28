@@ -189,7 +189,7 @@ impl Tab {
             for (name, _) in &plugin.scripts {
                 let path = folder.join(name);
                 if self.scripts.is_loaded(&path) {
-                    self.scripts.reload_file(&path);
+                    self.run_script(&path);
                 }
             }
         }
@@ -213,6 +213,9 @@ impl Tab {
         }
         for (name, code) in &plugin.scripts {
             let owner = as_it_comes(plugin, name);
+            let place = owner.trim_end_matches(".luau");
+            self.scripts
+                .know_place(&owner, place, Some(plugin.folder()));
             self.scripts.exec_owned(&owner, &owner, code);
         }
         let Some(mut theirs) = self.plugin_rules(plugin) else {

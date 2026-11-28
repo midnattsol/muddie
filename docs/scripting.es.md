@@ -116,6 +116,7 @@ siguiente línea.
    - [Lo que devuelven `trigger`, `alias`, `macro`, `after`, `every` y `on`](#lo-que-devuelven-trigger-alias-macro-after-every-y-on)
    - [`triggers`, `aliases`, `macros`, `timers`, `gauges`, `scripts`](#triggers-aliases-macros-timers-gauges-scripts)
    - [`tags`](#tags)
+   - [Dónde está un script: `script`](#dónde-está-un-script-script)
    - [Lo que se va con un script](#lo-que-se-va-con-un-script)
 20. [La sesión y la línea de órdenes](#la-sesión-y-la-línea-de-órdenes)
    - [Campos de `session`](#campos-de-session)
@@ -1662,6 +1663,27 @@ local on = scripts.toggle("Mapping")
 Las mismas funciones, por etiqueta: `tags.disable("combat")` apaga todo lo
 que lleva esa etiqueta, sea del tipo que sea. `tags.all()` devuelve las
 etiquetas que hay.
+
+### Dónde está un script: `script`
+
+Un script puede saber dónde está, para nombrar los sitios de lo que crea a
+partir del suyo en vez de escribirlos enteros cada vez: los de un plugin
+están en su carpeta.
+
+| Campo | Qué es |
+|---|---|
+| `script.place` | Su propio sitio, como `"Example/combat"` para `Example/combat.luau` |
+| `script.folder` | La carpeta en la que está, como `"Example"`; vacío arriba del todo |
+| `script.plugin` | El plugin del que es, por su carpeta; `nil` para los propios del jugador |
+
+Son los del script que creó lo que se ejecuta, también dentro de un
+disparador o un temporizador.
+
+**Ejemplo:**
+
+```lua
+alias("^flee$", function() send("flee") end, {place = script.folder .. "/Combat/Flee"})
+```
 
 ### Lo que se va con un script
 

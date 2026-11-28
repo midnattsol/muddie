@@ -73,7 +73,7 @@ pub use switches::{Belongs, Kind, Switches, places_up, tag_key};
 const TIME_BUDGET: Duration = Duration::from_millis(500);
 const MEMORY_LIMIT: usize = 256 << 20;
 /// The global tables whose fields are asked for as they are now.
-const CHANGING: [&str; 4] = ["vars", "session", "map", "shortcuts"];
+const CHANGING: [&str; 5] = ["vars", "session", "map", "shortcuts", "script"];
 const MIN_TIMER_INTERVAL: Duration = Duration::from_millis(10);
 
 pub struct Engine {

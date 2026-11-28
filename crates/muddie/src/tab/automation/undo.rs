@@ -44,7 +44,7 @@ impl Tab {
                 for (path, code) in scripts {
                     let written = crate::whole::put(&path, &code);
                     match written {
-                        Ok(()) => self.scripts.load_file(&path),
+                        Ok(()) => self.run_script(&path),
                         Err(error) => self.note(&trf(
                             "Could not save the script: {0}",
                             &[&error.to_string()],

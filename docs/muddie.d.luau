@@ -309,3 +309,7 @@ declare map: MapTable
 
 -- Which Muddie, and which API: within one, nothing is taken away.
 declare muddie: { read api: number, read version: string }
+
+-- Where the script running is: its place, the folder of it, and the
+-- plugin it is of.
+declare script: { read place: string, read folder: string, read plugin: string? }

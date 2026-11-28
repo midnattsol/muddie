@@ -111,7 +111,7 @@ impl Tab {
             // Run now whether or not it is switched on: that says whether
             // it is run by itself when a session starts, not whether it can
             // be.
-            tab.scripts.reload_file(&path);
+            tab.run_script(&path);
             // It is told again how big the panels are.
             tab.panels_untold();
             tab.run_actions();
@@ -170,7 +170,7 @@ impl Tab {
                 self.editor.filter.clear();
                 // Run by itself: the others have nothing to start over for.
                 if !text.is_empty() {
-                    self.scripts.load_file(&path);
+                    self.run_script(&path);
                     self.run_actions();
                 }
             }
