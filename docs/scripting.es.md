@@ -2068,9 +2068,12 @@ plugin.
 
 ### `require(name)`
 
-Carga `name.luau`, o `name/init.luau`. Busca primero en la carpeta del
-script que lo pide, y después en las de los demás scripts cargados. Un
-módulo se carga una sola vez.
+Carga `name.luau`, o `name/init.luau`. Busca primero en la carpeta `lib`
+junto al script que lo pide, después junto a él, y después en las de los
+demás scripts cargados. Un módulo se carga una sola vez.
+
+Pon los módulos en una carpeta llamada `lib`: lo que hay ahí solo lo carga
+`require`, y nunca se ejecuta como un script por sí mismo.
 
 **Devuelve:** lo que devuelve el módulo.
 

@@ -291,10 +291,10 @@ The scripts are where the plugin does its work. Keep these rules in mind:
 - **They are installed in the player's profile**, in a folder named after the
   plugin. The player can read and change them in the editor. When the plugin
   is switched off, its scripts are switched off too.
-- **Share code with modules.** `require("prompt")` loads `prompt.luau` from
-  the plugin's own folder. It loads it once, for all the plugin's scripts.
-  Muddie also runs every `.luau` in the folder as a script, so a module should
-  only return what it holds.
+- **Share code with modules, in `lib`.** `require("prompt")` loads
+  `lib/prompt.luau` from the plugin's own folder, once, for all the plugin's
+  scripts. What is in `lib` is never run as a script of its own; every other
+  `.luau` of the plugin is.
 - **Put everything that is heard in its own script**, `aloud.luau`. The
   player can then switch off what is heard and keep what is shown. See
   [Doing it well](#doing-it-well).

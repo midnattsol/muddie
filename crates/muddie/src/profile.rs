@@ -309,6 +309,14 @@ impl Profiles {
 
 /// Goes through what is in a folder and in the folders in it, the folders
 /// too.
+/// Whether the script in `path` is a module: in a folder called `lib`, it
+/// is loaded by `require` alone, never run as a script.
+pub fn is_module(path: &Path) -> bool {
+    path.parent()
+        .and_then(Path::file_name)
+        .is_some_and(|folder| folder == "lib")
+}
+
 pub(crate) fn walk(dir: &Path, found: &mut impl FnMut(&Path)) {
     for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let path = entry.path();

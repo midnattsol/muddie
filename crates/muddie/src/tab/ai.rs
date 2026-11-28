@@ -27,8 +27,13 @@ impl Tab {
     /// The scripts of the profile, by their paths inside its folder.
     pub(crate) fn scripts_listed(&self) -> Result<String, String> {
         let folder = self.scripts_folder()?;
-        let mut listed: Vec<String> = (self.own_scripts().into_iter())
-            .filter_map(|(path, _)| {
+        // Its modules too, in lib, which are code to read and write.
+        let files = match (&self.profiles, &self.profile) {
+            (Some(profiles), Some(name)) => profiles.own_scripts(name),
+            _ => Vec::new(),
+        };
+        let mut listed: Vec<String> = (files.into_iter())
+            .filter_map(|path| {
                 let inside = path.strip_prefix(&folder).ok()?;
                 Some(inside.to_string_lossy().replace('\\', "/"))
             })

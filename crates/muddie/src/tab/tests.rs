@@ -37,6 +37,7 @@ mod input;
 mod journeys;
 mod keyboard;
 mod media;
+mod modules;
 mod official;
 mod places;
 mod profiles;

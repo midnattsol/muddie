@@ -40,11 +40,14 @@ pub(crate) fn install(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()>
 
 impl State {
     /// Where the module of this name is, and its code: beside the script
-    /// that asks for it, or else in the folder of another.
+    /// that asks for it, or in its folder's `lib`, or else in those of
+    /// another.
     fn module(&self, name: &str) -> Option<(String, String)> {
         let beside = Path::new(&self.owner).parent().unwrap_or(Path::new(""));
         let files = |dir: &Path| {
             [
+                dir.join("lib").join(format!("{name}.luau")),
+                dir.join("lib").join(name).join("init.luau"),
                 dir.join(format!("{name}.luau")),
                 dir.join(name).join("init.luau"),
             ]

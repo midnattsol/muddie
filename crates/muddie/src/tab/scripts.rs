@@ -106,7 +106,8 @@ impl Tab {
         if let Some(profiles) = &self.profiles {
             files.extend(profiles.init_script());
             if let Some(name) = &self.profile {
-                files.extend(profiles.own_scripts(name));
+                let own = profiles.own_scripts(name).into_iter();
+                files.extend(own.filter(|file| !crate::profile::is_module(file)));
             }
         }
         files.extend(self.extra_scripts.iter().cloned());

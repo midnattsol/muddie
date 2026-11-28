@@ -221,18 +221,29 @@ impl Plugin {
         // Only files of its own: a link, as git keeps them, could point to
         // any file of the player's.
         let plain = |path: &Path| std::fs::symlink_metadata(path).is_ok_and(|meta| meta.is_file());
-        let mut scripts: Vec<(String, String)> = (std::fs::read_dir(folder).ok()?.flatten())
-            .map(|entry| entry.path())
-            .filter(|path| {
-                path.extension()
-                    .is_some_and(|extension| extension == "luau")
-                    && plain(path)
-            })
-            .filter_map(|path| {
-                let file = path.file_name()?.to_str()?.to_owned();
-                Some((file, std::fs::read_to_string(&path).ok()?))
-            })
-            .collect();
+        // Its scripts, and its modules in lib.
+        let luau_in = |inside: &str| -> Vec<(String, String)> {
+            let found = std::fs::read_dir(folder.join(inside))
+                .into_iter()
+                .flatten()
+                .flatten();
+            (found.map(|entry| entry.path()))
+                .filter(|path| {
+                    path.extension().is_some_and(|ending| ending == "luau") && plain(path)
+                })
+                .filter_map(|path| {
+                    let file = path.file_name()?.to_str()?.to_owned();
+                    let named = if inside.is_empty() {
+                        file
+                    } else {
+                        format!("{inside}/{file}")
+                    };
+                    Some((named, std::fs::read_to_string(&path).ok()?))
+                })
+                .collect()
+        };
+        let mut scripts = luau_in("");
+        scripts.extend(luau_in("lib"));
         if scripts.is_empty() {
             return None;
         }

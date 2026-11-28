@@ -294,10 +294,10 @@ normas:
 - **Se instalan en el perfil del jugador**, en una carpeta con el nombre del
   plugin. El jugador puede leerlos y cambiarlos en el editor. Cuando el plugin
   se desactiva, sus scripts también se desactivan.
-- **Comparte código con módulos.** `require("prompt")` carga `prompt.luau` de
-  la propia carpeta del plugin. Lo carga una sola vez, para todos los scripts
-  del plugin. Muddie también ejecuta como script cada `.luau` de la carpeta,
-  así que un módulo solo debe devolver lo que tiene.
+- **Comparte código con módulos, en `lib`.** `require("prompt")` carga
+  `lib/prompt.luau` de la propia carpeta del plugin, una sola vez, para todos
+  los scripts del plugin. Lo que hay en `lib` nunca se ejecuta como un script
+  por sí mismo; el resto de `.luau` del plugin, sí.
 - **Pon todo lo que se oye en su propio script**, `aloud.luau`. Así el jugador
   puede desactivar lo que se oye y quedarse con lo que se ve. Mira
   [Hacerlo bien](#hacerlo-bien).

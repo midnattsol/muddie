@@ -39,6 +39,10 @@ pub fn put(dir: &Path, id: &str, files: &Files) -> io::Result<bool> {
     let _ = std::fs::remove_dir_all(&new);
     let written = std::fs::create_dir(&new).and_then(|()| {
         for (name, data) in files {
+            // Its files, and its modules in lib: no other folder.
+            if let Some(("lib", _)) = name.split_once('/') {
+                std::fs::create_dir_all(new.join("lib"))?;
+            }
             std::fs::write(new.join(name), data)?;
         }
         Ok(())

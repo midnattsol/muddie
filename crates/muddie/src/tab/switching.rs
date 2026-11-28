@@ -63,7 +63,7 @@ impl Tab {
             .map(|profiles| profiles.editable_scripts(self.profile.as_deref()))
             .unwrap_or_default();
         (files.into_iter())
-            .filter(|file| file.is_file())
+            .filter(|file| file.is_file() && !crate::profile::is_module(file))
             .map(|file| {
                 let place = self.script_place(&file);
                 let tags = self.rules.script(&place).tags;

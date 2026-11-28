@@ -72,6 +72,10 @@ fn place(name: &str) -> Result<Option<Place>, String> {
         [id, file] if valid_id(id) && valid_file(file) => {
             Ok(Some(((*id).to_owned(), (*file).to_owned())))
         }
+        // Its modules, loaded by require alone.
+        [id, "lib", file] if valid_id(id) && valid_file(file) && file.ends_with(".luau") => {
+            Ok(Some(((*id).to_owned(), format!("lib/{file}"))))
+        }
         _ => Ok(None),
     }
 }

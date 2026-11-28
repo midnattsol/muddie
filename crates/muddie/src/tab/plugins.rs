@@ -211,7 +211,9 @@ impl Tab {
             self.drop_unloaded(&owner);
             self.scripts.offer_module(&owner, code);
         }
-        for (name, code) in &plugin.scripts {
+        let run = (plugin.scripts.iter())
+            .filter(|(name, _)| !crate::profile::is_module(std::path::Path::new(name)));
+        for (name, code) in run {
             let owner = as_it_comes(plugin, name);
             let place = owner.trim_end_matches(".luau");
             self.scripts

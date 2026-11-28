@@ -324,3 +324,23 @@ fn a_global_set_by_one_script_is_seen_new_by_the_others() {
     engine.exec("c", "send(aimed())");
     assert_eq!(engine.take_actions(), [Action::Send("elf".into())]);
 }
+
+/// A module in a folder's lib is found by require from the scripts beside
+/// it, before one of the same name beside them.
+#[test]
+fn a_module_in_lib_is_required_from_beside() {
+    let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/lib-modules");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("Pack/lib")).unwrap();
+    std::fs::write(
+        dir.join("Pack/lib/common.luau"),
+        "return {said = 'from lib'}",
+    )
+    .unwrap();
+    std::fs::write(dir.join("Pack/common.luau"), "return {said = 'beside'}").unwrap();
+    std::fs::write(dir.join("Pack/main.luau"), "echo(require('common').said)").unwrap();
+    let mut engine = engine("");
+    engine.load_file(&dir.join("Pack/main.luau"));
+    assert_eq!(engine.take_actions(), [Action::Echo("from lib".into())]);
+    let _ = std::fs::remove_dir_all(&dir);
+}

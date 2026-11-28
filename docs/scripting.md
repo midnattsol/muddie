@@ -2046,9 +2046,12 @@ with `require`. This is how a plugin's scripts share code.
 
 ### `require(name)`
 
-Loads `name.luau`, or `name/init.luau`. It looks in the folder of the script
-that asks first, then in the folders of the other loaded scripts. A module is
-loaded only once.
+Loads `name.luau`, or `name/init.luau`. It looks in the `lib` folder beside
+the script that asks first, then beside it, then in those of the other
+loaded scripts. A module is loaded only once.
+
+Put modules in a folder called `lib`: what is there is loaded by `require`
+alone, and never run as a script of its own.
 
 **Returns:** what the module returns.
 
