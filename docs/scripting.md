@@ -40,6 +40,7 @@ does not hold up the game again with the next line.
    - [`line:mute()`](#linemute)
    - [`line:read(text, options)`](#linereadtext-options)
    - [`line:replace(text)`](#linereplacetext)
+   - [`line:split()`](#linesplit)
    - [`line:paint(fg, bg)`](#linepaintfg-bg)
    - [`line:link(command, options)`](#linelinkcommand-options)
    - [`line:to_panel(name)`](#lineto_panelname)
@@ -387,6 +388,24 @@ and, unless you say otherwise with `line:read`, read that way.
 
 **Returns:** whether it worked. It fails over a part that another trigger
 already replaced.
+
+### `line:split()`
+
+Cuts the line after the part that matched, as a prompt that came with the
+next line stuck to it. This line keeps what is before; what is after, as it
+came, goes through the triggers as a line of its own, right after it. The
+triggers not yet run on this line leave that part for its own line; those
+made earlier have seen the whole line, so make the one that splits first.
+
+**Returns:** whether it could cut there: once a line, and not over a part
+another trigger replaced.
+
+**Example:**
+
+```lua
+-- A prompt the MUD sends with no line end, the next line stuck to it.
+trigger("^HP:\\d+> ", function(m, line) line:split() end)
+```
 
 ### `line:paint(fg, bg)`
 

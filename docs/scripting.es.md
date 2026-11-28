@@ -41,6 +41,7 @@ siguiente línea.
    - [`line:mute()`](#linemute)
    - [`line:read(text, options)`](#linereadtext-options)
    - [`line:replace(text)`](#linereplacetext)
+   - [`line:split()`](#linesplit)
    - [`line:paint(fg, bg)`](#linepaintfg-bg)
    - [`line:link(command, options)`](#linelinkcommand-options)
    - [`line:to_panel(name)`](#lineto_panelname)
@@ -393,6 +394,25 @@ digas otra cosa con `line:read`, se lee así.
 
 **Devuelve:** si ha podido. No puede sobre algo que otro disparador ya ha
 sustituido.
+
+### `line:split()`
+
+Corta la línea después de la parte que coincidió, como un prompt que llegó
+con la línea siguiente pegada. Esta línea se queda con lo de antes; lo de
+después, tal como llegó, pasa por los disparadores como una línea propia,
+justo detrás. Los disparadores que aún no se han ejecutado sobre esta línea
+dejan esa parte para su propia línea; los creados antes ya han visto la
+línea entera, así que crea primero el que corta.
+
+**Devuelve:** si pudo cortar ahí: una vez por línea, y no sobre una parte que
+otro disparador sustituyó.
+
+**Ejemplo:**
+
+```lua
+-- A prompt the MUD sends with no line end, the next line stuck to it.
+trigger("^HP:\\d+> ", function(m, line) line:split() end)
+```
 
 ### `line:paint(fg, bg)`
 

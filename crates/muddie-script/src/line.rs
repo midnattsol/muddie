@@ -32,6 +32,9 @@ pub(super) struct Looked {
     replaced: Vec<(usize, usize, usize)>,
     hidden: bool,
     heard: Heard,
+    /// Where a trigger cut it, in the line as it came: what is after goes
+    /// through the triggers as a line of its own.
+    split: Option<usize>,
 }
 
 impl Looked {
@@ -43,6 +46,28 @@ impl Looked {
             line,
             ..Self::default()
         };
+    }
+
+    /// Where it was cut, in the line as it came, if it was.
+    pub(super) fn split_at(&self) -> Option<usize> {
+        self.split
+    }
+
+    /// What is after where it was cut, taken from it, to go through the
+    /// triggers as a line of its own; none if it was not cut, or nothing
+    /// is after.
+    pub(super) fn take_rest(&mut self) -> Option<Line> {
+        let at = self.split?;
+        // Where that is now, after what was replaced before it.
+        let mut moved = 0isize;
+        for &(from, to, long) in &self.replaced {
+            if to <= at {
+                moved += long as isize - (to - from) as isize;
+            }
+        }
+        let now = at.checked_add_signed(moved)?;
+        let rest = self.line.split_off(now.min(self.line.text().len()));
+        (!rest.text().trim().is_empty()).then_some(rest)
     }
 
     /// What its triggers leave of it: nothing, if one hid it.
@@ -120,6 +145,20 @@ impl UserData for Given {
     }
 
     fn add_methods<M: UserDataMethods<Self>>(methods: &mut M) {
+        // Cut after what matched: what follows goes through the triggers
+        // as a line of its own, after this one. Whether it could be.
+        methods.add_method("split", |_, line, ()| {
+            line.with("split", |looked| {
+                let Some((_, end)) = looked.matched else {
+                    return false;
+                };
+                let cut = looked.matched_now().is_some() && looked.split.is_none();
+                if cut {
+                    looked.split = Some(end);
+                }
+                cut
+            })
+        });
         methods.add_method("hide", |_, line, ()| {
             line.with("hide", |looked| looked.hidden = true)
         });
@@ -182,7 +221,7 @@ impl UserData for Given {
                 match strings.contains_key(name.as_str())? {
                     true => format!("there is no line:{name}: use line.text:{name}"),
                     false => format!(
-                        "there is no line.{name}; there are text, spans, prompt, hide, mute, read, replace, paint, link and to_panel"
+                        "there is no line.{name}; there are text, spans, prompt, hide, mute, read, replace, split, paint, link and to_panel"
                     ),
                 },
             ))

@@ -245,10 +245,39 @@ impl Tab {
     }
 
     /// Carries out what scripts asked for since the last call.
+    /// Carries out what a script asked of the map and of walking; what is
+    /// not of those is given back.
+    fn map_from_script(&mut self, action: Action) -> Option<Action> {
+        match action {
+            Action::Walk(room) => self.walk_to(room),
+            Action::Entered(room) => {
+                self.record_whereabouts();
+                self.arrived_in(room)
+            }
+            Action::LostTrack => {
+                self.record_whereabouts();
+                self.lost_track()
+            }
+            Action::MoveFailed => self.stop_for_failed_move(),
+            // A script stops just in case: it is told nothing if there was
+            // no walk.
+            Action::StopWalk if self.walk.is_some() => self.stop_walking(),
+            Action::StopWalk => {}
+            Action::ShowArea(area) => self.show_area(&area, false),
+            Action::ImportMap(address) => self.import_for_script(address),
+            Action::MapNewer { address, answer } => self.check_newer_map(address, answer),
+            other => return Some(other),
+        }
+        None
+    }
+
     pub(super) fn run_actions(&mut self) {
         // What was said on each channel, in this one round of actions.
         let mut said = Vec::new();
         for action in self.scripts.take_actions() {
+            let Some(action) = self.map_from_script(action) else {
+                continue;
+            };
             match action {
                 Action::Send(text) => self.send(text),
                 Action::SendAsIs(text) => self.send_as_is(text),
@@ -271,23 +300,6 @@ impl Tab {
                 }
                 Action::Unloaded(owner) => self.drop_unloaded(&owner),
                 Action::Language(language) => self.declare_language(language),
-                Action::Walk(room) => self.walk_to(room),
-                Action::Entered(room) => {
-                    self.record_whereabouts();
-                    self.arrived_in(room)
-                }
-                Action::LostTrack => {
-                    self.record_whereabouts();
-                    self.lost_track()
-                }
-                Action::MoveFailed => self.stop_for_failed_move(),
-                // A script stops just in case: it is told nothing if there
-                // was no walk.
-                Action::StopWalk if self.walk.is_some() => self.stop_walking(),
-                Action::StopWalk => {}
-                Action::ShowArea(area) => self.show_area(&area, false),
-                Action::ImportMap(address) => self.import_for_script(address),
-                Action::MapNewer { address, answer } => self.check_newer_map(address, answer),
                 Action::Choose { id, title, items } => self.start_choice(id, &title, items),
                 Action::SoundVolume { id, volume } => self.sound_volume_for_script(id, volume),
                 Action::GroupVolume { group, volume } => {
@@ -319,9 +331,19 @@ impl Tab {
                 Action::Hush => self.voice.hush(),
                 Action::Input(text) => self.input_from_script(text),
                 Action::Feed(text) => self.fed.push(text),
+                Action::Split(line) => self.split_off.push(line),
                 Action::StopSound(id) => self.stop_for_script(id),
                 Action::Log(text) => crate::debug::show(&self.title(), "LOG", &text),
                 Action::Error(message) => self.script_failed(message),
+                // Of the map and walking: carried out above.
+                Action::Walk(_)
+                | Action::Entered(_)
+                | Action::LostTrack
+                | Action::MoveFailed
+                | Action::StopWalk
+                | Action::ShowArea(_)
+                | Action::ImportMap(_)
+                | Action::MapNewer { .. } => {}
             }
         }
         // A script loaded, unloaded or run may have changed what it asks
@@ -441,6 +463,12 @@ impl Tab {
     /// meanwhile, the next time, so that one that feeds itself does not
     /// stop the rest.
     pub(super) fn take_fed(&mut self) {
+        // What a trigger cut off a line first: it came with that line.
+        while !self.split_off.is_empty() {
+            for line in std::mem::take(&mut self.split_off) {
+                self.on_line(line, false, false);
+            }
+        }
         for text in std::mem::take(&mut self.fed) {
             for line in panels::styled_lines(&text) {
                 self.on_line(line, false, false);

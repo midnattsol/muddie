@@ -274,3 +274,45 @@ fn a_part_of_a_line_is_made_a_link() {
     let again = engine.on_styled_line(&shown, false).unwrap();
     assert_eq!(again.links.len(), 1);
 }
+
+/// A line cut by a trigger keeps what is before; what is after, styled as
+/// it came, goes on as a line of its own, which the triggers not yet run
+/// leave for it.
+#[test]
+fn a_line_is_split_after_what_matched() {
+    let mut engine = engine(
+        r#"trigger("^HP:\\d+> ", function(m, line) assert(line:split()) end, {place = "Prompt"})
+        trigger("rat", function() echo("rat seen") end)"#,
+    );
+    let line = Line {
+        spans: vec![
+            Span {
+                text: "HP:10> ".into(),
+                style: Style::default(),
+            },
+            Span {
+                text: "A rat arrives.".into(),
+                style: Style {
+                    bold: true,
+                    ..Style::default()
+                },
+            },
+        ],
+        ..Line::default()
+    };
+    let shown = engine.on_styled_line(&line, false).unwrap();
+    assert_eq!(shown.text(), "HP:10> ");
+    let actions = engine.take_actions();
+    let Some(Action::Split(rest)) = actions.first() else {
+        panic!("{actions:?}");
+    };
+    assert_eq!(rest.text(), "A rat arrives.");
+    assert!(rest.spans[0].style.bold);
+    assert!(
+        !actions.contains(&Action::Echo("rat seen".into())),
+        "{actions:?}"
+    );
+    // The rest, as its own line, is matched as any.
+    engine.on_styled_line(rest, false);
+    assert_eq!(engine.take_actions(), [Action::Echo("rat seen".into())]);
+}

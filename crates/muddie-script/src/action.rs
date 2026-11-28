@@ -302,6 +302,9 @@ pub enum Action {
     Input(String),
     /// Take this as if the MUD had sent it.
     Feed(String),
+    /// What was after where a trigger cut a line: to go through the
+    /// triggers as a line of its own, after it.
+    Split(Line),
     /// Offer these, by what each says and what more it says of itself,
     /// to choose one under `title`: what is chosen, or that none was, is
     /// told back with [`crate::Engine::chosen`] and `id`.

@@ -114,6 +114,9 @@ pub struct Tab {
     dispatched: Option<Line>,
     /// What scripts fed as if the MUD had sent it, to be taken.
     fed: Vec<String>,
+    /// What triggers cut off lines, to go through them as lines of their
+    /// own.
+    split_off: Vec<Line>,
     /// Shared with the script engine, which reads and edits it. No borrow
     /// may be held while calling into `scripts`.
     map: Rc<RefCell<Map>>,
@@ -360,6 +363,7 @@ impl Tab {
             panels: layout::Panels::default(),
             dispatched: None,
             fed: Vec::new(),
+            split_off: Vec::new(),
             map,
             map_view: MapView::default(),
             walk: None,

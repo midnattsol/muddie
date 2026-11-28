@@ -24,6 +24,11 @@ impl Engine {
         let text = line.text();
         self.state.borrow_mut().looked.begin(line.clone());
         for hit in self.hits(&text, Kind::Trigger, Some(prompt), usize::MAX) {
+            // What is after where a trigger cut it is for its own line.
+            let split = self.state.borrow().looked.split_at();
+            if split.is_some_and(|at| hit.range.0 >= at) {
+                continue;
+            }
             let still_on = self.state.borrow().runs(hit.id);
             if still_on {
                 self.state.borrow_mut().looked.matched(hit.range);
@@ -31,7 +36,11 @@ impl Engine {
                 self.fire(&hit, given);
             }
         }
-        self.state.borrow_mut().looked.end()
+        let mut state = self.state.borrow_mut();
+        if let Some(rest) = state.looked.take_rest() {
+            state.actions.push(Action::Split(rest));
+        }
+        state.looked.end()
     }
 
     /// What is read aloud of the last line the triggers were run on.

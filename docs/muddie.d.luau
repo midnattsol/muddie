@@ -46,6 +46,7 @@ type Line = {
     mute: (self: Line) -> (),
     read: (self: Line, text: string | Texts, options: Heard?) -> (),
     replace: (self: Line, text: string | Texts) -> boolean,
+    split: (self: Line) -> boolean,
     paint: (self: Line, fg: Colour?, bg: Colour?) -> (),
     link: (self: Line, command: string, options: { hint: (string | Texts)? }?) -> boolean,
     to_panel: (self: Line, name: string) -> (),

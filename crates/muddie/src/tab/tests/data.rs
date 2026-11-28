@@ -266,3 +266,32 @@ fn a_gauge_saved_is_shown_at_once_and_one_renamed_or_off_goes() {
     assert!(app.do_client_command("/tag fight off"));
     assert_eq!(app.gauges_said(), "Oro 3 of 10");
 }
+
+/// A line a trigger cuts, as a prompt that came with what follows it, is
+/// shown as two: what follows goes through the triggers as its own line,
+/// matched once.
+#[test]
+fn a_line_split_by_a_trigger_is_shown_and_matched_as_two() {
+    let mut harness = window(None);
+    let app = harness.state_mut().tab_mut();
+    let (events, _sent) = fake_connection(app);
+    app.scripts.exec(
+        "t",
+        r#"trigger("^HP:\\d+> ", function(m, line) line:split() end)
+        trigger("rat", function() echo("rat seen") end)"#,
+    );
+    let line = panels::styled_lines("HP:10> A rat arrives.").remove(0);
+    events.send(Event::Line(line)).unwrap();
+    harness.run_steps(2);
+    let shown = output_lines(harness.state_mut().tab_mut());
+    let at = shown
+        .iter()
+        .position(|line| line == "HP:10> ")
+        .expect("the prompt alone");
+    assert_eq!(shown[at + 1], "A rat arrives.", "{shown:?}");
+    assert_eq!(
+        shown.iter().filter(|line| *line == "rat seen").count(),
+        1,
+        "{shown:?}"
+    );
+}

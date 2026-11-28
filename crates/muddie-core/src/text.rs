@@ -129,6 +129,46 @@ impl Line {
         self.spans = spans;
     }
 
+    /// Cuts the line at a byte offset of [`Self::text`], which must be where
+    /// a character starts: it keeps what is before, and gives what is from
+    /// there on, each in its style. Links go with their part; one cut
+    /// through stays with the first.
+    pub fn split_off(&mut self, at: usize) -> Line {
+        let mut rest = Line {
+            dest: self.dest.clone(),
+            ..Line::default()
+        };
+        let mut offset = 0;
+        let mut kept = Vec::with_capacity(self.spans.len());
+        for mut span in self.spans.drain(..) {
+            let end = offset + span.text.len();
+            if end <= at {
+                kept.push(span);
+            } else if offset >= at {
+                rest.spans.push(span);
+            } else {
+                let after = span.text.split_off(at - offset);
+                rest.spans.push(Span {
+                    text: after,
+                    style: span.style,
+                });
+                kept.push(span);
+            }
+            offset = end;
+        }
+        self.spans = kept;
+        let (stay, go): (Vec<LineLink>, Vec<LineLink>) =
+            self.links.drain(..).partition(|link| link.range.start < at);
+        self.links = stay;
+        rest.links = (go.into_iter())
+            .map(|mut link| {
+                link.range = link.range.start - at..link.range.end - at;
+                link
+            })
+            .collect();
+        rest
+    }
+
     /// Puts `text` in place of what is between two byte offsets of
     /// [`Self::text`], which must be where characters start, in the style of
     /// what begins there. Links keep to their words; those it cuts through go.
