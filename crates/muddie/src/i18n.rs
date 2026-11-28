@@ -116,8 +116,21 @@ fn found_for(code: String) -> Option<(&'static Catalogue, String)> {
 
 /// The language the system is in: as Windows and macOS say it, and as
 /// `LANG` and its like say it elsewhere.
+/// The first of those it prefers that Muddie has, English among them, as
+/// gettext takes `LANGUAGE=ja_JP:es`: none for English.
 fn system_language() -> String {
-    language_of(&sys_locale::get_locale().unwrap_or_default())
+    first_known(sys_locale::get_locales())
+}
+
+/// The first of `locales` Muddie has a catalogue for, or English: none
+/// for English.
+fn first_known(locales: impl IntoIterator<Item = String>) -> String {
+    let english = |code: &str| code == "en" || code.starts_with("en_");
+    (locales.into_iter())
+        .map(|locale| language_of(&locale))
+        .find(|code| english(code) || found_for(code.clone()).is_some())
+        .filter(|code| !english(code))
+        .unwrap_or_default()
 }
 
 /// The language of a locale as systems write it, as catalogues are named:
@@ -319,6 +332,11 @@ mod tests {
         let code = |locale: &str| found_for(language_of(locale)).map(|(_, code)| code);
         assert_eq!(code("es-MX").as_deref(), Some("es"));
         assert_eq!(code("ja_JP"), None);
+        // The first of those preferred that Muddie has, English too.
+        let first = |all: &[&str]| first_known(all.iter().map(|one| (*one).to_owned()));
+        assert_eq!(first(&["ja-JP", "es-ES"]), "es_ES");
+        assert_eq!(first(&["en-US", "es-ES"]), "");
+        assert_eq!(first(&["ja-JP"]), "");
     }
 
     #[test]

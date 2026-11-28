@@ -13,9 +13,10 @@ set -eu
 id=io.github.midnattsol.Muddie
 here=$(dirname "$0")
 
-# Run by itself, as from curl: the latest release is fetched, checked
-# against the sums published with it, and its own install.sh run.
-if [ ! -f "$here/assets/$id.desktop" ]; then
+# Run by itself, as from curl, where $0 is the shell and not this file:
+# the latest release is fetched, checked against the sums published with
+# it, and its own install.sh run, wherever it was run from.
+if [ "$(basename "$0")" != install.sh ] || [ ! -f "$here/assets/$id.desktop" ]; then
     release=${MUDDIE_RELEASE:-https://github.com/midnattsol/muddie/releases/latest/download}
     archive=muddie-linux-x86_64.tar.gz
     machine=$(uname -m)

@@ -77,7 +77,37 @@ fn a_muddie_is_brought_up_to_date_only_as_its_system_installed_it() {
         Some(Installed::Mac { app })
     );
     assert_eq!(system::installed_at(&built, &home, "macos"), None);
+    // Opened from its disk image, or where macOS moved it to run it, it
+    // is not installed: bringing it up to date there could only fail.
+    for elsewhere in [
+        "/Volumes/Muddie/Muddie.app/Contents/MacOS/muddie",
+        "/private/var/folders/x/T/AppTranslocation/1A2B/d/Muddie.app/Contents/MacOS/muddie",
+    ] {
+        assert_eq!(
+            system::installed_at(Path::new(elsewhere), &home, "macos"),
+            None
+        );
+    }
+    let own = home.join("Applications/Muddie.app");
+    assert_eq!(
+        system::installed_at(&own.join("Contents/MacOS/muddie"), &home, "macos"),
+        Some(Installed::Mac { app: own })
+    );
     let _ = std::fs::remove_dir_all(&home);
+}
+
+/// On Windows, the installer runs once this Muddie has gone, whatever its
+/// folder is called.
+#[test]
+fn the_windows_installer_waits_for_muddie_to_go() {
+    let args = system::installing_after(4242, Path::new(r"C:\Users\Ana O'Neil\muddie-setup.exe"));
+    let script = args.last().unwrap();
+    assert!(script.starts_with("Wait-Process -Id 4242 "), "{script}");
+    assert!(
+        script.contains(r"& 'C:\Users\Ana O''Neil\muddie-setup.exe' /VERYSILENT"),
+        "{script}"
+    );
+    assert!(args.contains(&"-NonInteractive".to_owned()));
 }
 
 #[test]

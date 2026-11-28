@@ -26,7 +26,9 @@ pub fn installed() -> Option<Installed> {
 
 /// How a Muddie at `program` was installed on `system`, for a user whose
 /// folder is `home`: by install.sh in `~/.local/bin`; by the installer, in
-/// a folder with its uninstaller; or as an app.
+/// a folder with its uninstaller; or as an app put in Applications, not
+/// one opened from its disk image, or from where macOS moved it to run it
+/// unmoved.
 pub(super) fn installed_at(program: &Path, home: &Path, system: &str) -> Option<Installed> {
     match system {
         "linux" => (program == home.join(".local/bin/muddie")).then(|| Installed::Linux {
@@ -43,14 +45,39 @@ pub(super) fn installed_at(program: &Path, home: &Path, system: &str) -> Option<
         }
         "macos" => {
             let app = program.parent()?.parent()?.parent()?;
+            let in_applications = (app.parent()).is_some_and(|folder| {
+                folder == Path::new("/Applications") || folder == home.join("Applications")
+            });
             let is_app = app.extension().is_some_and(|ending| ending == "app")
-                && program.parent()?.ends_with("Contents/MacOS");
+                && program.parent()?.ends_with("Contents/MacOS")
+                && in_applications;
             is_app.then(|| Installed::Mac {
                 app: app.to_owned(),
             })
         }
         _ => None,
     }
+}
+
+/// What PowerShell is given to wait for the Muddie of `process` to have
+/// gone, then run the installer at `installer`, silently, for this user.
+pub(super) fn installing_after(process: u32, installer: &Path) -> Vec<String> {
+    // Within single quotes, PowerShell takes '' for one.
+    let installer = installer.to_string_lossy().replace('\'', "''");
+    let flags = "/VERYSILENT /SUPPRESSMSGBOXES /CURRENTUSER /NORESTART /CLOSEAPPLICATIONS";
+    let script = format!(
+        "Wait-Process -Id {process} -ErrorAction SilentlyContinue; & '{installer}' {flags}"
+    );
+    [
+        "-NoProfile",
+        "-NonInteractive",
+        "-WindowStyle",
+        "Hidden",
+        "-Command",
+        &script,
+    ]
+    .map(str::to_owned)
+    .to_vec()
 }
 
 /// The app made ready beside the one installed, and the one put aside.
@@ -146,15 +173,10 @@ pub(super) fn put_in_place(ready: &Ready, installed: &Installed) -> Result<(), S
                 .env("PREFIX", prefix))
             .map(drop)
         }
-        // The installer waits for nothing: it is left to run as Muddie goes.
-        Installed::Windows { .. } => Command::new(&ready.staged)
-            .args([
-                "/VERYSILENT",
-                "/SUPPRESSMSGBOXES",
-                "/CURRENTUSER",
-                "/NORESTART",
-                "/CLOSEAPPLICATIONS",
-            ])
+        // The installer is left to run once this Muddie has gone, so that
+        // none of its files is in use.
+        Installed::Windows { .. } => Command::new("powershell")
+            .args(installing_after(std::process::id(), &ready.staged))
             .spawn()
             .map(drop)
             .map_err(|error| error.to_string()),
