@@ -14,6 +14,12 @@ pub(crate) struct Shown {
     pub(crate) value: f64,
     pub(crate) max: f64,
     pub(crate) look: GaugeLook,
+    /// The panel of gauges it is shown in; empty for the first.
+    pub(crate) panel: String,
+    /// As the scripts that set it before the one that did last left it,
+    /// the last of them last: when that one goes, the one before has it
+    /// again, as it left it.
+    pub(crate) before: Vec<Shown>,
     /// It was of a session that ended: there to be switched, but with
     /// nothing to say.
     pub(crate) over: bool,
@@ -145,6 +151,14 @@ impl State {
         if gauge.look == GaugeLook::default() {
             gauge.look = self.gauges[at].look.clone();
         }
+        // What others set goes on, under the one that sets it now.
+        let mut known = self.gauges[at].clone();
+        let mut before = std::mem::take(&mut known.before);
+        if !known.owner.is_empty() && known.owner != gauge.owner {
+            before.push(known);
+        }
+        before.retain(|kept| kept.owner != gauge.owner);
+        gauge.before = before;
         let was = std::mem::replace(&mut self.gauges[at], gauge);
         if was.over {
             return;
@@ -153,6 +167,34 @@ impl State {
         if !(self.gauges_changed.iter()).any(|(known, _)| *known == key) {
             self.gauges_changed.push((key, was));
         }
+    }
+
+    /// Takes away what `owner` set of the gauges: one it set last goes back
+    /// to the script that set it before, which is told to the frontend;
+    /// one no other set goes.
+    pub(crate) fn unset_gauges(&mut self, owner: &str) {
+        let mut back = Vec::new();
+        self.gauges.retain_mut(|shown| {
+            shown.before.retain(|kept| kept.owner != owner);
+            if shown.owner != owner {
+                return true;
+            }
+            let Some(mut kept) = shown.before.pop() else {
+                return false;
+            };
+            kept.before = std::mem::take(&mut shown.before);
+            *shown = kept;
+            back.push(Action::Gauge {
+                name: shown.name.clone(),
+                level: Some((shown.value, shown.max)),
+                look: shown.look.clone(),
+                owner: shown.owner.clone(),
+                belongs: shown.belongs.clone(),
+                panel: shown.panel.clone(),
+            });
+            true
+        });
+        self.actions.extend(back);
     }
 
     /// Takes away the gauge of this name and place.
@@ -216,6 +258,8 @@ impl Engine {
             value,
             max,
             look,
+            panel: String::new(),
+            before: Vec::new(),
             over: false,
         });
         self.tell_changes();

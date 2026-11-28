@@ -29,6 +29,7 @@ mod convert;
 mod events;
 mod explain;
 mod gauges;
+mod layers;
 mod line;
 mod made;
 mod map_api;
@@ -213,7 +214,7 @@ impl Engine {
         state.timers.retain(|timer| timer.owner != owner);
         state.data_handlers.retain(|handler| handler.owner != owner);
         state.awaited.retain(|awaited| awaited.owner != owner);
-        state.gauges.retain(|shown| shown.owner != owner);
+        state.unset_gauges(owner);
         let offered = state.map_actions.len();
         state.map_actions.retain(|tool| tool.owner != owner);
         if state.map_actions.len() != offered {
@@ -224,42 +225,28 @@ impl Engine {
         state.changed |= state.supports.len() != asked;
         state.merged.retain(|(by, _)| by != owner);
         state.reports.retain(|(by, _)| by != owner);
-        state.completions.retain(|(by, _, _)| by != owner);
+        state.completions.unset_all(owner);
         crate::client::unset(&mut state, owner);
-        if state.separator.as_ref().is_some_and(|(by, _)| by == owner) {
-            state.separator = None;
+        state.separator.unset(owner);
+        // What it set of the map goes back to what another script set, or
+        // as it was before any did.
+        {
+            let state = &mut *state;
+            let mut map = self.map.borrow_mut();
+            state
+                .map_settings
+                .unset(owner, &mut map, &mut state.actions);
         }
-        if state.map_native_off.as_deref() == Some(owner) {
-            state.map_native_off = None;
-        }
-        if state.map_memory_only.as_deref() == Some(owner) {
-            state.map_memory_only = None;
-        }
-        // What it set of the map and the session goes back as it was
-        // before any script set it.
-        let (undone, kept) = std::mem::take(&mut state.set_by)
+        // The panels and channels it wrote to that no other script did go.
+        let (undone, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut state.set_by)
             .into_iter()
             .partition(|(_, by)| by == owner);
         state.set_by = kept;
         for (what, _) in undone {
-            let mut map = self.map.borrow_mut();
+            if state.set_by.iter().any(|(other, _)| *other == what) {
+                continue;
+            }
             match what {
-                crate::state::Set::Learning => {
-                    state.map_settings.learn = false;
-                    map.set_learning(false);
-                }
-                crate::state::Set::Directions => {
-                    state.map_settings.directions.clear();
-                    map.forget_taught_directions();
-                }
-                crate::state::Set::Naming => {
-                    state.map_settings.names = Naming::default();
-                    map.set_naming(Naming::default());
-                }
-                crate::state::Set::Language => {
-                    state.map_settings.language = None;
-                    state.actions.push(Action::Language(String::new()));
-                }
                 crate::state::Set::Panel(name) => {
                     state.actions.push(Action::Panel { name, text: None });
                 }
@@ -285,9 +272,10 @@ impl Engine {
     /// away first, and the other scripts are not touched.
     pub fn reload_file(&mut self, path: &Path) {
         let owner = owner_of(path);
+        // What it showed and played goes, for what it shows now; what
+        // another script set of it is back after.
+        (self.state.borrow_mut().actions).push(Action::Unloaded(owner.clone()));
         self.unload(&owner);
-        // What it showed and played goes, for what it shows now.
-        (self.state.borrow_mut().actions).push(Action::Unloaded(owner));
         self.load_file(path);
     }
 
@@ -300,8 +288,8 @@ impl Engine {
     /// too.
     pub fn unload_file(&mut self, path: &Path) {
         let owner = owner_of(path);
+        (self.state.borrow_mut().actions).push(Action::Unloaded(owner.clone()));
         self.unload(&owner);
-        (self.state.borrow_mut().actions).push(Action::Unloaded(owner));
         self.files.retain(|loaded| loaded != path);
     }
 
@@ -320,8 +308,8 @@ impl Engine {
     /// The words the scripts loaded give to complete, list after list.
     pub fn completions(&self) -> Vec<String> {
         let state = self.state.borrow();
-        (state.completions.iter())
-            .flat_map(|(_, _, words)| words.iter().cloned())
+        (state.completions.all())
+            .flat_map(|(_, words)| words.iter().cloned())
             .collect()
     }
 
@@ -344,9 +332,13 @@ impl Engine {
 
     /// What the scripts offer to do, with the map or not, in the order
     /// offered.
+    /// One of a name offered by several scripts is the last one's.
     pub fn map_actions(&self) -> Vec<OfferedTool> {
-        (self.state.borrow().map_actions.iter())
-            .map(|tool| OfferedTool {
+        let state = self.state.borrow();
+        let all = &state.map_actions;
+        (all.iter().enumerate())
+            .filter(|(at, tool)| !all[at + 1..].iter().any(|later| later.label == tool.label))
+            .map(|(_, tool)| OfferedTool {
                 label: in_interface_language(&tool.label).unwrap_or_default(),
                 owner: tool.owner.clone(),
                 checked: tool.checked,
@@ -362,6 +354,7 @@ impl Engine {
         let tool = {
             let mut state = self.state.borrow_mut();
             let tool = (state.map_actions.iter_mut())
+                .rev()
                 .find(|tool| in_interface_language(&tool.label).as_deref() == Some(label));
             tool.map(|tool| {
                 tool.checked = tool.checked.map(|on| !on);

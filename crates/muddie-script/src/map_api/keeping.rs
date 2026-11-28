@@ -146,7 +146,9 @@ fn offering(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<Function> {
             };
             let mut state = shared.borrow_mut();
             let owner = state.owner.clone();
-            let at = (state.map_actions.iter()).position(|tool| tool.label == label);
+            // Its own of that name: another script's stays, under it.
+            let at = (state.map_actions.iter())
+                .position(|tool| tool.label == label && tool.owner == owner);
             let tool = |callback| MapAction {
                 owner,
                 label,

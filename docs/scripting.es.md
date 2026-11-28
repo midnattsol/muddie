@@ -1644,13 +1644,21 @@ etiquetas que hay.
 Cuando un script se apaga, se quita o se vuelve a ejecutar, todo lo que creó
 se va con él:
 
-- sus disparadores, alias, teclas, temporizadores, escuchas e indicadores;
-- el texto que puso en paneles y los canales que abrió;
+- sus disparadores, alias, teclas, temporizadores, escuchas y acciones;
+- sus indicadores, los paneles en los que escribió y los canales que abrió,
+  salvo que otro script también lo hiciera;
 - sus sonidos, que se paran;
-- lo que ajustó del mapa y de la sesión, que vuelve a como estaba:
-  `map.learn`, `map.directions`, `map.names`, `map.native`, `map.persist`,
-  `map.language`, `session.separator`, `session.completions`, `gmcp.merge`,
+- lo que ajustó para todos, que vuelve a como estaba: `map.learn`,
+  `map.directions`, `map.names`, `map.native`, `map.persist`,
+  `map.language`, `session.separator`, `session.game_aloud`,
+  `session.completions`, el volumen de los grupos de sonidos, `gmcp.merge`,
   `gmcp.support` y `msdp.report`.
+
+Cuando dos scripts ajustan lo mismo, una tecla, una acción o un indicador del
+mismo nombre, un campo del mapa o de la sesión, manda el último que lo
+ajustó. Cada uno guarda lo suyo: cuando se va el último, vuelve lo que había
+ajustado el anterior, tal como lo dejó. Poner un campo a `nil` quita lo del
+propio script de la misma forma.
 
 ## La sesión y la línea de órdenes
 

@@ -41,15 +41,15 @@ pub(crate) fn install(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()>
                 },
                 "reader" => Value::Boolean(state.screen_reader),
                 "focused" => Value::Boolean(state.focused.unwrap_or(false)),
-                "game_aloud" => Value::Boolean(!state.not_reading),
+                "game_aloud" => Value::Boolean(state.reading()),
                 "input" => match &state.input {
                     Some(text) => Value::String(lua.create_string(text)?),
                     None => Value::Nil,
                 },
-                "separator" => match &state.separator {
+                "separator" => match state.separator.now() {
                     None => Value::String(lua.create_string(";")?),
-                    Some((_, None)) => Value::Boolean(false),
-                    Some((_, Some(text))) => Value::String(lua.create_string(text)?),
+                    Some(None) => Value::Boolean(false),
+                    Some(Some(text)) => Value::String(lua.create_string(text)?),
                 },
                 other => {
                     return Err(mlua::Error::runtime(format!(
@@ -84,18 +84,11 @@ fn install_completions(lua: &Lua, state: &Rc<RefCell<State>>, session: &Table) -
         "completions",
         lua.create_function(move |_, (name, words): (String, Option<Vec<String>>)| {
             let words = words.unwrap_or_default();
-            let mut state = shared.borrow_mut();
-            let owner = state.owner.clone();
-            // A list keeps its place when a newer one replaces it.
-            let known = state
-                .completions
-                .iter()
-                .position(|(_, list, _)| *list == name);
-            match (known, words.is_empty()) {
-                (Some(index), true) => drop(state.completions.remove(index)),
-                (Some(index), false) => state.completions[index] = (owner, name, words),
-                (None, false) => state.completions.push((owner, name, words)),
-                (None, true) => {}
+            let state = &mut *shared.borrow_mut();
+            // Each script's own; none takes away its own.
+            match words.is_empty() {
+                true => drop(state.completions.unset(&state.owner, &name)),
+                false => state.completions.set(&state.owner, &name, words),
             }
             Ok(())
         })?,
@@ -121,8 +114,8 @@ fn set_input(state: &Rc<RefCell<State>>, text: &Value) -> mlua::Result<()> {
 /// Has the game read aloud, or not: `nil` is read aloud again.
 fn set_reading(state: &Rc<RefCell<State>>, value: &Value) -> mlua::Result<()> {
     let reading = match value {
-        Value::Nil => true,
-        Value::Boolean(reading) => *reading,
+        Value::Nil => None,
+        Value::Boolean(reading) => Some(*reading),
         other => {
             return Err(mlua::Error::runtime(format!(
                 "session.game_aloud is true or false, not {}",
@@ -130,10 +123,16 @@ fn set_reading(state: &Rc<RefCell<State>>, value: &Value) -> mlua::Result<()> {
             )));
         }
     };
-    let mut state = state.borrow_mut();
-    state.not_reading = !reading;
-    state.reading_set_by = (!reading).then(|| state.owner.clone());
-    state.actions.push(Action::Reading(reading));
+    // Nil takes away this script's own, and what was before is back.
+    let state = &mut *state.borrow_mut();
+    let before = state.reading();
+    match reading {
+        Some(reading) => state.game_aloud.set(&state.owner, reading),
+        None => drop(state.game_aloud.unset(&state.owner)),
+    }
+    if state.reading() != before {
+        state.actions.push(Action::Reading(state.reading()));
+    }
     Ok(())
 }
 
@@ -142,16 +141,16 @@ fn set_reading(state: &Rc<RefCell<State>>, value: &Value) -> mlua::Result<()> {
 fn set_separator(state: &Rc<RefCell<State>>, separator: Value) -> mlua::Result<()> {
     let state = &mut *state.borrow_mut();
     let owner = state.owner.clone();
-    state.separator = match separator {
-        Value::Nil => None,
-        Value::Boolean(false) => Some((owner, None)),
-        Value::String(text) => Some((owner, Some(text.to_str()?.to_owned()))),
+    match separator {
+        Value::Nil => drop(state.separator.unset(&owner)),
+        Value::Boolean(false) => state.separator.set(&owner, None),
+        Value::String(text) => state.separator.set(&owner, Some(text.to_str()?.to_owned())),
         other => {
             return Err(mlua::Error::runtime(format!(
                 "session.separator is a text, or false for none, not {}",
                 crate::api::kind_of(&other)
             )));
         }
-    };
+    }
     Ok(())
 }

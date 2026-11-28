@@ -242,3 +242,77 @@ fn a_mistake_says_where_what_and_why() {
         "{said}"
     );
 }
+
+/// What two scripts set for all, the last has its way; when it goes, what
+/// the one before set is back, not lost.
+#[test]
+fn what_another_script_set_is_back_when_the_last_goes() {
+    let mut engine = engine("");
+    engine.exec(
+        "a.luau",
+        r#"map.learn = true
+        session.separator = "|"
+        session.game_aloud = false
+        session.completions("w", {"alpha"})
+        sounds.volume("combat", 0.3)
+        gauges.set("Same", {value = 1, max = 10})
+        action("Same", function() echo("a's") end)
+        macro("ctrl+k", function() echo("a's key") end)
+        panels.add("P", "a's")"#,
+    );
+    engine.exec(
+        "b.luau",
+        r#"map.learn = false
+        session.separator = "!"
+        session.game_aloud = true
+        session.completions("w", {"beta"})
+        sounds.volume("combat", 0.9)
+        gauges.set("Same", {value = 2, max = 10})
+        action("Same", function() echo("b's") end)
+        macro("ctrl+k", function() echo("b's key") end)
+        panels.add("P", "b's")"#,
+    );
+    assert!(engine.on_key("ctrl+k") && engine.use_map_action("Same"));
+    engine.take_actions();
+    engine.unload("b.luau");
+    let after = engine.take_actions();
+    engine.exec(
+        "t",
+        r#"echo(`{map.learn} {session.separator} {session.game_aloud} {sounds.volume("combat")} {gauges.get("Same").value}`)"#,
+    );
+    assert_eq!(
+        engine.take_actions(),
+        [Action::Echo("true | false 0.30000001192092896 1".into())]
+    );
+    assert_eq!(engine.completions(), ["alpha"]);
+    assert!(engine.on_key("ctrl+k") && engine.use_map_action("Same"));
+    let echoed: Vec<String> = (engine.take_actions().into_iter())
+        .filter_map(|action| match action {
+            Action::Echo(said) => Some(said.text),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(echoed, ["a's key", "a's"]);
+    // Told to the frontend: the volume and the gauge as a's, the game not
+    // read; and the panel a's still writes to stays.
+    assert!(
+        after.contains(&Action::GroupVolume {
+            group: "combat".into(),
+            volume: 0.3
+        }),
+        "{after:?}"
+    );
+    assert!(after.contains(&Action::Reading(false)), "{after:?}");
+    assert!(
+        after
+            .iter()
+            .any(|action| matches!(action, Action::Gauge { owner, .. } if owner == "a.luau")),
+        "{after:?}"
+    );
+    assert!(
+        !after
+            .iter()
+            .any(|action| matches!(action, Action::Panel { text: None, .. })),
+        "{after:?}"
+    );
+}

@@ -51,6 +51,8 @@ fn install_gauges(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()> {
                 value: level.0,
                 max: level.1,
                 look: look.clone(),
+                panel: panel.clone(),
+                before: Vec::new(),
                 over: false,
             });
             (state.actions).push(Action::Gauge {
@@ -307,6 +309,7 @@ fn install_panels(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()> {
         lua.create_function(move |_, (name, text, options): (String, Told, AfterText)| {
             let options = options.0;
             super::only(options.as_ref(), &["aloud", "always"])?;
+            (shared.borrow_mut()).set(crate::state::Set::Panel(name.to_lowercase()));
             let text = Saying {
                 text: text.0,
                 aloud: aloud_of(options.as_ref(), false)?,

@@ -1626,13 +1626,21 @@ every kind that carries the tag. `tags.all()` returns the tags there are.
 When a script is turned off, removed or run again, everything it made goes
 with it:
 
-- its triggers, aliases, keys, timers, listeners and gauges;
-- the text it put in panels, and the channels it opened;
+- its triggers, aliases, keys, timers, listeners and actions;
+- its gauges, the panels it wrote to and the channels it opened, unless
+  another script also did;
 - its sounds, which stop;
-- what it set on the map and the session, which goes back to how it was:
-  `map.learn`, `map.directions`, `map.names`, `map.native`, `map.persist`,
-  `map.language`, `session.separator`, `session.completions`, `gmcp.merge`,
+- what it set for all, which goes back to what it was: `map.learn`,
+  `map.directions`, `map.names`, `map.native`, `map.persist`,
+  `map.language`, `session.separator`, `session.game_aloud`,
+  `session.completions`, the volume of groups of sounds, `gmcp.merge`,
   `gmcp.support` and `msdp.report`.
+
+When two scripts set the same thing, a key, an action or a gauge of the same
+name, a field of the map or the session, the last to set it has its way.
+Each keeps its own: when the last goes, what the one before set is back, as
+it left it. Setting a field to `nil` takes away the script's own in the same
+way.
 
 ## The session and the command line
 

@@ -67,29 +67,25 @@ impl Engine {
     /// for `session.game_aloud`.
     pub fn set_reading(&mut self, reading: bool) {
         let mut state = self.state.borrow_mut();
-        state.not_reading = !reading;
-        state.reading_set_by = None;
+        state.player_quiet = !reading;
+        // The player has the last word over what scripts set.
+        state.game_aloud.clear();
     }
 }
 
 /// Gives back what `owner` set of the client: the game read aloud, the
 /// volume of groups of sounds, and the keys of shortcuts.
 pub(crate) fn unset(state: &mut State, owner: &str) {
-    if state.reading_set_by.as_deref() == Some(owner) {
-        state.reading_set_by = None;
-        if std::mem::take(&mut state.not_reading) {
-            state.actions.push(Action::Reading(true));
-        }
+    let before = state.reading();
+    state.game_aloud.unset(owner);
+    if state.reading() != before {
+        state.actions.push(Action::Reading(state.reading()));
     }
-    // The groups of sounds it set go back to their own volume.
-    let (gone, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut state.group_volumes)
-        .into_iter()
-        .partition(|(by, _, _)| by == owner);
-    state.group_volumes = kept;
-    for (_, group, _) in gone {
-        state
-            .actions
-            .push(Action::GroupVolume { group, volume: 1.0 });
+    // The groups of sounds it set go back to what another script set, or
+    // their own volume.
+    for group in state.group_volumes.unset_all(owner) {
+        let volume = state.group_volumes.now(&group).copied().unwrap_or(1.0);
+        state.actions.push(Action::GroupVolume { group, volume });
     }
     let chosen = state.shortcuts.len();
     state.shortcuts.retain(|(by, _, _)| by != owner);

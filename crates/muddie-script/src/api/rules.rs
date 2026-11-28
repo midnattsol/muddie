@@ -205,8 +205,9 @@ fn install_macro(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()> {
                 let id = state.next_id();
                 let owner = state.owner.clone();
                 let bound = state.macros.entry(key_name(&key)).or_default();
-                // A key made a macro again under the same name is replaced.
-                bound.retain(|known| known.belongs.place != belongs.place);
+                // A key made a macro again by the same script, under the same
+                // name, is replaced; another script's stays, under it.
+                bound.retain(|known| known.owner != owner || known.belongs.place != belongs.place);
                 bound.push(Macro {
                     id,
                     owner,

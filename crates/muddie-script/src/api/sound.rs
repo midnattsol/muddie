@@ -74,21 +74,19 @@ pub(crate) fn install(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()>
     sounds.set(
         "volume",
         lua.create_function(move |_, (group, volume): (String, Option<f32>)| {
-            let mut state = shared.borrow_mut();
+            let state = &mut *shared.borrow_mut();
             if let Some(volume) = volume {
+                if volume.is_nan() {
+                    return Err(mlua::Error::runtime("a volume is a number from 0 to 1"));
+                }
                 let volume = volume.clamp(0.0, 1.0);
-                let owner = state.owner.clone();
-                state.group_volumes.retain(|(_, known, _)| *known != group);
-                state.group_volumes.push((owner, group.clone(), volume));
+                state.group_volumes.set(&state.owner, &group, volume);
                 state.actions.push(Action::GroupVolume {
                     group: group.clone(),
                     volume,
                 });
             }
-            let now = (state.group_volumes.iter())
-                .find(|(_, known, _)| *known == group)
-                .map_or(1.0, |(_, _, volume)| *volume);
-            Ok(now)
+            Ok(state.group_volumes.now(&group).copied().unwrap_or(1.0))
         })?,
     )?;
 

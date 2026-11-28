@@ -44,10 +44,7 @@ impl Engine {
     /// the client can tell what the key is for, as a key that walks.
     pub fn macro_commands(&self, key: &str) -> Option<Vec<String>> {
         let state = self.state.borrow();
-        let bound = state.macros.get(&key_name(key));
-        let live = (bound.into_iter().flatten())
-            .filter(|made| !state.paused.contains(&made.id))
-            .find(|made| state.switches.active(Kind::Macro, &made.belongs))?;
+        let live = state.macro_of(key)?;
         match &live.action {
             MacroAction::Command(command) => Some(
                 (split_commands(command, Some(";")).into_iter())
@@ -62,13 +59,9 @@ impl Engine {
     /// Handles a key press, named as in `macro` (see [`key_name`]). Returns
     /// whether the key was bound, in which case nothing else should use it.
     pub fn on_key(&mut self, key: &str) -> bool {
-        // A key bound several times does what the first that is on does.
         let action = {
             let state = self.state.borrow();
-            let bound = state.macros.get(&key_name(key));
-            let live = (bound.into_iter().flatten())
-                .filter(|made| !state.paused.contains(&made.id))
-                .find(|made| state.switches.active(Kind::Macro, &made.belongs));
+            let live = state.macro_of(key);
             match live.map(|made| (&made.owner, &made.action)) {
                 // Its commands, sent as a rule's are: as written, with the
                 // variables put in, not through aliases.
@@ -102,8 +95,8 @@ impl Engine {
     /// Handles a line typed by the user: a client command, or one or more
     /// commands, each of them an alias or sent as it is.
     pub fn on_input(&mut self, input: &str) {
-        let separator = match &self.state.borrow().separator {
-            Some((_, chosen)) => chosen.clone(),
+        let separator = match self.state.borrow().separator.now() {
+            Some(chosen) => chosen.clone(),
             None => Some(";".to_owned()),
         };
         for command in split_commands(input, separator.as_deref()) {

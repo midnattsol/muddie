@@ -2,7 +2,7 @@
 //! loaded.
 
 use super::*;
-use crate::state::Set;
+use crate::layers::Layers;
 use mlua::IntoLua;
 
 /// What there is to set.
@@ -15,13 +15,61 @@ const FIELDS: [&str; 6] = [
     "names",
 ];
 
-/// What scripts set of the map, as it is asked for.
+/// What scripts set of the map, each its own: the last to set a field has
+/// its way, and setting it to nil takes away its own.
 #[derive(Default)]
 pub(crate) struct MapSettings {
-    pub(crate) learn: bool,
-    pub(crate) language: Option<String>,
-    pub(crate) directions: Vec<(String, Vec<String>)>,
-    pub(crate) names: Naming,
+    pub(crate) native: Layers<bool>,
+    pub(crate) persist: Layers<bool>,
+    pub(crate) learn: Layers<bool>,
+    pub(crate) language: Layers<String>,
+    pub(crate) directions: Layers<Vec<(String, Vec<String>)>>,
+    pub(crate) names: Layers<Naming>,
+}
+
+impl MapSettings {
+    /// Takes away all `owner` set, and puts to work what is now.
+    pub(crate) fn unset(&mut self, owner: &str, map: &mut Map, actions: &mut Vec<Action>) {
+        for field in FIELDS {
+            self.unset_field(field, owner, map, actions);
+        }
+    }
+
+    /// Takes away what `owner` set of `field`, and puts to work what is
+    /// now: on the map, and what the frontend is to be told.
+    fn unset_field(&mut self, field: &str, owner: &str, map: &mut Map, actions: &mut Vec<Action>) {
+        match field {
+            "native" => drop(self.native.unset(owner)),
+            "persist" => {
+                if self.persist.unset(owner) && self.persist.now() == Some(&false) {
+                    map.stop_storing();
+                }
+            }
+            "learn" => {
+                if self.learn.unset(owner) {
+                    map.set_learning(self.learn.now().copied().unwrap_or(false));
+                }
+            }
+            "language" => {
+                if self.language.unset(owner) {
+                    actions.push(Action::Language(
+                        self.language.now().cloned().unwrap_or_default(),
+                    ));
+                }
+            }
+            "directions" => {
+                if self.directions.unset(owner) {
+                    map.forget_taught_directions();
+                    map.teach_directions(self.directions.now().map_or(&[][..], Vec::as_slice));
+                }
+            }
+            _ => {
+                if self.names.unset(owner) {
+                    map.set_naming(self.names.now().cloned().unwrap_or_default());
+                }
+            }
+        }
+    }
 }
 
 pub(super) fn install_settings(
@@ -51,21 +99,28 @@ pub(super) fn install_settings(
 fn get(lua: &Lua, state: &State, field: &str) -> mlua::Result<Value> {
     let settings = &state.map_settings;
     match field {
-        "native" => Ok(Value::Boolean(state.map_native_off.is_none())),
-        "persist" => Ok(Value::Boolean(state.map_memory_only.is_none())),
-        "learn" => Ok(Value::Boolean(settings.learn)),
-        "language" => settings.language.as_deref().into_lua(lua),
+        "native" => Ok(Value::Boolean(
+            settings.native.now().copied().unwrap_or(true),
+        )),
+        "persist" => Ok(Value::Boolean(
+            settings.persist.now().copied().unwrap_or(true),
+        )),
+        "learn" => Ok(Value::Boolean(
+            settings.learn.now().copied().unwrap_or(false),
+        )),
+        "language" => settings.language.now().map(String::as_str).into_lua(lua),
         "directions" => {
             let directions = lua.create_table()?;
-            for (direction, words) in &settings.directions {
+            for (direction, words) in settings.directions.now().into_iter().flatten() {
                 directions.set(direction.as_str(), words.clone())?;
             }
             directions.into_lua(lua)
         }
         "names" => {
             let names = lua.create_table()?;
-            names.set("region", settings.names.region_before.as_deref())?;
-            let exits = settings.names.exits_between.as_ref();
+            let naming = settings.names.now().cloned().unwrap_or_default();
+            names.set("region", naming.region_before.as_deref())?;
+            let exits = naming.exits_between.as_ref();
             names.set("exits", exits.map(|(open, close)| format!("{open}{close}")))?;
             names.into_lua(lua)
         }
@@ -79,51 +134,47 @@ fn set(
     field: &str,
     value: Value,
 ) -> mlua::Result<()> {
+    let owner = state.borrow().owner.clone();
+    let state = &mut *state.borrow_mut();
+    let settings = &mut state.map_settings;
+    let mut map = map.borrow_mut();
+    // Nil takes away what this script set, and what another set is back.
+    if value.is_nil() && FIELDS.contains(&field) {
+        settings.unset_field(field, &owner, &mut map, &mut state.actions);
+        return Ok(());
+    }
     match field {
-        "native" => {
-            let on = switch(field, &value)?.unwrap_or(true);
-            let state = &mut *state.borrow_mut();
-            state.map_native_off = (!on).then(|| state.owner.clone());
-        }
+        "native" => settings.native.set(&owner, switch(field, &value)?),
         "persist" => {
-            let on = switch(field, &value)?.unwrap_or(true);
-            let mut state = state.borrow_mut();
-            state.map_memory_only = (!on).then(|| state.owner.clone());
-            drop(state);
+            let on = switch(field, &value)?;
+            settings.persist.set(&owner, on);
             if !on {
-                map.borrow_mut().stop_storing();
+                map.stop_storing();
             }
         }
         "learn" => {
-            let on = switch(field, &value)?.unwrap_or(false);
-            state.borrow_mut().set(Set::Learning);
-            state.borrow_mut().map_settings.learn = on;
-            map.borrow_mut().set_learning(on);
+            let on = switch(field, &value)?;
+            settings.learn.set(&owner, on);
+            map.set_learning(on);
         }
         "language" => {
-            let language = match value {
-                Value::Nil => None,
-                Value::String(text) => Some(text.to_str()?.to_owned()),
-                _ => return Err(mlua::Error::runtime("map.language is a text, as \"es\"")),
+            let Value::String(text) = value else {
+                return Err(mlua::Error::runtime("map.language is a text, as \"es\""));
             };
-            let mut state = state.borrow_mut();
-            state.set(Set::Language);
-            (state.actions).push(Action::Language(language.clone().unwrap_or_default()));
-            state.map_settings.language = language;
+            let language = text.to_str()?.to_owned();
+            settings.language.set(&owner, language.clone());
+            state.actions.push(Action::Language(language));
         }
         "directions" => {
             let directions = directions_of(table(field, value)?)?;
-            state.borrow_mut().set(Set::Directions);
-            let mut map = map.borrow_mut();
             map.forget_taught_directions();
             map.teach_directions(&directions);
-            state.borrow_mut().map_settings.directions = directions;
+            settings.directions.set(&owner, directions);
         }
         "names" => {
             let naming = naming_of(table(field, value)?)?;
-            state.borrow_mut().set(Set::Naming);
-            map.borrow_mut().set_naming(naming.clone());
-            state.borrow_mut().map_settings.names = naming;
+            map.set_naming(naming.clone());
+            settings.names.set(&owner, naming);
         }
         other => {
             return Err(mlua::Error::runtime(format!(
@@ -135,11 +186,10 @@ fn set(
     Ok(())
 }
 
-/// Whether something is switched on, or put back as it is if nobody says.
-fn switch(field: &str, value: &Value) -> mlua::Result<Option<bool>> {
+/// Whether something is switched on.
+fn switch(field: &str, value: &Value) -> mlua::Result<bool> {
     match value {
-        Value::Nil => Ok(None),
-        Value::Boolean(on) => Ok(Some(*on)),
+        Value::Boolean(on) => Ok(*on),
         _ => Err(mlua::Error::runtime(format!(
             "map.{field} is true or false"
         ))),

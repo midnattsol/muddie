@@ -68,14 +68,6 @@ pub(super) enum MacroAction {
 /// What a script sets that outlives the call, to be undone when it stops.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Set {
-    /// The map learning from what is seen (`map.learn`).
-    Learning,
-    /// Words for directions (`map.directions`).
-    Directions,
-    /// How the MUD writes room names (`map.names`).
-    Naming,
-    /// The language the MUD is played in (`map.language`).
-    Language,
     /// A panel's text, by its name (`panels.set`).
     Panel(String),
     /// A channel's tab, by its name (`channels.say`).
@@ -83,11 +75,30 @@ pub(crate) enum Set {
 }
 
 impl State {
-    /// Notes that the script running set `what`.
+    /// Notes that the script running wrote to `what`.
     pub(crate) fn set(&mut self, what: Set) {
         let owner = self.owner.clone();
-        self.set_by.retain(|(known, _)| *known != what);
-        self.set_by.push((what, owner));
+        if !(self.set_by.iter()).any(|(known, by)| *known == what && *by == owner) {
+            self.set_by.push((what, owner));
+        }
+    }
+
+    /// What `key` does now: of the scripts that bound it, the last to do
+    /// so that has one on; bound several times by one, as in the editor's
+    /// order, the first of them that is on.
+    pub(crate) fn macro_of(&self, key: &str) -> Option<&Macro> {
+        let bound = self.macros.get(&crate::key_name(key));
+        let on: Vec<&Macro> = (bound.into_iter().flatten())
+            .filter(|made| !self.paused.contains(&made.id))
+            .filter(|made| self.switches.active(Kind::Macro, &made.belongs))
+            .collect();
+        let last = on.last()?.owner.clone();
+        on.into_iter().find(|made| made.owner == last)
+    }
+
+    /// Whether the game is read aloud now.
+    pub(crate) fn reading(&self) -> bool {
+        self.game_aloud.now().copied().unwrap_or(!self.player_quiet)
     }
 }
 
@@ -245,21 +256,16 @@ pub(super) struct State {
     /// What scripts are told of the session.
     pub(crate) session: Session,
     pub(crate) actions: Vec<Action>,
-    /// What scripts set of the map.
+    /// What scripts set of the map, each its own.
     pub(crate) map_settings: MapSettings,
-    /// Set by `map.native = false`, with the script that did.
-    pub(crate) map_native_off: Option<String>,
-    /// Set by `map.persist = false`, with the script that did.
-    pub(crate) map_memory_only: Option<String>,
-    /// What scripts set that is the map's or the session's, each by what it
-    /// is and the script that set it last: to be undone when that script
-    /// stops. One of [`Set`].
+    /// The panels and channels scripts wrote to, each with every script
+    /// that did: what none of those left writes to any more goes.
     pub(crate) set_by: Vec<(Set, String)>,
     /// The line whose triggers are running, or that ran last.
     pub(crate) looked: Looked,
-    /// Words to offer when completing, as `(owner, name, words)`, in the
-    /// order the names were first given.
-    pub(crate) completions: Vec<(String, String, Vec<String>)>,
+    /// Words to offer when completing, by name, each script its own, in
+    /// the order the names were first given.
+    pub(crate) completions: crate::layers::Named<Vec<String>>,
     /// The gauges there are.
     pub(crate) gauges: Vec<Shown>,
     /// Those changed since who listens was last told, each by what it is
@@ -303,20 +309,20 @@ pub(super) struct State {
     /// The scripts there are, as the frontend tells: to list them and
     /// their tags, as it is the frontend that runs them.
     pub(crate) scripts: Vec<Belongs>,
-    /// Set by `session.separator`, with the script that did: `None` in it turns
+    /// Set by `session.separator`, each script its own: `None` turns
     /// command splitting off; none set is the usual `;`.
-    pub(crate) separator: Option<(String, Option<String>)>,
-    /// How loud each group of sounds is, as a script set it: the script,
-    /// the group and the volume.
-    pub(crate) group_volumes: Vec<(String, String, f32)>,
+    pub(crate) separator: crate::layers::Layers<Option<String>>,
+    /// How loud each group of sounds is, as scripts set it, by group.
+    pub(crate) group_volumes: crate::layers::Named<f32>,
     /// The room the player was last known to be in, to tell when it changes.
     pub(crate) room_now: Option<muddie_mapper::RoomId>,
     /// What Muddie last put on the clipboard: a script, or the player with
     /// the review keys.
     pub(crate) copied: Option<String>,
-    /// The game is not read aloud, and the script that said so, if one did.
-    pub(crate) not_reading: bool,
-    pub(crate) reading_set_by: Option<String>,
+    /// Whether the game is read aloud: as scripts set it, each its own,
+    /// else as the player did.
+    pub(crate) game_aloud: crate::layers::Layers<bool>,
+    pub(crate) player_quiet: bool,
     /// The client's shortcuts, as it tells of them, and how to read the
     /// keys a script gives them.
     pub(crate) known_shortcuts: Vec<crate::api::KnownShortcut>,
