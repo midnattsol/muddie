@@ -23,6 +23,8 @@ pub mod fixture;
 pub mod git;
 mod judge;
 pub use judge::{Verdict, judge};
+mod depends;
+pub use depends::switched_with;
 pub mod official;
 pub mod store;
 pub mod unpack;
@@ -147,71 +149,6 @@ pub struct Manifest {
     /// The plugins it needs on, by their folders: switched on with it, and
     /// it switched off with any of them.
     pub depends: Vec<String>,
-}
-
-/// The plugins to switch for `plugin` to be `on`, `on` itself the last:
-/// on, with those it needs that are off, each before what needs it; off,
-/// with those on that need it, after. Refused if it needs one there is
-/// not.
-pub fn switched_with(
-    plugins: &[Plugin],
-    plugin: &Plugin,
-    on: bool,
-    is_on: impl Fn(&Plugin) -> bool,
-) -> Result<Vec<Plugin>, String> {
-    let mut switched: Vec<Plugin> = Vec::new();
-    match on {
-        true => needed(plugins, plugin, &is_on, &mut switched)?,
-        false => {
-            let mut going = vec![plugin.clone()];
-            // Each that needs one going goes too, until none more does.
-            while let Some(more) = (plugins.iter()).find(|other| {
-                is_on(other)
-                    && !going.iter().any(|gone| gone.id == other.id)
-                    && (other.manifest.depends.iter())
-                        .any(|named| going.iter().any(|gone| gone.is_named(named)))
-            }) {
-                going.push(more.clone());
-            }
-            switched.extend(going.into_iter().skip(1));
-            switched.push(plugin.clone());
-        }
-    }
-    Ok(switched)
-}
-
-/// Puts in `switched` what `plugin` needs that is off, deepest first, and
-/// it last.
-fn needed(
-    plugins: &[Plugin],
-    plugin: &Plugin,
-    is_on: &impl Fn(&Plugin) -> bool,
-    switched: &mut Vec<Plugin>,
-) -> Result<(), String> {
-    if switched.iter().any(|known| known.id == plugin.id) {
-        return Ok(());
-    }
-    // Put first, so that two that need each other end.
-    switched.push(plugin.clone());
-    for named in &plugin.manifest.depends {
-        let Some(need) = plugins.iter().find(|other| other.is_named(named)) else {
-            return Err(crate::i18n::trf(
-                "it needs the plugin {0}, which is not installed",
-                &[named],
-            ));
-        };
-        if !is_on(need) {
-            needed(plugins, need, is_on, switched)?;
-        }
-    }
-    // It after what it needs.
-    let at = switched
-        .iter()
-        .position(|known| known.id == plugin.id)
-        .unwrap_or_default();
-    let it = switched.remove(at);
-    switched.push(it);
-    Ok(())
 }
 
 /// A plugin that comes with the program: its folder, and its files as
