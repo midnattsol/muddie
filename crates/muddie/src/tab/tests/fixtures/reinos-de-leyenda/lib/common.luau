@@ -12,10 +12,20 @@
 
 local common = {}
 
--- The way of playing there is, which modes.luau keeps and changes: combat
--- until another is chosen.
+-- The way of playing there is, the setting modes.luau declares: combat
+-- while it is not there, as with modes.luau switched off.
 function common.mode(): string
-    return if type(vars.reinos_mode) == "string" then vars.reinos_mode else "combat"
+    local there, mode = pcall(function()
+        return settings.mode
+    end)
+    return if there then mode else "combat"
+end
+
+-- Chooses another way of playing, as the player would.
+function common.choose_mode(mode: string)
+    pcall(function()
+        settings.mode = mode
+    end)
 end
 
 -- Whether a line is said on a channel: those begin with the channel between

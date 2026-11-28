@@ -8,8 +8,8 @@
 
 local prompt = {}
 
--- Where each is kept.
-local KEPT = { [true] = "reinos_fight_prompt", [false] = "reinos_prompt" }
+-- Where each is kept, in the plugin's store: that of a fight, and the other.
+local KEPT = { [true] = "fight_prompt", [false] = "prompt" }
 
 -- What ends every prompt: ">", or another as the character can do less, as "}"
 -- while an action can be given up.
@@ -81,7 +81,7 @@ local ready = {}
 local function known()
     local all = {}
     for _, name in KEPT do
-        local template = vars[name]
+        local template = store[name]
         if type(template) == "string" then
             ready[template] = ready[template] or made(template)
             table.move(ready[template], 1, #ready[template], #all + 1, all)
@@ -94,12 +94,12 @@ local function known()
 end
 
 function prompt.learn(fight, template)
-    vars[KEPT[fight]] = template
+    store[KEPT[fight]] = template
 end
 
 -- Whether the player's is known.
 function prompt.is_known()
-    return vars[KEPT[false]] ~= nil
+    return store[KEPT[false]] ~= nil
 end
 
 -- What is after the prompt on a line: "" if there is nothing, nil if the line

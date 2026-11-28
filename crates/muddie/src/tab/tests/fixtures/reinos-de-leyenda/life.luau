@@ -62,7 +62,7 @@ on("gmcp", "Char.Status", function()
         speak(said)
     end
     if change <= -BIG_HIT and common.mode() == "xp" then
-        vars.reinos_mode = "combat"
+        common.choose_mode("combat")
     end
 end)
 
@@ -131,7 +131,7 @@ local function life_now()
     end
 end
 
-alias("^hvida$", list_changes, { place = "Reinos de Leyenda/Life/List" })
+alias("^hvida$", list_changes, { place = `{script.folder}/Life/List` })
 on("emit", "reinos:life", function(what)
     if what == "last" then
         last_change()

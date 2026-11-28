@@ -26,7 +26,7 @@ trigger(phrases.prompt_made, function(m)
         template ..= " " .. line.text
     end
     prompt.learn(m[1] ~= nil and m[1] ~= "", (template:gsub("'%.%s*$", "")))
-end, { place = "Reinos de Leyenda/Prompt" })
+end, { place = `{script.folder}/Prompt` })
 
 ---------------------------------------------------------------------------
 -- Not read, and what is after one a line of its own.
@@ -36,11 +36,11 @@ trigger("^(.*)$", function(_, line)
     if rest == "" then
         line:mute()
     elseif rest then
-        line:replace(line.text:sub(1, #line.text - #rest))
+        -- The prompt stays, not read; what follows goes on as its own line.
+        line:split(#line.text - #rest)
         line:mute()
-        session.feed(rest .. "\n")
     end
-end, { place = "Reinos de Leyenda/Prompt aloud" })
+end, { place = `{script.folder}/Prompt aloud` })
 
 ---------------------------------------------------------------------------
 -- One not known is read each time: once in the game, that is told, once,
@@ -55,11 +55,11 @@ on("disconnect", function()
 end)
 
 trigger("\\S", function(_, line)
-    if playing and not vars.reinos_prompt_told and not prompt.is_known() and not prompt.rest(line.text) then
-        vars.reinos_prompt_told = true
+    if playing and not store.prompt_told and not prompt.is_known() and not prompt.rest(line.text) then
+        store.prompt_told = true
         notify({
             en = "Your prompt is read each time. For it not to be, make it again in the game: prompt, and promptcombate for that of a fight.",
             es = "Se te lee el prompt cada vez. Para que no, defínelo otra vez en el juego: prompt, y promptcombate para el de combate.",
         })
     end
-end, { place = "Reinos de Leyenda/Prompt not known", prompt = true })
+end, { place = `{script.folder}/Prompt not known`, prompt = true })

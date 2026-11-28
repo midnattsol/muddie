@@ -4,12 +4,11 @@
 -- keeps them; a player who has ScriptsRL can put the contents of its
 -- sounds/RL folder in the profile's sounds folder, and those are played.
 --
--- On by default with a screen reader, off without: switched with the alias
--- "sonidos" or from the palette, and remembered in vars.reinos_sounds,
--- followed whoever changes it. Each group of sounds has its own volume,
--- from 0 to 100, remembered: "volumen alertas 40"; with no figure, it is
--- said. It is kept, from 0 to 1, in vars.reinos_volume_alerts and the like,
--- and heard at once whoever changes it.
+-- On by default with a screen reader, off without, and each group of
+-- sounds with its own volume, from 0 to 100: the plugin's settings, in its
+-- tab and the palette; the alias "sonidos" switches them, and "volumen
+-- alertas 40" sets a volume, or says it with no figure. They are heard at
+-- once, whoever changes them.
 --
 --   alerts      life under 50, 30 and 10 %, again and again until it
 --               comes back up
@@ -23,8 +22,7 @@
 
 local phrases = require("phrases")
 
-local KEPT = "reinos_sounds"
-local PLACE = "Reinos de Leyenda/Sounds"
+local PLACE = `{script.folder}/Sounds`
 
 local FILES = {
     life50 = "Combate/Alerta vida 50.wav",
@@ -63,16 +61,46 @@ local GROUPS = {
 }
 
 ---------------------------------------------------------------------------
--- On or off.
+-- On or off, and how loud each group: the plugin's settings, which Muddie
+-- shows in the plugin's tab and the palette, and which the sounds follow
+-- whoever changes them.
+
+local GROUP_NAMES = {
+    alerts = { en = "alerts", es = "alertas" },
+    combat = { en = "combat", es = "combate" },
+    messages = { en = "messages", es = "mensajes" },
+    movement = { en = "movement", es = "movimiento" },
+    ambient = { en = "ambient", es = "ambiente" },
+}
+local VOLUMED = { "alerts", "combat", "messages", "movement", "ambient" }
+
+settings.define("sounds", {
+    kind = "choice",
+    default = "reader",
+    label = { en = "Sounds of Reinos", es = "Sonidos de Reinos" },
+    choices = {
+        { value = "reader", label = { en = "With a screen reader", es = "Con lector de pantalla" } },
+        { value = "on", label = { en = "On", es = "Activados" } },
+        { value = "off", label = { en = "Off", es = "Desactivados" } },
+    },
+})
+for _, group in VOLUMED do
+    local named = GROUP_NAMES[group]
+    settings.define(`volume_{group}`, {
+        kind = "number",
+        default = 100,
+        min = 0,
+        max = 100,
+        step = 5,
+        label = { en = `Volume of {named.en}`, es = `Volumen de {named.es}` },
+    })
+end
 
 -- Whether the sounds are on: as the player chose, else with a screen
 -- reader.
 local function wanted(): boolean
-    local chosen = vars[KEPT]
-    if type(chosen) == "boolean" then
-        return chosen
-    end
-    return session.reader
+    local chosen = settings.sounds
+    return chosen == "on" or (chosen == "reader" and session.reader)
 end
 
 local on_now = false
@@ -92,34 +120,9 @@ local function play(cue: string, options: { [string]: any }?)
     return nil
 end
 
-local VOLUMED = { "alerts", "combat", "messages", "movement", "ambient" }
-
--- Puts the volume of a group as it is kept, from 0 to 1, in
--- vars.reinos_volume_<group>.
+-- Puts the volume of a group as it is chosen.
 local function volume_of(group: string)
-    local volume = vars[`reinos_volume_{group}`]
-    if type(volume) == "number" then
-        sounds.volume(group, math.clamp(volume, 0, 1))
-    end
-end
-
--- Puts the volume of each group as the player left it.
-local function volumes()
-    for _, group in VOLUMED do
-        volume_of(group)
-    end
-end
-
--- Whoever changes a volume, the alias below or the player's AI, it is
--- heard at once. Kept from the first, so that it is seen among the
--- variables.
-for _, group in VOLUMED do
-    if vars[`reinos_volume_{group}`] == nil then
-        vars[`reinos_volume_{group}`] = sounds.volume(group)
-    end
-    on("var", `reinos_volume_{group}`, function()
-        volume_of(group)
-    end)
+    sounds.volume(group, settings[`volume_{group}`] / 100)
 end
 
 local function set_on(now: boolean)
@@ -131,7 +134,9 @@ local function set_on(now: boolean)
         end
         -- All at once, so that the first alert is not late.
         sounds.fetch(all)
-        volumes()
+        for _, group in VOLUMED do
+            volume_of(group)
+        end
     else
         stop_loops()
     end
@@ -139,30 +144,14 @@ end
 
 set_on(wanted())
 
--- A screen reader that comes, or goes, while the player chose nothing.
-on("reader", function()
-    if vars[KEPT] == nil then
-        set_on(wanted())
-    end
-end)
-
-local ACTION = { en = "Sounds of Reinos", es = "Sonidos de Reinos" }
-local switch: (on: boolean) -> ()
-
-local function offer()
-    action(ACTION, switch, { checked = on_now })
+for _, group in VOLUMED do
+    on("setting", `volume_{group}`, function()
+        volume_of(group)
+    end)
 end
 
--- Switched by keeping the choice: put in place as the variable changes,
--- below.
-function switch(now: boolean)
-    vars[KEPT] = now
-end
-
--- Whoever changes the choice, the alias, the palette or the player's AI,
--- the sounds follow it, and it is said; forgotten, they follow the screen
--- reader again.
-on("var", KEPT, function()
+-- Switched on or off, the sounds follow it, and it is said.
+on("setting", "sounds", function()
     local now = wanted()
     if now ~= on_now then
         set_on(now)
@@ -170,13 +159,17 @@ on("var", KEPT, function()
             then { en = "Sounds on.", es = "Sonidos activados." }
             else { en = "Sounds off.", es = "Sonidos desactivados." })
     end
-    offer()
 end)
 
-offer()
+-- A screen reader that comes, or goes, while they are as it is.
+on("reader", function()
+    if settings.sounds == "reader" then
+        set_on(wanted())
+    end
+end)
 
 alias("^sonidos$", function()
-    switch(not on_now)
+    settings.sounds = if on_now then "off" else "on"
 end, { place = `{PLACE}/Switch` })
 
 alias("^volumen (\\S+) ?(\\d*)$", function(m)
@@ -188,10 +181,10 @@ alias("^volumen (\\S+) ?(\\d*)$", function(m)
         })
         return
     end
-    local now = math.floor(sounds.volume(group) * 100 + 0.5)
+    local now = settings[`volume_{group}`]
     if m[2] ~= "" then
         now = math.clamp(tonumber(m[2]) or 100, 0, 100)
-        vars[`reinos_volume_{group}`] = now / 100
+        settings[`volume_{group}`] = now
     end
     speak({ en = `Volume of {m[1]}: {now}.`, es = `Volumen de {m[1]}: {now}.` })
 end, { place = `{PLACE}/Volume` })

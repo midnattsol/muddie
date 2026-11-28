@@ -51,7 +51,7 @@ local function show()
         colour = "#8a9bb8",
         aloud = "never",
         panel = "Efectos",
-        place = "Reinos de Leyenda/Efectos",
+        place = `{script.folder}/Efectos`,
     })
 end
 

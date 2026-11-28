@@ -103,9 +103,13 @@ fn reinos(app: &mut Tab) {
     for (name, code) in &plugin.scripts {
         (app.scripts).offer_module(&format!("{}/{name}", plugin.folder()), code);
     }
-    for (name, code) in &plugin.scripts {
-        app.scripts
-            .exec_owned(&format!("{}/{name}", plugin.folder()), name, code);
+    // Its modules, in lib, are required, not run.
+    let run = (plugin.scripts.iter()).filter(|(name, _)| !name.starts_with("lib/"));
+    for (name, code) in run {
+        let owner = format!("{}/{name}", plugin.folder());
+        let place = owner.trim_end_matches(".luau");
+        app.scripts.know_place(&owner, place, Some(plugin.folder()));
+        app.scripts.exec_owned(&owner, name, code);
     }
     app.rules.gauges.extend(plugin.read_rules().unwrap().gauges);
     app.run_rules();

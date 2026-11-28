@@ -17,12 +17,10 @@ local MAP = "https://mudlet.reinosdeleyenda.es/Mapa_Mudlet.zip"
 -- Its name, in the language the interface is in when shown.
 local SYNC = { en = "Sync with the official map", es = "Sincronizar con el mapa oficial" }
 
--- The month a newer map was last told of, kept in the profile: told at each
--- connection, it would be noise.
-local NEWER_TOLD = "reinos_newer_map_told"
-
+-- The month a newer map was last told of is kept in the plugin's store:
+-- told at each connection, it would be noise.
 action(SYNC, function()
-    vars[NEWER_TOLD] = nil
+    store.newer_map_told = nil
     map.import(MAP)
 end, { map = true })
 
@@ -69,18 +67,17 @@ end
 -- the game writes on each move: it puts right what it has wrong once it
 -- is borne out, and adds the rooms it has not, never from a room it does
 -- not know for certain the player was in. It says what it changed, and it
--- can be undone. On unless switched off, from the map's menu or the
--- palette, and remembered in the profile.
+-- can be undone. On unless switched off: the plugin's setting, in its tab
+-- and the palette.
 
-local LEARNING = "reinos_learning"
-local LEARNING_ACTION = { en = "Keep the map up to date as you go", es = "Mantener el mapa al día sobre la marcha" }
-local learning = vars[LEARNING] ~= false
-map.learn = learning
-action(LEARNING_ACTION, function(on)
-    learning = on
-    vars[LEARNING] = on
+map.learn = settings.define("learning", {
+    kind = "switch",
+    default = true,
+    label = { en = "Keep the map up to date as you go", es = "Mantener el mapa al día sobre la marcha" },
+})
+on("setting", "learning", function(on: boolean)
     map.learn = on
-end, { checked = learning, map = true })
+end)
 
 -- Whether every exit written is a direction: else the line was something
 -- said with brackets, not a room.
@@ -241,7 +238,7 @@ trigger([[^(.*?) \[([A-Za-z|,\-]+)\]\s*$]], function(m)
         enter()
     end
     written({ name = name, unknown = unknown, exits = exits, written = true })
-end, { place = "Reinos de Leyenda/Room written" })
+end, { place = `{script.folder}/Room written` })
 
 -- Or by its name alone, as some show it: only a name the map has.
 trigger([[^(.*\S: \S.*?)\s*$]], function(m)
@@ -253,7 +250,7 @@ trigger([[^(.*\S: \S.*?)\s*$]], function(m)
         enter()
         written({ name = name, written = true })
     end
-end, { place = "Reinos de Leyenda/Room written without exits" })
+end, { place = `{script.folder}/Room written without exits` })
 
 on("gmcp", "Room.Movimiento", function(way)
     local seen = written_last or {}
@@ -296,10 +293,10 @@ on("connect", function()
     else
         map.check_newer(MAP, function()
             local month = os.date("%Y-%m")
-            if vars[NEWER_TOLD] == month then
+            if store.newer_map_told == month then
                 return
             end
-            vars[NEWER_TOLD] = month
+            store.newer_map_told = month
             notify(tr({
                 en = `There is a new version of the official map. To bring it: “{SYNC.en}”, in the map's menu or the palette. What you have put right on the map is kept.`,
                 es = `Hay una versión nueva del mapa oficial. Para traerla: «{SYNC.es}», en el menú del mapa o en la paleta. Lo que hayas corregido en el mapa se mantiene.`,

@@ -1,7 +1,7 @@
 -- Keys as players of Reinos de Leyenda coming from VipMud know them: off
--- until the player switches them on, from the palette,
--- or with the alias "teclasrl"; remembered. A plugin of a MUD does not
--- change anyone's keys unasked.
+-- until the player switches them on, in the plugin's tab or the palette,
+-- or with the alias "teclasrl". A plugin of a MUD does not change anyone's
+-- keys unasked.
 --
 -- Walking, with Alt and the keys around the right hand, as a keypad:
 --
@@ -24,7 +24,6 @@
 -- link of a line followed with Ctrl+Alt+O, and where you are said with
 -- Ctrl+Alt+M. Switched off, Muddie's are back.
 
-local KEPT = "reinos_keys"
 
 local WALKING = {
     ["alt+7"] = "no",
@@ -140,7 +139,7 @@ local DOING: { [string]: () -> () } = {
 local made: { Made } = {}
 
 local function switch_on()
-    local place = "Reinos de Leyenda/Keys"
+    local place = `{script.folder}/Keys`
     for key, way in WALKING do
         table.insert(made, macro(key, way, { place = place, tags = "reinos-keys" }))
     end
@@ -162,22 +161,19 @@ local function switch_off()
     end
 end
 
-local on_now = vars[KEPT] == true
-if on_now then
+-- On or off: the plugin's setting, in its tab and the palette, which the
+-- keys follow whoever changes it.
+settings.define("vipmud_keys", {
+    kind = "switch",
+    default = false,
+    label = { en = "Keys of Reinos, as in VipMud", es = "Teclas de Reinos, como en VipMud" },
+})
+
+if settings.vipmud_keys then
     switch_on()
 end
 
-local ACTION = { en = "Keys of Reinos, as in VipMud", es = "Teclas de Reinos, como en VipMud" }
-local switch: (on: boolean) -> ()
-
--- Offered in the palette, ticked while they are on.
-local function offer()
-    action(ACTION, switch, { checked = on_now })
-end
-
-function switch(on: boolean)
-    on_now = on
-    vars[KEPT] = on
+on("setting", "vipmud_keys", function(on: boolean)
     if on then
         switch_on()
         speak({ en = "Keys of Reinos on.", es = "Teclas de Reinos activadas." })
@@ -185,11 +181,8 @@ function switch(on: boolean)
         switch_off()
         speak({ en = "Keys of Reinos off: Muddie's are back.", es = "Teclas de Reinos desactivadas: vuelven las de Muddie." })
     end
-    offer()
-end
-
-offer()
+end)
 
 alias("^teclasrl$", function()
-    switch(not on_now)
-end, { place = "Reinos de Leyenda/Keys/Switch" })
+    settings.vipmud_keys = not settings.vipmud_keys
+end, { place = `{script.folder}/Keys/Switch` })

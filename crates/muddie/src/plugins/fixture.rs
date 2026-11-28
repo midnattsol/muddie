@@ -22,12 +22,12 @@ const MORE: [(&str, &str); 15] = [
         include_str!("../tab/tests/fixtures/reinos-de-leyenda/channels.luau"),
     ),
     (
-        "common.luau",
-        include_str!("../tab/tests/fixtures/reinos-de-leyenda/common.luau"),
+        "lib/common.luau",
+        include_str!("../tab/tests/fixtures/reinos-de-leyenda/lib/common.luau"),
     ),
     (
-        "corrector.luau",
-        include_str!("../tab/tests/fixtures/reinos-de-leyenda/corrector.luau"),
+        "lib/corrector.luau",
+        include_str!("../tab/tests/fixtures/reinos-de-leyenda/lib/corrector.luau"),
     ),
     (
         "history.luau",
@@ -50,12 +50,12 @@ const MORE: [(&str, &str); 15] = [
         include_str!("../tab/tests/fixtures/reinos-de-leyenda/movement.luau"),
     ),
     (
-        "phrases.luau",
-        include_str!("../tab/tests/fixtures/reinos-de-leyenda/phrases.luau"),
+        "lib/phrases.luau",
+        include_str!("../tab/tests/fixtures/reinos-de-leyenda/lib/phrases.luau"),
     ),
     (
-        "prompt.luau",
-        include_str!("../tab/tests/fixtures/reinos-de-leyenda/prompt.luau"),
+        "lib/prompt.luau",
+        include_str!("../tab/tests/fixtures/reinos-de-leyenda/lib/prompt.luau"),
     ),
     (
         "prompting.luau",

@@ -56,7 +56,7 @@ trigger(phrases.tell, function(m, line)
     elseif tags.enabled("reinos-brief") then
         line:read(tr({ en = `Tell from {who}: {said}`, es = `Telepatía de {who}: {said}` }))
     end
-end, { place = "Reinos de Leyenda/History/Tells" })
+end, { place = `{script.folder}/History/Tells` })
 
 ---------------------------------------------------------------------------
 -- The room: "Ana dice en común: hola", "Ana pregunta: ¿sí?", whispered and
@@ -75,7 +75,7 @@ trigger(phrases.said_in_the_room, function(m, line)
     elseif tags.enabled("reinos-brief") then
         line:read(`{who}: {said}`)
     end
-end, { place = "Reinos de Leyenda/History/Room" })
+end, { place = `{script.folder}/History/Room` })
 
 ---------------------------------------------------------------------------
 -- What happens that matters, kept as the game says it.
@@ -97,7 +97,7 @@ for _, event in EVENTS do
     trigger(pattern, function(_, line)
         keep(events, corrector.text(line.text))
         emit("reinos:event", { kind = kind })
-    end, { place = "Reinos de Leyenda/History/Events" })
+    end, { place = `{script.folder}/History/Events` })
 end
 
 -- Gaining experience, what tells of each kill and of the experience is not
@@ -109,15 +109,15 @@ for _, pattern in XP_QUIET do
         if common.mode() == "xp" then
             line:mute()
         end
-    end, { place = "Reinos de Leyenda/History/Quiet in xp" })
+    end, { place = `{script.folder}/History/Quiet in xp` })
 end
 
 -- Attacked while idle: back to combat.
 trigger(phrases.attacked, function()
     if common.mode() == "idle" then
-        vars.reinos_mode = "combat"
+        common.choose_mode("combat")
     end
-end, { place = "Reinos de Leyenda/History/Attacked" })
+end, { place = `{script.folder}/History/Attacked` })
 
 ---------------------------------------------------------------------------
 -- Reading them again.
@@ -160,13 +160,13 @@ end
 
 alias("^hsala$", function()
     open("room")
-end, { place = "Reinos de Leyenda/History/List room" })
+end, { place = `{script.folder}/History/List room` })
 alias("^htels$", function()
     open("tells")
-end, { place = "Reinos de Leyenda/History/List tells" })
+end, { place = `{script.folder}/History/List tells` })
 alias("^heventos$", function()
     open("events")
-end, { place = "Reinos de Leyenda/History/List events" })
+end, { place = `{script.folder}/History/List events` })
 
 ---------------------------------------------------------------------------
 -- Replying by telepathy.
@@ -181,7 +181,7 @@ alias("^r (.+)$", function(m)
         return
     end
     send(`telepatia {reply_to} {m[1]}`)
-end, { place = "Reinos de Leyenda/History/Reply" })
+end, { place = `{script.folder}/History/Reply` })
 
 local function choose_reply()
     if #senders == 0 then
@@ -196,7 +196,7 @@ local function choose_reply()
     end, { title = { en = "Reply to", es = "Responder a" } })
 end
 
-alias("^rt$", choose_reply, { place = "Reinos de Leyenda/History/Reply to" })
+alias("^rt$", choose_reply, { place = `{script.folder}/History/Reply to` })
 
 on("emit", "reinos:history", function(what)
     if what == "reply_to" then

@@ -68,14 +68,14 @@ trigger(phrases.arrives, function(m, line)
     if not common.words(line.text) then
         moved(m[1], way_of(m[2]), true, line)
     end
-end, { place = "Reinos de Leyenda/Movement/Arrives" })
+end, { place = `{script.folder}/Movement/Arrives` })
 
 -- "Orco se va hacia el norte.", "Orco se va en dirección norte seguido de Ana."
 trigger(phrases.leaves, function(m, line)
     if not common.words(line.text) then
         moved(m[1], way_of(m[2]), false, line)
     end
-end, { place = "Reinos de Leyenda/Movement/Leaves" })
+end, { place = `{script.folder}/Movement/Leaves` })
 
 ---------------------------------------------------------------------------
 -- Who is here: "Orco está aquí.", "Ana, Bob y un orco están aquí."
@@ -92,7 +92,7 @@ trigger(phrases.here, function(m, line)
         end
         here[key] = true
     end
-end, { place = "Reinos de Leyenda/Movement/Here" })
+end, { place = `{script.folder}/Movement/Here` })
 
 -- Another room: who is in it is said again.
 on("room", function()
@@ -119,13 +119,13 @@ alias("^obj$", function()
     speak(if wanted
         then { en = `Target: {wanted}.`, es = `Objetivo: {wanted}.` }
         else { en = "No target.", es = "Sin objetivo." })
-end, { place = "Reinos de Leyenda/Movement/Which target" })
+end, { place = `{script.folder}/Movement/Which target` })
 
 alias("^obj (.+)$", function(m)
     local name = corrector.name(m[1])
     vars[TARGET] = name
     speak({ en = `Target: {name}.`, es = `Objetivo: {name}.` })
-end, { place = "Reinos de Leyenda/Movement/Target" })
+end, { place = `{script.folder}/Movement/Target` })
 
 ---------------------------------------------------------------------------
 -- Reading the moves again.
@@ -147,7 +147,7 @@ local function list_moves()
     end, { title = { en = "Who came and went", es = "Quién llegó y se fue" } })
 end
 
-alias("^hmov$", list_moves, { place = "Reinos de Leyenda/Movement/List" })
+alias("^hmov$", list_moves, { place = `{script.folder}/Movement/List` })
 on("emit", "reinos:moves", function(what)
     if what == "last" then
         last_move()

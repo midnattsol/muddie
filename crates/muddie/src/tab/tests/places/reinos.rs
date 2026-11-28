@@ -368,21 +368,15 @@ fn reinos_has_the_map_keep_itself_up_to_date_unless_switched_off() {
     said_there(3, "", &[("w", 2), ("n", 4)]);
     reinos(app);
     let learning = "Keep the map up to date as you go";
-    let switched = |app: &Tab| {
-        (app.scripts.map_actions().into_iter())
-            .map(|tool| (tool.label, tool.checked))
-            .filter(|(label, _)| label.contains("map"))
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(
-        switched(app),
-        [
-            ("Sync with the official map".into(), None),
-            (learning.into(), Some(true))
-        ]
-    );
+    let offered: Vec<String> = (app.scripts.map_actions().into_iter())
+        .filter(|tool| tool.on_map)
+        .map(|tool| tool.label)
+        .collect();
+    assert_eq!(offered, ["Sync with the official map"]);
+    // Whether it learns is the plugin's setting, switched in the palette.
     app.palette.query = "up to date".into();
-    assert_eq!(app.palette_items()[0].usage, format!("{learning} (on)"));
+    let item = app.palette_items()[0].clone();
+    assert_eq!(item.usage, format!("{learning} (on)"));
     app.palette.query.clear();
     let step = |title: &str, way: &str| {
         let line = panels::styled_lines(title).remove(0);
@@ -419,8 +413,12 @@ fn reinos_has_the_map_keep_itself_up_to_date_unless_switched_off() {
     app.undo_change();
     assert_eq!(last_said(app), "Undone: “Dunas” has no name again.");
     // Switched off, nothing is learnt.
-    app.act(commands::Act::MapAction(learning.into()), &ctx);
-    assert_eq!(switched(app)[1], (learning.into(), Some(false)));
+    app.act(item.act.clone().unwrap(), &ctx);
+    let off = (app.plugin_settings().into_iter()).find(|setting| setting.name == "learning");
+    assert_eq!(
+        off.map(|setting| setting.value),
+        Some(serde_json::json!(false))
+    );
     assert!(app.map.borrow_mut().set_current(4));
     step("Pozo [s]", "norte");
     harness.run_steps(2);

@@ -10,13 +10,14 @@
 --
 -- And the game read aloud or not at all, apart from the mode.
 --
--- The mode is vars.reinos_mode, remembered: whoever changes it, the
--- palette, the alias "modo" (the next, or "modo xp"), another script of the
--- plugin, or the player's AI, it is put in place and said once as it
--- changes. A big hit leaves xp, being attacked leaves idle. The next mode
--- is asked for with emit("reinos:next_mode"), as the key of keys.luau
--- does. What is read short is so while the tag "reinos-brief" is on, which
--- original switches off.
+-- The mode is the plugin's setting "mode", which Muddie shows in the
+-- plugin's tab and the palette: whoever changes it, the palette, the alias
+-- "modo" (the next, or "modo xp"), another script of the plugin, or the
+-- player's AI, it is put in place and said once as it changes. A big hit
+-- leaves xp, being attacked leaves idle. The next mode is asked for with
+-- emit("reinos:next_mode"), as the key of keys.luau does. What is read
+-- short is so while the tag "reinos-brief" is on, which original switches
+-- off.
 
 local MODES = { "original", "combat", "xp", "idle" }
 local NAMES = {
@@ -36,15 +37,24 @@ local TYPED = {
     inactivo = "idle",
 }
 
-local KEPT = "reinos_mode"
+local choices = {}
+for _, mode in MODES do
+    table.insert(choices, { value = mode, label = NAMES[mode] })
+end
+settings.define("mode", {
+    kind = "choice",
+    default = "combat",
+    label = { en = "Way of playing", es = "Modo de juego" },
+    about = {
+        en = "How much of the game is read: all of it, what matters in a fight, that and not the experience, or almost nothing.",
+        es = "Cuánto del juego se lee: todo, lo que importa en un combate, eso sin la experiencia, o casi nada.",
+    },
+    choices = choices,
+})
 
 -- The mode there is: combat until another is chosen.
 local function current(): string
-    local mode = vars[KEPT]
-    if type(mode) == "string" and NAMES[mode] then
-        return mode
-    end
-    return "combat"
+    return settings.mode
 end
 
 -- Switches what each mode switches.
@@ -56,11 +66,9 @@ local function apply(mode: string)
     end
 end
 
--- Chooses a mode: put in place as the variable changes, below.
+-- Chooses a mode: put in place as the setting changes, below.
 local function choose_mode(mode: string)
-    if NAMES[mode] then
-        vars[KEPT] = mode
-    end
+    settings.mode = mode
 end
 
 -- The next mode after the one there is.
@@ -75,30 +83,17 @@ local function next_mode()
     choose_mode(MODES[1])
 end
 
--- The mode put in place, and said once, as the variable changes. Kept
--- from the first, so that it is seen among the variables.
-if vars[KEPT] == nil then
-    vars[KEPT] = "combat"
-end
-local shown = current()
-apply(shown)
-on("var", KEPT, function(mode)
-    -- What is not a mode, as one being typed in the editor, changes
-    -- nothing, and nothing is said.
-    if type(mode) ~= "string" or not NAMES[mode] then
-        return
-    end
+-- The mode put in place, and said, as the setting changes.
+apply(current())
+on("setting", "mode", function(mode)
     apply(mode)
-    if mode ~= shown then
-        shown = mode
-        emit("reinos:event", { kind = "mode", mode = mode })
-        speak({ en = `Mode: {NAMES[mode].en}.`, es = `Modo: {NAMES[mode].es}.` }, { aloud = "cut" })
-    end
+    emit("reinos:event", { kind = "mode", mode = mode })
+    speak({ en = `Mode: {NAMES[mode].en}.`, es = `Modo: {NAMES[mode].es}.` }, { aloud = "cut" })
 end)
 
 action({ en = "Next way of playing (mode)", es = "Siguiente modo de juego" }, next_mode)
 
-alias("^modo$", next_mode, { place = "Reinos de Leyenda/Modes/Next" })
+alias("^modo$", next_mode, { place = `{script.folder}/Modes/Next` })
 alias("^modo (\\w+)$", function(m)
     local mode = TYPED[m[1]:lower()]
     if mode then
@@ -109,7 +104,7 @@ alias("^modo (\\w+)$", function(m)
             es = "Los modos son original, combate, xp e inactivo.",
         })
     end
-end, { place = "Reinos de Leyenda/Modes/Choose" })
+end, { place = `{script.folder}/Modes/Choose` })
 
 on("emit", "reinos:next_mode", next_mode)
 
@@ -117,7 +112,7 @@ on("emit", "reinos:next_mode", next_mode)
 alias("^modo\\?$", function()
     local mode = current()
     speak({ en = `Mode: {NAMES[mode].en}.`, es = `Modo: {NAMES[mode].es}.` })
-end, { place = "Reinos de Leyenda/Modes/Which" })
+end, { place = `{script.folder}/Modes/Which` })
 
 ---------------------------------------------------------------------------
 -- Quiet: the game not read aloud at all, what Muddie says still is. Back
@@ -134,5 +129,5 @@ local function quiet()
 end
 
 action({ en = "Quiet: the game not read", es = "Silencio: no leer el juego" }, quiet)
-alias("^silencio$", quiet, { place = "Reinos de Leyenda/Modes/Quiet" })
+alias("^silencio$", quiet, { place = `{script.folder}/Modes/Quiet` })
 on("emit", "reinos:quiet", quiet)

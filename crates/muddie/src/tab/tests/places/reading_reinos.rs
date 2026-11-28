@@ -127,49 +127,45 @@ fn an_accented_target_is_known() {
     assert_eq!(said, ["Target here: Ángel, norte!"]);
 }
 
-/// The plugin's choices are its variables, seen from the first: whoever
-/// changes one, the player's alias or an AI over MCP, it is put in place at
+/// The plugin's choices are its settings: whoever changes one, the
+/// player's alias, the palette or an AI over MCP, it is put in place at
 /// once, as typing it would.
 #[test]
-fn the_plugins_choices_follow_their_variables_whoever_changes_them() {
+fn the_plugins_choices_follow_their_settings_whoever_changes_them() {
     let mut harness = window(None);
     let app = harness.state_mut().tab_mut();
     app.voice.away = false;
     reinos(app);
-    let listed = app.variables_listed();
-    assert!(listed.contains("reinos_mode = \"combat\""), "{listed}");
-    assert!(listed.contains("reinos_volume_combat = 1"), "{listed}");
+    let folder = crate::plugins::fixture::reinos().folder().to_owned();
+    let names: Vec<String> = app
+        .plugin_settings()
+        .into_iter()
+        .map(|setting| setting.name)
+        .collect();
+    for name in ["mode", "sounds", "volume_combat", "vipmud_keys", "learning"] {
+        assert!(names.iter().any(|known| known == name), "{name}: {names:?}");
+    }
     app.voice.said.clear();
-    app.put_variable("reinos_mode", serde_json::json!("original"))
-        .unwrap();
-    let said = app.voice.said.join(" | ");
-    assert!(said.contains("Original."), "{said}");
-    // Typed in the editor letter by letter, what is not a mode yet says
-    // nothing and changes nothing.
-    app.voice.said.clear();
-    app.voice.cut.clear();
-    app.put_variable("reinos_mode", serde_json::json!("x"))
-        .unwrap();
-    assert!(app.voice.cut.is_empty(), "{:?}", app.voice.cut);
-    assert!(app.scripts.switches().tags.contains("reinos-brief"));
-    app.put_variable("reinos_mode", serde_json::json!("xp"))
+    app.change_plugin_setting(&folder, "mode", serde_json::json!("original"))
         .unwrap();
     assert!(
-        app.voice.cut.join(" ").contains("Experience."),
+        app.voice.said.join(" | ").contains("Original."),
         "{:?}",
-        app.voice.cut
+        app.voice.said
     );
-    app.put_variable("reinos_mode", serde_json::json!("original"))
-        .unwrap();
     // Original reads all: what is read short is switched off.
     assert!(app.scripts.switches().tags.contains("reinos-brief"));
-    app.put_variable("reinos_volume_combat", serde_json::json!(0.4))
+    assert!(
+        app.change_plugin_setting(&folder, "mode", serde_json::json!("x"))
+            .is_err()
+    );
+    app.change_plugin_setting(&folder, "volume_combat", serde_json::json!(40))
         .unwrap();
     let heard = app
         .try_luau("echo(math.round(sounds.volume(\"combat\") * 100))")
         .unwrap();
     assert_eq!(heard, "40");
-    // The alias keeps it the same way, and says what it put.
+    // The alias changes it the same way, and says what it put.
     app.voice.said.clear();
     app.input = "volumen combate 70".into();
     app.submit();
@@ -180,22 +176,20 @@ fn the_plugins_choices_follow_their_variables_whoever_changes_them() {
         app.voice.said
     );
     let heard = app
-        .try_luau(
-            "echo(`{vars.reinos_volume_combat} {math.round(sounds.volume(\"combat\") * 100)}`)",
-        )
+        .try_luau("echo(math.round(sounds.volume(\"combat\") * 100))")
         .unwrap();
-    assert_eq!(heard, "0.7 70");
-    // The sounds switched as the variable says, whoever sets it.
+    assert_eq!(heard, "70");
+    // The sounds switched as the setting says, whoever sets it: off at
+    // first, without a screen reader.
     app.voice.said.clear();
-    // Off at first, without a screen reader.
-    app.put_variable("reinos_sounds", serde_json::json!(true))
+    app.change_plugin_setting(&folder, "sounds", serde_json::json!("on"))
         .unwrap();
     assert!(
         app.voice.said.join(" ").contains("Sounds on."),
         "{:?}",
         app.voice.said
     );
-    app.put_variable("reinos_sounds", serde_json::json!(false))
+    app.change_plugin_setting(&folder, "sounds", serde_json::json!("off"))
         .unwrap();
     assert!(
         app.voice.said.join(" ").contains("Sounds off."),
