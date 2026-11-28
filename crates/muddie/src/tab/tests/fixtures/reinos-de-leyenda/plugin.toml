@@ -14,3 +14,6 @@ api = 1
 
 # The oldest Muddie that can install this plugin.
 muddie = "0.7.3"
+
+# Its own version, which each release puts here.
+version = "0.2.2"
