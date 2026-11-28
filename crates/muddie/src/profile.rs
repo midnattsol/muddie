@@ -318,7 +318,8 @@ impl Profiles {
 /// is loaded by `require` alone, never run as a script.
 pub fn is_module(path: &Path) -> bool {
     path.parent()
-        .is_some_and(|folder| folder.components().any(|part| part.as_os_str() == "lib"))
+        .and_then(Path::file_name)
+        .is_some_and(|folder| folder == "lib")
 }
 
 pub(crate) fn walk(dir: &Path, found: &mut impl FnMut(&Path)) {

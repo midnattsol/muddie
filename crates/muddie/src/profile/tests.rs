@@ -143,6 +143,9 @@ fn profiles_are_read_by_their_names_alone() {
     let session = toml::Table::try_from(SessionPrefs::default()).unwrap();
     assert!(session.contains_key("quiet_channels"));
     assert!(crate::profile::is_module(Path::new("Pack/lib/m.luau")));
-    assert!(crate::profile::is_module(Path::new("Pack/lib/more/m.luau")));
+    // A folder called lib above is not its folder: a profile may be.
+    assert!(!crate::profile::is_module(Path::new(
+        "profiles/lib/scripts/mine.luau"
+    )));
     assert!(!crate::profile::is_module(Path::new("Pack/main.luau")));
 }

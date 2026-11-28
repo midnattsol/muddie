@@ -157,6 +157,13 @@ fn settings_hold_up_at_their_edges() {
         .unwrap();
     engine.exec("/p/R.L/a.luau", "settings.v = nil");
     assert_eq!(echoed(&mut engine), ["v 7", "v 3"]);
+    // Forgotten, not kept as the default: a default declared anew is it.
+    let spec5 = r#"{kind = "number", default = 5, min = 0, max = 10, label = "V"}"#;
+    engine.exec(
+        "/p/R.L/a.luau",
+        &format!(r#"settings.define("v", {spec5}) echo(settings.v)"#),
+    );
+    assert_eq!(echoed(&mut engine), ["5"]);
     for (code, said) in [
         ("settings.v = 3.5", "in steps of 1"),
         (

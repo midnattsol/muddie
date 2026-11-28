@@ -284,6 +284,16 @@ impl Engine {
         let path = crate::owner_of(Path::new(owner));
         state.sources.forget(owner);
         state.modules.remove(&path);
+        // A module changed since it was loaded: all are loaded afresh, as
+        // one may have taken another in.
+        let stale = (state.modules.iter()).any(|(path, (code, _))| {
+            let now =
+                (state.offered.get(path).cloned()).or_else(|| std::fs::read_to_string(path).ok());
+            now.as_ref() != Some(code)
+        });
+        if stale {
+            state.modules.clear();
+        }
         state.offered.remove(&path);
     }
 

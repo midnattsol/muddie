@@ -257,6 +257,11 @@ fn a_mistake_says_where_what_and_why() {
         told("local function go() send(nil) end\ngo()"),
         "myscript.luau:1: send: argument 1: expected text, not nil"
     );
+    // Of two calls, which failed is not guessed at.
+    assert_eq!(
+        told("local f = after\necho(f(-1, function() end))"),
+        "myscript.luau:2: the time must be a positive number"
+    );
     let said = told(r#"gauges.set("HP", {kind = "bar", value = "x", nope = 1})"#);
     assert!(
         said.starts_with("myscript.luau:1: gauges.set: there is no option nope here"),

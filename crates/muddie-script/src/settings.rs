@@ -187,16 +187,24 @@ impl State {
             .declared(group, name)
             .ok_or_else(|| format!("{group} has no setting {name}"))?
             .clone();
-        // Nothing puts it back as it is until chosen.
-        let value = match value {
-            serde_json::Value::Null => declared.default.clone(),
-            value => value,
+        // Nothing forgets what was chosen: it is as it is until chosen.
+        let before = self.setting_now(&declared);
+        let kept = match value {
+            serde_json::Value::Null => None,
+            value => {
+                declared.check(&value)?;
+                Some(value)
+            }
         };
-        declared.check(&value)?;
-        if same(&self.setting_now(&declared), &value) {
+        let now = kept.clone().unwrap_or_else(|| declared.default.clone());
+        let chosen = (self.kept(group, "settings")).is_some_and(|kept| kept.contains_key(name));
+        if same(&before, &now) && (kept.is_some() || !chosen) {
             return Ok(());
         }
-        self.keep(group, "settings", name, Some(value))?;
+        self.keep(group, "settings", name, kept)?;
+        if same(&before, &now) {
+            return Ok(());
+        }
         let changed = (group.to_owned(), name.to_owned());
         if !self.settings_changed.contains(&changed) {
             self.settings_changed.push(changed);

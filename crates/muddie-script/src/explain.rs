@@ -154,9 +154,8 @@ impl Engine {
         // Unnamed, it is the one call of the line to what there is, if it
         // has but one: else it is not guessed at.
         if short.is_empty() {
-            let there: Vec<&String> = calls.iter().filter(|call| self.is_there(call)).collect();
-            return match there.as_slice() {
-                [one] => (*one).clone(),
+            return match calls.as_slice() {
+                [one] if self.is_there(one) => one.clone(),
                 _ => String::new(),
             };
         }

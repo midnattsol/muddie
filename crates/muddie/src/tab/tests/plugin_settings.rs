@@ -156,3 +156,29 @@ on("setting", "greeting", function(text) echo("greeting " .. text) end)
     );
     std::fs::remove_dir_all(profiles.official_dir().parent().unwrap()).unwrap();
 }
+
+/// What a session with no profile chose of its plugins goes into a profile
+/// it is saved as, never into another it switches to.
+#[test]
+fn a_session_with_no_profile_keeps_its_choices_out_of_another() {
+    let profiles = temp("switch");
+    let files = Files::from([
+        (
+            "plugin.toml".to_owned(),
+            b"name = \"Pack\"\ndefault_on = true\napi = 1\n".to_vec(),
+        ),
+        ("Pack.luau".to_owned(), SCRIPT.as_bytes().to_vec()),
+    ]);
+    store::put(&profiles.official_dir(), "pack", &files).unwrap();
+    profiles.save("Other", &Profile::default()).unwrap();
+    let mut harness = window(Some(profiles.clone()));
+    harness.run_steps(2);
+    let app = harness.state_mut().tab_mut();
+    app.change_plugin_setting("Pack", "mode", serde_json::json!("xp"))
+        .unwrap();
+    assert!(app.select_profile(Some("Other".into())));
+    harness.run_steps(2);
+    let kept = std::fs::read_to_string(profiles.plugins_data_path("Other")).unwrap_or_default();
+    assert!(!kept.contains("xp"), "{kept}");
+    std::fs::remove_dir_all(profiles.official_dir().parent().unwrap()).unwrap();
+}

@@ -352,12 +352,14 @@ fn a_module_changed_is_loaded_again() {
     let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/lib-changed");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("Pack/lib")).unwrap();
-    std::fs::write(dir.join("Pack/lib/m.luau"), "return {v = 1}").unwrap();
+    // Through another module, which did not change.
+    std::fs::write(dir.join("Pack/lib/b.luau"), "return {v = 1}").unwrap();
+    std::fs::write(dir.join("Pack/lib/m.luau"), "return require('b')").unwrap();
     std::fs::write(dir.join("Pack/main.luau"), "echo(require('m').v)").unwrap();
     let mut engine = engine("");
     let main = dir.join("Pack/main.luau");
     engine.load_file(&main);
-    std::fs::write(dir.join("Pack/lib/m.luau"), "return {v = 2}").unwrap();
+    std::fs::write(dir.join("Pack/lib/b.luau"), "return {v = 2}").unwrap();
     engine.reload_file(&main);
     let echoed: Vec<Action> = (engine.take_actions().into_iter())
         .filter(|action| matches!(action, Action::Echo(_)))

@@ -194,6 +194,9 @@ impl Tab {
         };
         // What was about to be connected to is not what it is now.
         self.stop_waiting_for_plugins();
+        // Another profile is its own: what a session with none kept goes
+        // only into one it is saved as.
+        self.variables_passing = false;
         // Its plugins run as it says once its scripts are loaded, below.
         if let Some(profile) = profile {
             self.take_profile(&profile);
