@@ -148,14 +148,17 @@ fn install_gmcp(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()> {
     let shared = Rc::clone(state);
     gmcp.set(
         "get",
-        lua.create_function(move |_, package: String| {
-            Ok(shared.borrow().data.get(&package.to_lowercase()).cloned())
+        lua.create_function(move |lua, package: String| {
+            let kept = shared.borrow().data.get(&package.to_lowercase()).cloned();
+            kept.map(|kept| copy_of(lua, &kept)).transpose()
         })?,
     )?;
     let shared = Rc::clone(state);
     gmcp.set(
         "send",
         lua.create_function(move |_, (package, data): (String, Value)| {
+            keepable(&data)
+                .map_err(|why| mlua::Error::runtime(why.replace("be kept", "be sent")))?;
             let data = match data {
                 Value::Nil => String::new(),
                 data => serde_json::to_string(&data).map_err(mlua::Error::runtime)?,
@@ -203,8 +206,9 @@ fn install_msdp(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()> {
     let shared = Rc::clone(state);
     msdp.set(
         "get",
-        lua.create_function(move |_, variable: String| {
-            Ok(shared.borrow().data.get(&msdp_key(&variable)).cloned())
+        lua.create_function(move |lua, variable: String| {
+            let kept = shared.borrow().data.get(&msdp_key(&variable)).cloned();
+            kept.map(|kept| copy_of(lua, &kept)).transpose()
         })?,
     )?;
     let shared = Rc::clone(state);

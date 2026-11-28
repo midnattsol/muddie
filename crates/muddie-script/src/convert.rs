@@ -183,3 +183,68 @@ pub(super) fn describe(error: &mlua::Error) -> String {
         other => other.to_string(),
     }
 }
+
+/// A value of its own for each script given it, of what Muddie keeps or
+/// hands round, as GMCP data or what one script emits to others: what one
+/// changes in it, the others do not see.
+pub(super) fn copy_of(lua: &Lua, value: &Value) -> mlua::Result<Value> {
+    copied(lua, value, 0)
+}
+
+fn copied(lua: &Lua, value: &Value, depth: usize) -> mlua::Result<Value> {
+    let Value::Table(table) = value else {
+        return Ok(value.clone());
+    };
+    if depth > 64 {
+        return Err(mlua::Error::runtime("a table too deep, or one in itself"));
+    }
+    let copy = lua.create_table()?;
+    for pair in table.pairs::<Value, Value>() {
+        let (key, inner) = pair?;
+        copy.raw_set(
+            copied(lua, &key, depth + 1)?,
+            copied(lua, &inner, depth + 1)?,
+        )?;
+    }
+    Ok(Value::Table(copy))
+}
+
+/// Whether `value` can be kept, or sent, and come back the same: a list
+/// numbered from 1 without gaps, or names that are text; numbers that are
+/// numbers; no functions. What is wrong with it, if anything.
+pub(super) fn keepable(value: &Value) -> Result<(), String> {
+    match value {
+        Value::Nil | Value::Boolean(_) | Value::Integer(_) | Value::String(_) => Ok(()),
+        Value::Number(number) if number.is_finite() => Ok(()),
+        Value::Number(_) => Err("a number that is not one, or endless, cannot be kept".to_owned()),
+        Value::Table(table) => {
+            let (mut names, mut numbers) = (false, Vec::new());
+            for pair in table.pairs::<Value, Value>() {
+                let (key, inner) = pair.map_err(|error| error.to_string())?;
+                match key {
+                    Value::String(_) => names = true,
+                    Value::Integer(at) => numbers.push(at),
+                    Value::Number(at) if at.fract() == 0.0 => numbers.push(at as i64),
+                    other => {
+                        return Err(format!(
+                            "a table named by {} cannot be kept",
+                            crate::api::kind_of(&other)
+                        ));
+                    }
+                }
+                keepable(&inner)?;
+            }
+            numbers.sort_unstable();
+            let listed = numbers
+                .iter()
+                .enumerate()
+                .all(|(at, number)| *number == at as i64 + 1);
+            match (names, numbers.is_empty(), listed) {
+                (true, false, _) => Err("a table that is both a list and names cannot be kept: make it one or the other".to_owned()),
+                (false, false, false) => Err("a list with gaps, or not numbered from 1, cannot be kept".to_owned()),
+                _ => Ok(()),
+            }
+        }
+        other => Err(format!("{} cannot be kept", crate::api::kind_of(other))),
+    }
+}

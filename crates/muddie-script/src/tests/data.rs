@@ -532,3 +532,68 @@ fn scripts_know_whether_a_screen_reader_reads() {
         [Action::Echo("now false false".into())]
     );
 }
+
+/// What cannot come back as it was is not kept, nor sent, and it is said:
+/// it is not lost without a word. And what Muddie keeps or hands round
+/// is each script's own to change.
+#[test]
+fn what_cannot_come_back_the_same_is_refused_and_shared_data_is_each_ones() {
+    let mut engine = engine("");
+    for (code, said) in [
+        (
+            r#"vars.s = {[1] = "a", [3] = "c"}"#,
+            "vars.s: a list with gaps",
+        ),
+        (
+            r#"vars.m = {1, 2, x = 3}"#,
+            "vars.m: a table that is both a list and names",
+        ),
+        (
+            r#"vars.k = {[true] = 1}"#,
+            "vars.k: a table named by true or false",
+        ),
+        (r#"vars.n = 0/0"#, "vars.n: a number that is not one"),
+        (
+            r#"vars.i = math.huge"#,
+            "vars.i: a number that is not one, or endless",
+        ),
+        (
+            r#"vars.f = {go = function() end}"#,
+            "vars.f: function cannot be kept",
+        ),
+        (
+            r#"vars[1] = "x""#,
+            "a variable is named by text, not by number",
+        ),
+        (
+            r#"gmcp.send("Core.Hello", {[1] = "a", [3] = "c"})"#,
+            "cannot be sent",
+        ),
+    ] {
+        engine.exec("t", code);
+        let actions = engine.take_actions();
+        assert!(error_text(&actions).contains(said), "{code}: {actions:?}");
+    }
+    engine.exec(
+        "t",
+        r#"vars.fine = {list = {1, 2, 3}, named = {a = 1}, empty = {}}"#,
+    );
+    assert!(engine.take_actions().is_empty());
+    // Changing what was got, or given, changes nothing for the others.
+    engine.on_gmcp("Char.Vitals", r#"{"hp": 10}"#);
+    engine.exec(
+        "t",
+        r#"gmcp.get("Char.Vitals").hp = 999
+        echo(gmcp.get("Char.Vitals").hp)
+        on("emit", "shared", function(d) d.x = 2 end)
+        on("emit", "shared", function(d) echo(d.x) end)
+        emit("shared", {x = 1})"#,
+    );
+    let echoed: Vec<String> = (engine.take_actions().into_iter())
+        .filter_map(|action| match action {
+            Action::Echo(said) => Some(said.text),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(echoed, ["10", "1"]);
+}

@@ -25,7 +25,15 @@ pub(crate) fn install(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()>
     let shared = Rc::clone(state);
     meta.set(
         "__newindex",
-        lua.create_function(move |_, (_, key, value): (Table, String, Value)| {
+        lua.create_function(move |_, (_, key, value): (Table, Value, Value)| {
+            let Value::String(key) = key else {
+                return Err(mlua::Error::runtime(format!(
+                    "a variable is named by text, not by {}",
+                    crate::api::kind_of(&key)
+                )));
+            };
+            let key = key.to_string_lossy();
+            keepable(&value).map_err(|why| mlua::Error::runtime(format!("vars.{key}: {why}")))?;
             let json = match value {
                 Value::Nil => None,
                 value => Some(serde_json::to_value(&value).map_err(mlua::Error::runtime)?),

@@ -169,7 +169,7 @@ impl Engine {
             for (id, owner, callback) in listeners {
                 if self.state.borrow().runs(id) {
                     self.as_made(id, &owner, || {
-                        self.call(&callback, (data.clone(), name.as_str()))
+                        self.call(&callback, (copy_of(&self.lua, &data)?, name.as_str()))
                     });
                 }
             }
@@ -296,7 +296,9 @@ impl Engine {
         for (id, owner, callback) in callbacks {
             let still_on = self.state.borrow().runs(id);
             if still_on {
-                self.as_made(id, &owner, || self.call(&callback, (data.clone(), name)));
+                self.as_made(id, &owner, || {
+                    self.call(&callback, (copy_of(&self.lua, &data)?, name))
+                });
             }
         }
     }
