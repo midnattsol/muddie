@@ -12,6 +12,7 @@ mod line;
 mod listening;
 mod loading;
 mod map;
+mod parity;
 mod rules;
 mod sandbox;
 mod settings;

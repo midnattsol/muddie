@@ -296,7 +296,21 @@ type MapTable = {
     ) -> boolean,
     remove_exit: (from: RoomRef, direction: string) -> boolean,
     remove_room: (room: RoomRef) -> boolean,
-    edit_room: (room: RoomRef, changes: { [string]: any }) -> boolean,
+    edit_room: (
+        room: RoomRef,
+        changes: {
+            name: string?,
+            note: string?,
+            cost: (number | false)?,
+            avoid: boolean?,
+            colour: (string | number | false)?,
+            shape: ("square" | "circle" | "diamond" | "hexagon" | false)?,
+            symbol: (string | false)?,
+            x: number?,
+            y: number?,
+            z: number?,
+        }
+    ) -> boolean,
     direction: (word: string) -> string?,
     marks: () -> { [string]: number },
     mark: (name: string, room: RoomRef?) -> boolean,
@@ -326,7 +340,8 @@ type SettingSpec = {
     max: number?,
     step: number?,
 }
-declare settings: { define: (name: string, spec: SettingSpec) -> any, [string]: any }
+type PluginSettings = { define: (name: string, spec: SettingSpec) -> any, [string]: any }
+declare settings: PluginSettings
 
 -- What a plugin keeps for itself, apart from the player's variables.
 declare store: { [string]: any }
