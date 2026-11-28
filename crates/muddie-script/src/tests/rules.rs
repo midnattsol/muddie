@@ -446,7 +446,38 @@ fn what_is_not_understood_is_said() {
             r#"gauges.set("G", {value = 1, max = 2, steps = {{under = 3, color = "red"}}})"#,
             "no option color",
         ),
-        // What is true or false takes nothing else for true.
+    ] {
+        let mut engine = engine("");
+        engine.exec("t", code);
+        let actions = engine.take_actions();
+        assert!(error_text(&actions).contains(said), "{code}: {actions:?}");
+    }
+    for key in [
+        "f1",
+        "F35",
+        "ctrl+k",
+        "Alt + Shift+Up",
+        "numpad8",
+        "ctrl+numpadenter",
+    ] {
+        assert_eq!(bindable(key), Ok(()), "{key}");
+    }
+}
+
+/// Each of `cases` is refused with what it says.
+fn refused(cases: &[(&str, &str)]) {
+    for (code, said) in cases {
+        let mut engine = engine("");
+        engine.exec("t", code);
+        let actions = engine.take_actions();
+        assert!(error_text(&actions).contains(said), "{code}: {actions:?}");
+    }
+}
+
+/// What is true or false takes nothing else for true.
+#[test]
+fn what_is_true_or_false_takes_nothing_else() {
+    refused(&[
         (
             r#"trigger("x", function() end, {once = "no"})"#,
             "once is true or false, not text",
@@ -472,20 +503,36 @@ fn what_is_not_understood_is_said() {
             r#"map.edit_exit(1, "n", {blocked = "no"})"#,
             "blocked is true or false",
         ),
-    ] {
-        let mut engine = engine("");
-        engine.exec("t", code);
-        let actions = engine.take_actions();
-        assert!(error_text(&actions).contains(said), "{code}: {actions:?}");
-    }
-    for key in [
-        "f1",
-        "F35",
-        "ctrl+k",
-        "Alt + Shift+Up",
-        "numpad8",
-        "ctrl+numpadenter",
-    ] {
-        assert_eq!(bindable(key), Ok(()), "{key}");
-    }
+    ]);
+}
+
+/// What is of another kind, or misspelt, is said, not left out.
+#[test]
+fn what_is_misspelt_or_of_another_kind_is_said() {
+    refused(&[
+        (
+            r#"gauges.set("L", {kind = "light", on = true, value = 3})"#,
+            "value is not for a gauge of the kind light",
+        ),
+        (
+            r#"gauges.set("B", {value = 1, max = 2, text = "x"})"#,
+            "text is not for a gauge of the kind bar",
+        ),
+        (
+            r#"gauges.set("E", {kind = "effects", items = "Blessed"})"#,
+            "items is a list of effects",
+        ),
+        (
+            r#"gauges.set("E", {kind = "effects", items = {{nmae = "x"}}})"#,
+            "no option nmae",
+        ),
+        (
+            r#"gauges.set("E", {kind = "effects", items = {{name = "x", colour = "nocolour"}}})"#,
+            "there is no colour nocolour",
+        ),
+        (
+            r#"choose({{text = "a", abut = "b"}}, function() end)"#,
+            "no option abut",
+        ),
+    ]);
 }

@@ -495,7 +495,7 @@ fn what_is_set_of_the_map_is_set_as_fields() {
         ("map.language = {}", "map.language is a text"),
         ("session.host = 'x'", "session.host is asked for, not set"),
         (
-            r#"gauges.set("L", {kind = "light", value = 1})"#,
+            r#"gauges.set("L", {kind = "light"})"#,
             "needs on, true or false",
         ),
         (

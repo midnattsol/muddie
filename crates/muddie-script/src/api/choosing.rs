@@ -67,7 +67,11 @@ fn install_choose(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()> {
 /// or `{text = ..., about = ...}`, each a text or the texts by language.
 fn item_of(item: Value) -> mlua::Result<(String, String)> {
     match item {
-        Value::Table(item) => {
+        // An item and what it says of itself; else, the texts by language.
+        Value::Table(item)
+            if !item.get::<Value>("text")?.is_nil() || !item.get::<Value>("about")?.is_nil() =>
+        {
+            super::rules::only(Some(&item), &["text", "about"])?;
             let text =
                 in_interface_language(&texts_of(item.get::<Value>("text")?)?).unwrap_or_default();
             let about = match item.get::<Value>("about")? {
@@ -76,7 +80,9 @@ fn item_of(item: Value) -> mlua::Result<(String, String)> {
             };
             Ok((text, about))
         }
-        Value::Integer(_) | Value::Number(_) | Value::String(_) => Ok((
+        Value::Integer(number) => Ok((number.to_string(), String::new())),
+        Value::Number(number) => Ok((number.to_string(), String::new())),
+        Value::String(_) | Value::Table(_) => Ok((
             in_interface_language(&texts_of(item)?).unwrap_or_default(),
             String::new(),
         )),

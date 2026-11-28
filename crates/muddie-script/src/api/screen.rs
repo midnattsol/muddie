@@ -38,6 +38,7 @@ fn install_gauges(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()> {
         lua.create_function(move |_, (name, given): (String, Table)| {
             super::rules::only(Some(&given), &GAUGE)?;
             let look = look_of(&given)?;
+            of_its_kind(&given, look.kind)?;
             let level = level_of(&given, look.kind)?;
             let belongs = super::rules::belongs(Some(&given))?;
             let panel = given.get::<Option<String>>("panel")?.unwrap_or_default();
@@ -141,6 +142,35 @@ fn level_of(given: &Table, kind: GaugeKind) -> mlua::Result<(f64, f64)> {
     }
 }
 
+/// That `given` has nothing that is for gauges of another kind, as a
+/// light's `on` on a bar.
+fn of_its_kind(given: &Table, kind: GaugeKind) -> mlua::Result<()> {
+    let level = matches!(kind, GaugeKind::Bar | GaugeKind::Cells | GaugeKind::Number);
+    let theirs = |field: &str| match field {
+        "value" | "max" | "steps" => level,
+        "on" | "off_colour" => kind == GaugeKind::Light,
+        "text" => kind == GaugeKind::Text,
+        "items" => kind == GaugeKind::Effects,
+        _ => true,
+    };
+    // Empty is not given, as the editor's gauges give what they have not.
+    let given_here = |value: &Value| match value {
+        Value::Nil => false,
+        Value::String(text) => !text.to_string_lossy().trim().is_empty(),
+        Value::Table(table) => table.clone().pairs::<Value, Value>().next().is_some(),
+        _ => true,
+    };
+    for field in GAUGE {
+        if !theirs(field) && given_here(&given.get::<Value>(field)?) {
+            return Err(mlua::Error::runtime(format!(
+                "{field} is not for a gauge of the kind {}",
+                kind.key()
+            )));
+        }
+    }
+    Ok(())
+}
+
 /// How a gauge looks and is heard.
 fn look_of(given: &Table) -> mlua::Result<GaugeLook> {
     let text = |key: &str| -> mlua::Result<String> {
@@ -190,8 +220,15 @@ fn colour_of(text: String) -> mlua::Result<String> {
 /// or a table of `name`, `about` and `colour`. One that is false or 0 is
 /// not on.
 fn effects_of(given: Value) -> mlua::Result<Vec<Effect>> {
-    let Value::Table(table) = given else {
-        return Ok(Vec::new());
+    let table = match given {
+        Value::Nil => return Ok(Vec::new()),
+        Value::Table(table) => table,
+        other => {
+            return Err(mlua::Error::runtime(format!(
+                "items is a list of effects, or a table of them by name, not {}",
+                crate::api::kind_of(&other)
+            )));
+        }
     };
     // A list in its order; a table by name, in the order of the names.
     let mut entries: Vec<(Value, Value)> =
@@ -211,6 +248,7 @@ fn effects_of(given: Value) -> mlua::Result<Vec<Effect>> {
                 ..Effect::default()
             },
             Value::Table(entry) => {
+                super::rules::only(Some(&entry), &["name", "about", "colour"])?;
                 let text = |key: &str| -> mlua::Result<String> {
                     Ok(entry
                         .get::<Option<Told>>(key)?
@@ -223,7 +261,7 @@ fn effects_of(given: Value) -> mlua::Result<Vec<Effect>> {
                         .or(named)
                         .unwrap_or_default(),
                     about: text("about")?,
-                    colour: text("colour")?,
+                    colour: colour_of(text("colour")?)?,
                 }
             }
             Value::Boolean(false) | Value::Integer(0) => continue,

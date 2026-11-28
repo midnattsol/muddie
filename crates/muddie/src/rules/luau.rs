@@ -262,22 +262,35 @@ impl Gauge {
 
     /// How it looks and is heard, named as the rule names it: its
     /// kind, its colours, its steps, and how its changes are said.
+    /// What it looks like, as gauges.set takes it: only what is for its
+    /// kind, steps for a level and the colour off for a light.
     fn look(&self) -> String {
-        let steps: Vec<String> = (self.steps.iter())
-            .filter(|step| !step.colour.trim().is_empty())
-            .map(|step| {
-                let colour = quoted(step.colour.trim());
-                format!("{{under = {}, colour = {colour}}}", step.under)
-            })
-            .collect();
-        format!(
-            "kind = {}, colour = {}, off_colour = {}, steps = {{{}}}, aloud = {}, always = {}",
+        let mut look = format!(
+            "kind = {}, colour = {}, aloud = {}, always = {}",
             quoted(self.kind.key()),
             quoted(self.colour.trim()),
-            quoted(self.off_colour.trim()),
-            steps.join(", "),
             quoted(self.aloud.key()),
             self.always
-        )
+        );
+        match self.kind {
+            GaugeKind::Bar | GaugeKind::Cells | GaugeKind::Number => {
+                let steps: Vec<String> = (self.steps.iter())
+                    .filter(|step| !step.colour.trim().is_empty())
+                    .map(|step| {
+                        let colour = quoted(step.colour.trim());
+                        format!("{{under = {}, colour = {colour}}}", step.under)
+                    })
+                    .collect();
+                look.push_str(&format!(", steps = {{{}}}", steps.join(", ")));
+            }
+            GaugeKind::Light => {
+                look.push_str(&format!(
+                    ", off_colour = {}",
+                    quoted(self.off_colour.trim())
+                ));
+            }
+            _ => {}
+        }
+        look
     }
 }
