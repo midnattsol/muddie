@@ -316,3 +316,34 @@ fn a_line_is_split_after_what_matched() {
     engine.on_styled_line(rest, false);
     assert_eq!(engine.take_actions(), [Action::Echo("rat seen".into())]);
 }
+
+/// A line is cut after so many bytes of it, as it is now, as a plugin that
+/// knows where its prompt ends: not within what a trigger replaced.
+#[test]
+fn a_line_is_split_after_a_length() {
+    let mut engine = engine(
+        r#"trigger("^Pv:\\d+> ", function(m, line)
+            line:replace("P> ")
+            echo(tostring(line:split(1)) .. " " .. tostring(line:split(3)))
+        end, {place = "Prompt"})"#,
+    );
+    let line = Line {
+        spans: vec![Span {
+            text: "Pv:10> Un orco llega.".into(),
+            style: Style::default(),
+        }],
+        ..Line::default()
+    };
+    let shown = engine.on_styled_line(&line, false).unwrap();
+    assert_eq!(shown.text(), "P> ");
+    let actions = engine.take_actions();
+    assert_eq!(
+        actions.first(),
+        Some(&Action::Echo("false true".into())),
+        "{actions:?}"
+    );
+    assert!(
+        matches!(actions.get(1), Some(Action::Split(rest)) if rest.text() == "Un orco llega."),
+        "{actions:?}"
+    );
+}

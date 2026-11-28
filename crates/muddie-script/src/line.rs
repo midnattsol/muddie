@@ -48,6 +48,28 @@ impl Looked {
         };
     }
 
+    /// Where `now`, a place in the line as it is now, is in the line as it
+    /// came: none if it is within what a trigger replaced, or past the end.
+    fn came_of(&self, now: usize) -> Option<usize> {
+        if now > self.line.text().len() {
+            return None;
+        }
+        let mut replaced = self.replaced.clone();
+        replaced.sort_unstable();
+        let mut moved = 0isize;
+        for (from, to, long) in replaced {
+            let start = from.checked_add_signed(moved)?;
+            if now <= start {
+                break;
+            }
+            if now < start + long {
+                return None;
+            }
+            moved += long as isize - (to - from) as isize;
+        }
+        now.checked_add_signed(-moved)
+    }
+
     /// Where it was cut, in the line as it came, if it was.
     pub(super) fn split_at(&self) -> Option<usize> {
         self.split
@@ -145,16 +167,21 @@ impl UserData for Given {
     }
 
     fn add_methods<M: UserDataMethods<Self>>(methods: &mut M) {
-        // Cut after what matched: what follows goes through the triggers
-        // as a line of its own, after this one. Whether it could be.
-        methods.add_method("split", |_, line, ()| {
+        // Cut after what matched, or after the first `at` bytes of the
+        // line as it is now: what follows goes through the triggers as a
+        // line of its own, after this one. Whether it could be.
+        methods.add_method("split", |_, line, at: Option<usize>| {
             line.with("split", |looked| {
-                let Some((_, end)) = looked.matched else {
-                    return false;
+                let came = match at {
+                    Some(at) => looked.came_of(at),
+                    None => looked
+                        .matched
+                        .filter(|_| looked.matched_now().is_some())
+                        .map(|(_, end)| end),
                 };
-                let cut = looked.matched_now().is_some() && looked.split.is_none();
+                let cut = came.is_some() && looked.split.is_none();
                 if cut {
-                    looked.split = Some(end);
+                    looked.split = came;
                 }
                 cut
             })
