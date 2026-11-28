@@ -24,7 +24,7 @@ pub mod git;
 mod judge;
 pub use judge::{Verdict, judge};
 mod depends;
-pub use depends::switched_with;
+pub use depends::{levels, switched_with};
 pub mod official;
 pub mod store;
 pub mod unpack;

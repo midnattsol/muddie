@@ -24,7 +24,9 @@ Protocol: Claude Desktop, Claude Code, and many others.
 
 It is off until you switch it on. In Muddie, open **Settings** (Ctrl+comma,
 Cmd+comma on a Mac), go to **General**, and switch on **Let an AI set up
-Muddie**. Switch it off the same way whenever you like.
+Muddie**. Switch it off the same way whenever you like. Under it, **Only let
+it look** lets the AI read your settings, rules, scripts and plugins, and
+change nothing.
 
 Muddie only listens while it is open and the switch is on.
 
@@ -97,7 +99,15 @@ screen, in its profile.
   cannot have, rules that cannot be read, and scripts that do not compile are
   refused, with why, and nothing changes.
 - **Said aloud.** Each change is told to you, as "An AI changed the rules:
-  macro Sur.", and kept among the messages under the bell.
+  macro Sur.", and kept among the messages under the bell. All the AI asks,
+  done or refused, is written down in `ai.log`, beside Muddie's settings:
+  when and which tool, never what it gave.
+- **In the session you mean.** What is of a session is done in the one on
+  screen, or in that of the profile the AI names; each answer says whose.
+- **Where a profile connects stays yours.** The AI cannot change the server,
+  port or encryption of a profile you have, where its password goes.
+- **The key is all of it.** Muddie leaves a key in your configuration folder
+  for the helper; who has it can do all the AI can. Keep that folder yours.
 - **You alone let it in.** The AI cannot switch itself on, nor see your
   passwords, which the system keeps, nor the secrets a plugin asks you for,
   such as a token: it only knows whether you gave one, and cannot change it.

@@ -78,3 +78,30 @@ fn needed(
     switched.push(it);
     Ok(())
 }
+
+/// How deep each plugin is in what others need, by its folder in lower
+/// case: 0 needing none, else one more than the deepest it needs. Those
+/// that need each other stop where they meet.
+pub fn levels(plugins: &[Plugin]) -> std::collections::HashMap<String, usize> {
+    fn level(plugins: &[Plugin], plugin: &Plugin, seen: &mut Vec<String>) -> usize {
+        if seen.contains(&plugin.id) {
+            return 0;
+        }
+        seen.push(plugin.id.clone());
+        let deepest = (plugin.manifest.depends.iter())
+            .filter_map(|named| plugins.iter().find(|other| other.is_named(named)))
+            .map(|need| level(plugins, need, seen) + 1)
+            .max()
+            .unwrap_or_default();
+        seen.pop();
+        deepest
+    }
+    (plugins.iter())
+        .map(|plugin| {
+            (
+                plugin.folder().to_lowercase(),
+                level(plugins, plugin, &mut Vec::new()),
+            )
+        })
+        .collect()
+}

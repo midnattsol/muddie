@@ -577,6 +577,7 @@ impl eframe::App for App {
         for request in asked {
             self.carry_out(request, ctx);
         }
+        self.share_settings_set();
         let kept = self.profile_session.as_mut().and_then(|tab| {
             tab.poll(ctx, false);
             tab.take_app_request()

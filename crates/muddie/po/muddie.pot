@@ -518,6 +518,14 @@ msgid "Could not start the log: {0}"
 msgstr ""
 
 #, python-brace-format
+msgid "{0} is on too: {1} needs it."
+msgstr ""
+
+#, python-brace-format
+msgid "{0} cannot run: {1}"
+msgstr ""
+
+#, python-brace-format
 msgid "Connecting to {0}:{1}…"
 msgstr ""
 
@@ -1368,14 +1376,6 @@ msgid "Shape"
 msgstr ""
 
 msgid "The map's"
-msgstr ""
-
-#, python-brace-format
-msgid "{0} cannot run: {1}"
-msgstr ""
-
-#, python-brace-format
-msgid "{0} is on too: {1} needs it."
 msgstr ""
 
 #, python-brace-format
@@ -2326,6 +2326,12 @@ msgid "Let an AI set up Muddie"
 msgstr ""
 
 msgid "An AI can change the settings, keys, rules, scripts and plugins through muddie --mcp, from this computer only. Each change is said."
+msgstr ""
+
+msgid "Only let it look"
+msgstr ""
+
+msgid "The AI reads your settings, rules, scripts and plugins, and changes nothing."
 msgstr ""
 
 msgid "Look for new versions of Muddie"

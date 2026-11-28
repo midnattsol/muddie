@@ -17,7 +17,19 @@ pub fn run(paths: &[String]) -> bool {
     let mut checked = 0;
     for path in paths.iter().map(PathBuf::from) {
         checked += 1;
-        if path.join("plugin.toml").is_file() {
+        let ending = path
+            .extension()
+            .and_then(|ending| ending.to_str())
+            .unwrap_or_default();
+        if ending == "po"
+            || (ending == "toml"
+                && path
+                    .parent()
+                    .and_then(Path::file_name)
+                    .is_some_and(|folder| folder == "languages"))
+        {
+            wrong.extend(language(&path));
+        } else if path.join("plugin.toml").is_file() {
             wrong.extend(plugin(&engine, &path));
         } else if path.is_dir() {
             crate::profile::walk(&path, &mut |file| {
@@ -36,6 +48,28 @@ pub fn run(paths: &[String]) -> bool {
         println!("ok: {checked} checked");
     }
     wrong.is_empty()
+}
+
+/// What is wrong with a translation, a `.po`, or a language's words, a
+/// `.toml` in a folder `languages`: named by its language, as `es.po`.
+fn language(path: &Path) -> Vec<String> {
+    let shown = path.display();
+    let code = path
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or_default();
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) => return vec![format!("{shown}: {error}")],
+    };
+    match path.extension().is_some_and(|ending| ending == "po") {
+        true => (crate::i18n::check_po(&text, code).into_iter())
+            .map(|why| format!("{shown}: {why}"))
+            .collect(),
+        false => (crate::languages::check(code, &text).err().into_iter())
+            .map(|why| format!("{shown}: {why}"))
+            .collect(),
+    }
 }
 
 /// What is wrong with a script, as `path:line: why`.
@@ -123,6 +157,21 @@ mod tests {
         std::fs::create_dir_all(good.join(".git/objects")).unwrap();
         std::fs::write(good.join("lib/m.luau"), "return {v = 1}").unwrap();
         assert!(run(&[good.display().to_string()]));
+        // Translations and languages' words.
+        assert!(run(&["po/es.po".to_owned()]), "Muddie's own Spanish");
+        std::fs::write(
+            dir.join("xx.po"),
+            "msgid \"\"\nmsgstr \"X-Language-Name: Xx\\n\"\n\nmsgid \"Hi {0}\"\nmsgstr \"Hola\"\n",
+        )
+        .unwrap();
+        assert!(!run(&[dir.join("xx.po").display().to_string()]));
+        std::fs::create_dir_all(dir.join("languages")).unwrap();
+        std::fs::write(
+            dir.join("languages/xx.toml"),
+            "name = \"Xx\"\n[directions]\nnowhere = [\"x\"]\n",
+        )
+        .unwrap();
+        assert!(!run(&[dir.join("languages/xx.toml").display().to_string()]));
         let loose = dir.join("loose.luau");
         std::fs::write(&loose, "echo(1)").unwrap();
         assert!(run(&[loose.display().to_string()]));

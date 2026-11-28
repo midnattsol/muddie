@@ -184,23 +184,43 @@ fn versions_are_agreed_and_lines_are_bounded() {
 fn long_lists_come_in_pages_and_the_reference_in_the_language() {
     let listed: Vec<String> = (1..=450).map(|at| format!("line {at}")).collect();
     let listed = listed.join("\n");
-    let first = page(&listed, None);
+    let first = page(&listed, None, PAGE);
     assert_eq!(first.lines().count(), PAGE + 1);
     assert!(
         first.ends_with("(Lines 1 to 200 of 450: the rest from 201.)"),
         "{first}"
     );
-    let last = page(&listed, Some(401));
+    let last = page(&listed, Some(401), PAGE);
     assert!(
         last.starts_with("line 401\n") && last.ends_with("(Lines 401 to 450 of 450.)"),
         "{last}"
     );
-    assert_eq!(page("a\nb", None), "a\nb");
+    assert_eq!(page("a\nb", None, PAGE), "a\nb");
     assert_eq!(
-        page(&listed, Some(451)),
+        page(&listed, Some(451), PAGE),
         "(There are 450 lines: none from 451.)"
     );
+    // One line too long to give whole is cut, said; the next page goes on.
+    let long = format!("{}\nshort", "x".repeat(MOST_BYTES + 10));
+    let first = page(&long, None, PAGE);
+    assert!(
+        first.len() < MOST_BYTES + 200 && first.contains("goes on for 10 bytes more"),
+        "{}",
+        &first[first.len() - 120..]
+    );
+    assert!(
+        first.ends_with("the rest from 2.)"),
+        "{}",
+        &first[first.len() - 80..]
+    );
     assert!(check("rules_list", &json!({"from": 0})).is_err());
+    // What changes is marked so, what only reads is not.
+    for tool in tools().as_array().unwrap() {
+        let name = tool["name"].as_str().unwrap();
+        let reads = name.ends_with("_list") || name.ends_with("_get");
+        assert_eq!(tool["annotations"]["readOnlyHint"], reads, "{name}");
+        assert_eq!(tool["annotations"]["destructiveHint"], !reads, "{name}");
+    }
     assert!(check("rules_list", &json!({"from": 3})).is_ok());
     muddie_script::set_interface_language("es");
     assert!(

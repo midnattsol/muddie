@@ -390,9 +390,18 @@ fn install_settings(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()> {
             let json = serde_json::to_value(&value).map_err(mlua::Error::runtime)?;
             let mut state = shared.borrow_mut();
             let group = state.group();
-            state
-                .put_setting(&group, &name, json)
-                .map_err(mlua::Error::runtime)
+            let pair = (group.clone(), name.clone());
+            let told = state.settings_changed.contains(&pair);
+            (state.put_setting(&group, &name, json.clone())).map_err(mlua::Error::runtime)?;
+            // Only what changed: two sessions never send it back and forth.
+            if !told && state.settings_changed.contains(&pair) {
+                state.actions.push(Action::SettingSet {
+                    group,
+                    name,
+                    value: json,
+                });
+            }
+            Ok(())
         })?,
     )?;
     settings.set_metatable(Some(meta))?;

@@ -129,7 +129,24 @@ impl Tab {
             files.extend(profiles.init_script());
             if let Some(name) = &self.profile {
                 let own = profiles.own_scripts(name).into_iter();
-                files.extend(own.filter(|file| !crate::profile::is_module(file)));
+                let mut own: Vec<PathBuf> = own
+                    .filter(|file| !crate::profile::is_module(file))
+                    .collect();
+                // What a plugin needs runs before it.
+                let scripts = profiles.scripts_dir(name);
+                let levels = crate::plugins::levels(&self.plugins);
+                own.sort_by_key(|file| {
+                    let folder = file
+                        .strip_prefix(&scripts)
+                        .ok()
+                        .and_then(|inside| inside.components().next());
+                    let folder =
+                        folder.map(|part| part.as_os_str().to_string_lossy().to_lowercase());
+                    folder
+                        .and_then(|folder| levels.get(&folder).copied())
+                        .unwrap_or_default()
+                });
+                files.extend(own);
             }
         }
         files.extend(self.extra_scripts.iter().cloned());
@@ -332,6 +349,9 @@ impl Tab {
                 Action::Reading(reading) => self.voice.set_muted(!reading),
                 // The palette lists them: worked out again.
                 Action::MapActions => self.palette.cache = None,
+                Action::SettingSet { group, name, value } => {
+                    self.settings_set.push((group, name, value))
+                }
                 Action::Panel { name, text } => self.show_in_panel(&name, text.as_deref()),
                 Action::PanelAdd { name, text } => self.add_text_to_panel(&name, &text),
                 Action::ToPanel(name) => self.add_dispatched_to_panel(&name),

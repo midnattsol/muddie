@@ -145,6 +145,16 @@ fn general_settings(ui: &mut Ui, settings: &mut Settings, languages: &[(String, 
                 "An AI can change the settings, keys, rules, scripts and plugins through muddie --mcp, from this computer only. Each change is said.",
             )),
         );
+        if settings.ai_setup {
+            widgets::switch_setting(
+                ui,
+                &mut settings.ai_only_looks,
+                tr("Only let it look"),
+                Some(tr(
+                    "The AI reads your settings, rules, scripts and plugins, and changes nothing.",
+                )),
+            );
+        }
         widgets::switch_setting(
             ui,
             &mut settings.update_muddie,

@@ -109,6 +109,11 @@ impl Tab {
 
     /// Whether the session wrote its profile since this was last asked:
     /// a plugin switched from a command, say.
+    /// The settings its scripts set since it was last asked.
+    pub fn take_settings_set(&mut self) -> Vec<(String, String, serde_json::Value)> {
+        std::mem::take(&mut self.settings_set)
+    }
+
     pub fn take_profile_written(&mut self) -> bool {
         std::mem::take(&mut self.profile_written)
     }

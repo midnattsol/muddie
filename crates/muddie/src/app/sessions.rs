@@ -4,6 +4,18 @@
 use super::*;
 
 impl App {
+    /// Opens another session, which is shown: as the player does.
+    #[cfg(test)]
+    pub fn open_session(&mut self) {
+        let ctx = self.ctx.clone();
+        self.new_tab(&ctx);
+    }
+
+    #[cfg(test)]
+    pub fn tabs_mut(&mut self) -> &mut [Tab] {
+        &mut self.tabs
+    }
+
     pub(super) fn new_tab(&mut self, ctx: &egui::Context) {
         let startup = Startup {
             profiles: self.profiles.clone(),

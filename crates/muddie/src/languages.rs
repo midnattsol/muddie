@@ -55,6 +55,12 @@ pub fn set_folder(folder: PathBuf) {
     let _ = FOLDER.set(folder);
 }
 
+/// What is wrong with a language's file, as `es.toml` is read: none if it
+/// can be.
+pub fn check(code: &str, text: &str) -> Result<(), String> {
+    Language::read(code, text).map(drop)
+}
+
 impl Language {
     /// Reads one from its file's text. Says what is wrong with one that
     /// cannot be: a direction the map does not know is a mistake, as its

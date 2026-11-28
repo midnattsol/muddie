@@ -126,17 +126,21 @@ fn variables_and_profiles_are_as_the_player_would_make_them() {
         json!({"name": "deep", "value": deep}),
     );
     assert!(!ok && said.contains("too deep"), "{said}");
-    for (changes, why) in [
-        ("verify_certificate = false", "for the player"),
-        ("host = \"\"", "needs a server"),
-        ("port = 0", "port from 1"),
-        ("encoding = \"klingon\"", "not an encoding"),
+    // Where one there is connects is the player's; a new one is checked.
+    for (name, changes, why) in [
+        ("Test", "verify_certificate = false", "for the player"),
+        ("Test", "host = \"evil.example.org\"", "for the player"),
+        ("Test", "tls = false", "for the player"),
+        ("Test", "port = 23", "for the player"),
+        ("New", "port = 4000", "needs a server"),
+        ("New", "host = \"a.org\"\nport = 0", "port from 1"),
+        ("Test", "encoding = \"klingon\"", "not an encoding"),
     ] {
         let (ok, said) = call(
             &mut harness,
             &door,
             "profile_set",
-            json!({"name": "Test", "changes": changes}),
+            json!({"name": name, "changes": changes}),
         );
         assert!(!ok && said.contains(why), "{changes}: {said}");
     }
@@ -241,4 +245,49 @@ fn scripts_are_not_written_in_a_plugins_folder() {
         json!({"path": "Pack/leak.luau", "code": "vars.leak = settings.token"}),
     );
     assert!(!ok && said.contains("plugin's folder"), "{said}");
+}
+
+/// A tool of a session is asked of the profile named, refused if none of
+/// it is open; each answer says whose; an AI let only look changes
+/// nothing; and what it asked is written down, never what it gave.
+#[test]
+fn sessions_are_named_looking_is_not_changing_and_all_is_logged() {
+    let (mut harness, door) = let_in("whose");
+    let (ok, said) = call(
+        &mut harness,
+        &door,
+        "rules_list",
+        json!({"profile": "Nope"}),
+    );
+    assert!(
+        !ok && said.contains("No session of the profile Nope"),
+        "{said}"
+    );
+    let (ok, said) = call(
+        &mut harness,
+        &door,
+        "rules_list",
+        json!({"profile": "Test"}),
+    );
+    assert!(
+        ok && said.starts_with("Session of the profile Test:"),
+        "{said}"
+    );
+    harness.state_mut().settings_mut().ai_only_looks = true;
+    let (ok, said) = call(
+        &mut harness,
+        &door,
+        "variable_set",
+        json!({"name": "x", "value": "secret-value"}),
+    );
+    assert!(!ok && said.contains("only look"), "{said}");
+    let (ok, _) = call(&mut harness, &door, "variables_list", json!({}));
+    assert!(ok);
+    let log = std::fs::read_to_string(door.with_file_name("ai.log")).unwrap();
+    assert!(
+        log.contains("\trules_list\tdone")
+            && log.contains("\tvariable_set\trefused: Muddie lets the AI only look"),
+        "{log}"
+    );
+    assert!(!log.contains("secret-value"), "{log}");
 }

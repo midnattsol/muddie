@@ -25,7 +25,8 @@ Model Context Protocol: Claude Desktop, Claude Code y muchas otras.
 
 Está apagado hasta que lo enciendas. En Muddie, abre **Ajustes** (Ctrl+coma,
 Cmd+coma en Mac), ve a **General** y activa **Dejar que una IA configure
-Muddie**. Apágalo igual cuando quieras.
+Muddie**. Apágalo igual cuando quieras. Debajo, **Que solo mire** deja que la
+IA lea tus ajustes, reglas, scripts y plugins, sin cambiar nada.
 
 Muddie solo escucha mientras está abierto y el interruptor encendido.
 
@@ -98,7 +99,18 @@ la sesión que tienes en pantalla, en su perfil.
   atajo no puede tener, reglas que no se pueden leer y scripts que no compilan
   se rechazan, diciendo por qué, y no cambia nada.
 - **Dicho en voz alta.** Cada cambio te lo dice, como "Una IA ha cambiado las
-  reglas: macro Sur.", y queda entre los mensajes de la campana.
+  reglas: macro Sur.", y queda entre los mensajes de la campana. Todo lo que
+  pide la IA, hecho o rechazado, queda apuntado en `ai.log`, junto a los
+  ajustes de Muddie: cuándo y qué herramienta, nunca lo que dio.
+- **En la sesión que quieres.** Lo que es de una sesión se hace en la que
+  está en pantalla, o en la del perfil que nombre la IA; cada respuesta dice
+  de cuál es.
+- **Adónde conecta un perfil sigue siendo cosa tuya.** La IA no puede
+  cambiar el servidor, el puerto ni el cifrado de un perfil que ya tienes,
+  que es adonde va su contraseña.
+- **La llave lo es todo.** Muddie deja una llave en tu carpeta de
+  configuración para el ayudante; quien la tenga puede hacer todo lo que hace
+  la IA. Que esa carpeta sea solo tuya.
 - **Solo tú le das paso.** La IA no puede encenderse a sí misma, ni ver tus
   contraseñas, que guarda el sistema, ni los secretos que te pide un plugin,
   como un token: solo sabe si diste uno, y no puede cambiarlo.

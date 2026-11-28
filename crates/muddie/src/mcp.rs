@@ -18,14 +18,33 @@ pub mod listen;
 /// do each thing, named alike: `things_list`, `thing_get`, `thing_set`,
 /// `thing_remove`.
 pub fn tools() -> Value {
-    Value::Array([of_muddie(), of_rules(), of_session()].concat())
+    Value::Array(
+        [
+            of_muddie(),
+            in_session(of_rules()),
+            in_session(of_session()),
+        ]
+        .concat(),
+    )
+}
+
+/// Tools of a session, each told which by its profile, or the one on
+/// screen: a session switched to while it was asked is not the one used.
+fn in_session(mut tools: Vec<Value>) -> Vec<Value> {
+    let profile = text(
+        "the profile of the session to use, as profiles_list names it; none for the session on screen",
+    );
+    for tool in &mut tools {
+        tool["inputSchema"]["properties"]["profile"] = profile.clone();
+    }
+    tools
 }
 
 /// A tool as MCP lists it: what it only reads, and what takes away.
 fn tool(name: &str, about: &str, mut properties: Value, required: &[&str]) -> Value {
     // A list may be long: it is given a page at a time.
     if name.ends_with("_list") {
-        let from = json!({"type": "integer", "description": format!("the line to start from, 1 the first; a page is {PAGE} lines")});
+        let from = json!({"type": "integer", "description": format!("the line to start from, 1 the first; a page is {PAGE} lines, or 48 KB")});
         properties["from"] = from;
     }
     let input = json!({
@@ -37,7 +56,8 @@ fn tool(name: &str, about: &str, mut properties: Value, required: &[&str]) -> Va
     let reads = name.ends_with("_list") || name.ends_with("_get");
     let annotations = json!({
         "readOnlyHint": reads,
-        "destructiveHint": name.ends_with("_remove"),
+        // What changes may change what was there: only reading is not.
+        "destructiveHint": !reads,
         "openWorldHint": name == "luau_run",
     });
     json!({"name": name, "description": about, "inputSchema": input, "annotations": annotations})
@@ -108,7 +128,7 @@ fn of_muddie() -> Vec<Value> {
         tool(
             "reference_get",
             "The reference of this Muddie, as it is installed, in the player's language if it is written in it: scripting, the whole Luau API; types, its definitions; plugins, how to make one. Read it before writing rules or scripts.",
-            json!({"part": {"type": "string", "enum": ["scripting", "types", "plugins"], "description": "which part"}}),
+            json!({"part": {"type": "string", "enum": ["scripting", "types", "plugins"], "description": "which part"}, "from": {"type": "integer", "description": "the line to start from, 1 the first; a page is 800 lines, or 48 KB"}}),
             &["part"],
         ),
         tool(
@@ -263,37 +283,51 @@ fn of_session() -> Vec<Value> {
 /// How many lines of a list are given at once.
 pub const PAGE: usize = 200;
 
-/// The page of `listed` that starts at the line `from`, and where the next
-/// starts, if there is more.
-pub fn page(listed: &str, from: Option<u64>) -> String {
-    let lines: Vec<&str> = listed.lines().collect();
+/// How much a page may weigh, in bytes, however few its lines.
+pub const MOST_BYTES: usize = 48 * 1024;
+
+/// The page of `listed` that starts at the line `from`, of `lines` lines
+/// at most and no more than [`MOST_BYTES`]; a line longer than that cut,
+/// said; and where the next starts, if there is more.
+pub fn page(listed: &str, from: Option<u64>, lines: usize) -> String {
+    let all: Vec<&str> = listed.lines().collect();
     let start = (from.unwrap_or(1) as usize).saturating_sub(1);
-    if start == 0 && lines.len() <= PAGE {
+    if start == 0 && all.len() <= lines && listed.len() <= MOST_BYTES {
         return listed.to_owned();
     }
-    if start >= lines.len() {
-        return format!(
-            "(There are {} lines: none from {}.)",
-            lines.len(),
-            start + 1
-        );
+    if start >= all.len() {
+        return format!("(There are {} lines: none from {}.)", all.len(), start + 1);
     }
-    let shown: Vec<&str> = lines.iter().skip(start).take(PAGE).copied().collect();
+    let (mut shown, mut weight) = (Vec::new(), 0);
+    for line in all.iter().skip(start).take(lines) {
+        if !shown.is_empty() && weight + line.len() > MOST_BYTES {
+            break;
+        }
+        let mut cut = (*line).to_owned();
+        if cut.len() > MOST_BYTES {
+            let mut end = MOST_BYTES;
+            while !cut.is_char_boundary(end) {
+                end -= 1;
+            }
+            cut.truncate(end);
+            cut += &format!(
+                " (cut here: the line goes on for {} bytes more)",
+                line.len() - end
+            );
+        }
+        weight += cut.len() + 1;
+        shown.push(cut);
+    }
     let next = start + shown.len();
     let mut paged = shown.join("\n");
-    paged += &match next < lines.len() {
+    paged += &match next < all.len() {
         true => format!(
             "\n(Lines {} to {next} of {}: the rest from {}.)",
             start + 1,
-            lines.len(),
+            all.len(),
             next + 1
         ),
-        false => format!(
-            "\n(Lines {} to {} of {}.)",
-            (start + 1).min(lines.len()),
-            lines.len(),
-            lines.len()
-        ),
+        false => format!("\n(Lines {} to {} of {}.)", start + 1, all.len(), all.len()),
     };
     paged
 }

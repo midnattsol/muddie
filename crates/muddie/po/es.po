@@ -3438,3 +3438,9 @@ msgstr "Olvidar"
 #, python-brace-format
 msgid "it needs {0}, which cannot run: {1}"
 msgstr "necesita {0}, que no puede funcionar: {1}"
+
+msgid "Only let it look"
+msgstr "Que solo mire"
+
+msgid "The AI reads your settings, rules, scripts and plugins, and changes nothing."
+msgstr "La IA lee tus ajustes, reglas, scripts y plugins, y no cambia nada."

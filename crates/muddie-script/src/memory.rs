@@ -49,11 +49,6 @@ impl Engine {
         name: &str,
         value: Option<serde_json::Value>,
     ) -> Result<(), String> {
-        if name.is_empty() || name.chars().any(char::is_whitespace) {
-            return Err(format!(
-                "\"{name}\" is not a name a variable can have: a word, as hp_max"
-            ));
-        }
         if value.as_ref().is_some_and(|value| deeper_than(value, 64)) {
             return Err("a value too deep cannot be kept".to_owned());
         }
@@ -122,4 +117,39 @@ fn deeper_than(value: &serde_json::Value, most: usize) -> bool {
         _ => return false,
     };
     most == 0 || inner.into_iter().any(|inner| deeper_than(inner, most - 1))
+}
+
+impl State {
+    /// Sets a variable, or forgets it given none, the one way it is done,
+    /// by a script, a rule, the editor or an AI: if that changes it, it is
+    /// saved, and its handlers are to be told; set to what it was, nothing
+    /// happens.
+    pub(super) fn set_var(
+        &mut self,
+        name: &str,
+        value: Option<serde_json::Value>,
+    ) -> Result<(), String> {
+        // However it is set: by a script, a rule or an AI.
+        if name.is_empty() || name.chars().any(char::is_whitespace) {
+            return Err(format!(
+                "\"{name}\" is not a name a variable can have: a word, as hp_max"
+            ));
+        }
+        if self.memory.get(name) == value.as_ref() {
+            return Ok(());
+        }
+        match value {
+            Some(value) => drop(self.memory.insert(name.to_owned(), value)),
+            None => drop(self.memory.remove(name)),
+        }
+        self.var_changed(name);
+        self.save_memory()
+    }
+
+    /// Notes that a variable changed, for its handlers to be told.
+    pub(super) fn var_changed(&mut self, name: &str) {
+        if !self.vars_changed.iter().any(|known| known == name) {
+            self.vars_changed.push(name.to_owned());
+        }
+    }
 }

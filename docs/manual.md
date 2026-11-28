@@ -871,8 +871,9 @@ its pages; each profile's are in the Profiles window. A row says what it
 is at the left, with what it does under it when that needs saying, and has
 its control at the right.
 
-- **General**: the language, the interface scale, and whether official
-  plugins are updated automatically.
+- **General**: the language, the interface scale, whether official
+  plugins are updated automatically, and whether an AI may set Muddie up,
+  or only look (see [Setting Muddie up with an AI](ai.md)).
 - **Appearance**: the theme (Dark, Graphite, Mocha, Dusk, Tokyo Night, Nord,
   Light, High contrast), and for the text of the MUD its colours, its font
   (MesloLGS NF unless another is chosen: JetBrains Mono, which also comes
@@ -907,4 +908,6 @@ catalogues: to add a language, copy `po/muddie.pot` from the sources to
 `<language code>.po` (`fr.po`, `pt_BR.po`), translate it with any gettext
 editor such as Poedit, and put it in the `locale` folder of the configuration
 (`~/.config/muddie/locale`). It then appears among the languages. A file there
-also replaces a built-in translation of the same code.
+also replaces a built-in translation of the same code. `muddie --check fr.po`
+says what is wrong with one before you use it: a missing language name, or a
+translation whose `{0}` and the like are not those of the English.

@@ -113,3 +113,26 @@ fn what_is_needed_must_run_and_is_put_right_on_loading() {
     );
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// What a plugin needs runs before it, whatever their names.
+#[test]
+fn what_is_needed_runs_first() {
+    let dir = std::env::temp_dir().join(format!("muddie-depends-order-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let profiles = Profiles::at(dir.clone());
+    put(&profiles, "zeta", "");
+    put(&profiles, "alpha", "depends = [\"zeta\"]\n");
+    let saved = Profile {
+        plugins_on: vec!["alpha".into(), "zeta".into()],
+        ..Default::default()
+    };
+    profiles.save("P", &saved).unwrap();
+    let mut harness = window(Some(profiles.clone()));
+    let tab = harness.state_mut().tab_mut();
+    assert!(tab.select_profile(Some("P".into())));
+    tab.restart_scripts();
+    let said = output_lines(tab);
+    let at = |name: &str| said.iter().rposition(|line| line == name).unwrap();
+    assert!(at("zeta runs") < at("alpha runs"), "{said:?}");
+    let _ = std::fs::remove_dir_all(dir);
+}

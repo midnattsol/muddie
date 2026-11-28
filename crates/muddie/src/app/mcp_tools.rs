@@ -12,7 +12,11 @@ use crate::mcp::listen::{Asked, Listening};
 /// Settings an AI neither sees nor sets: the keys of shortcuts, which have
 /// tools of their own; whether an AI may set Muddie up, which the player
 /// alone decides; and how the window was left.
-const NOT_SETTINGS: [(&str, &str); 5] = [
+const NOT_SETTINGS: [(&str, &str); 6] = [
+    (
+        "ai_only_looks",
+        "Only the player chooses whether an AI may only look.",
+    ),
     (
         "shortcuts",
         "The keys of shortcuts are set with shortcut_set.",
@@ -63,12 +67,19 @@ impl App {
             if std::time::Instant::now() > one.until {
                 continue;
             }
-            let answer = (self.do_asked(&one.tool, &one.arguments)).map(|said| {
-                match one.tool.ends_with("_list") {
-                    true => crate::mcp::page(&said, one.arguments["from"].as_u64()),
-                    false => said,
-                }
-            });
+            let from = one.arguments["from"].as_u64();
+            // Lists, and the reference, a page at a time.
+            let answer =
+                (self.do_asked(&one.tool, &one.arguments)).map(|said| match one.tool.as_str() {
+                    list if list.ends_with("_list") => {
+                        crate::mcp::page(&said, from, crate::mcp::PAGE)
+                    }
+                    "reference_get" => crate::mcp::page(&said, from, 800),
+                    _ => said,
+                });
+            if let Some(profiles) = &self.profiles {
+                log_asked(profiles.folder(), &one.tool, &answer);
+            }
             let _ = one.answer.send(answer);
         }
     }
@@ -92,6 +103,10 @@ impl App {
     /// Does one thing asked: what came of it, or why not.
     fn do_asked(&mut self, tool: &str, arguments: &Value) -> Result<String, String> {
         crate::mcp::check(tool, arguments)?;
+        let reads = tool.ends_with("_list") || tool.ends_with("_get");
+        if self.settings.ai_only_looks && !reads {
+            return Err("Muddie lets the AI only look, not change anything: the player chooses that in Settings, General.".to_owned());
+        }
         let text = |name: &str| -> Result<String, String> {
             (arguments[name].as_str())
                 .map(str::to_owned)
@@ -116,7 +131,8 @@ impl App {
             "profile_set" => self.change_profile(&text("name")?, &text("changes")?),
             "plugin_setting_set" => {
                 let (plugin, setting) = (text("name")?, text("setting")?);
-                self.set_plugin_setting(&plugin, &setting, arguments["value"].clone())
+                let at = self.session_asked(arguments)?;
+                self.set_plugin_setting(at, &plugin, &setting, arguments["value"].clone())
             }
             _ => self.do_in_session(tool, arguments, folder),
         }
@@ -129,25 +145,33 @@ impl App {
         arguments: &Value,
         folder: &str,
     ) -> Result<String, String> {
-        let tab = &mut self.tabs[self.active];
-        // What changes a session says whose it is: the one on screen may
+        let at = self.session_asked(arguments)?;
+        let tab = &mut self.tabs[at];
+        // Each answer says whose session it is of: the one on screen may
         // not be the one the AI thinks.
         let whose = match tab.profile_name() {
-            Some(profile) => format!(" (Profile {profile}.)"),
-            None => " (A session with no profile.)".to_owned(),
+            Some(profile) => format!("Session of the profile {profile}:\n"),
+            None => "Session with no profile:\n".to_owned(),
         };
-        let changes = [
-            "rule_set",
-            "rule_remove",
-            "script_set",
-            "variable_set",
-            "plugin_set",
-            "luau_run",
-        ];
+        // But what is read to be written back, as it is.
         let done = Self::session_tool(tab, tool, arguments, folder);
-        match changes.contains(&tool) {
-            true => done.map(|said| said + &whose),
-            false => done,
+        match ["script_get", "rule_get"].contains(&tool) {
+            true => done,
+            false => done.map(|said| whose + &said),
+        }
+    }
+
+    /// The session a tool is asked of: that of the profile it names, the
+    /// one on screen first, or else the one on screen.
+    fn session_asked(&self, arguments: &Value) -> Result<usize, String> {
+        let Some(profile) = arguments["profile"].as_str() else {
+            return Ok(self.active);
+        };
+        let of = |tab: &crate::tab::Tab| tab.profile_name() == Some(profile);
+        match of(&self.tabs[self.active]) {
+            true => Ok(self.active),
+            false => (self.tabs.iter().position(of))
+                .ok_or_else(|| format!("No session of the profile {profile} is open.")),
         }
     }
 
@@ -237,6 +261,30 @@ impl App {
             true => format!("{name} has no keys now."),
             false => format!("{name}: {}.", kept.join(", ")),
         })
+    }
+}
+
+/// Writes down what an AI asked, a line each, in `ai.log` beside the
+/// settings: when, which tool, and whether it was done or why not; never
+/// what it was given, which may be code or a value. Kept to a megabyte,
+/// the one before beside it.
+fn log_asked(folder: &std::path::Path, tool: &str, answer: &Result<String, String>) {
+    use std::io::Write;
+    let log = folder.join("ai.log");
+    if std::fs::metadata(&log).is_ok_and(|meta| meta.len() > 1 << 20) {
+        let _ = std::fs::rename(&log, folder.join("ai.log.1"));
+    }
+    let when = jiff::ZonedDateTime::now().strftime("%Y-%m-%d %H:%M:%S");
+    let came = match answer {
+        Ok(_) => "done".to_owned(),
+        Err(why) => format!("refused: {}", why.lines().next().unwrap_or_default()),
+    };
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&log);
+    if let Ok(mut file) = file {
+        let _ = writeln!(file, "{when}\t{tool}\t{came}");
     }
 }
 
@@ -359,6 +407,20 @@ impl App {
         }
         // Trusting a server whose certificate says it is another is the
         // player's to choose, as letting an AI in is.
+        // Where a profile connects is the player's to change: else its
+        // password could be sent elsewhere. A new one has none yet.
+        if let Some(key) = (!made)
+            .then(|| {
+                ["host", "port", "tls"]
+                    .into_iter()
+                    .find(|key| changes.contains_key(*key))
+            })
+            .flatten()
+        {
+            return Err(format!(
+                "Where the profile {name} connects, its {key}, is for the player to change, in the profile: its password goes there."
+            ));
+        }
         if changes.contains_key("verify_certificate") {
             return Err("Whether to check the server's certificate is for the player to choose, in the profile.".to_owned());
         }
@@ -386,11 +448,12 @@ impl App {
     /// in every session of the profile on screen, checked, and said.
     fn set_plugin_setting(
         &mut self,
+        at: usize,
         plugin: &str,
         setting: &str,
         value: Value,
     ) -> Result<String, String> {
-        let tab = &self.tabs[self.active];
+        let tab = &self.tabs[at];
         let group = (tab.plugin(plugin).map(|found| found.folder().to_owned()))
             .ok_or_else(|| format!("There is no plugin {plugin}."))?;
         let profile = (tab.profile_name().map(str::to_owned))

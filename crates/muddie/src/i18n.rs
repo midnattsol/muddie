@@ -270,6 +270,41 @@ fn finish_entry(
     *has_plural = false;
 }
 
+/// What is wrong with a translation, the `.po` of the language `code`:
+/// without the name it calls itself, or a text whose `{0}` and the like
+/// are not those of the English it translates, as each would show wrong.
+pub fn check_po(text: &str, code: &str) -> Vec<String> {
+    let catalogue = parse(text, code);
+    let mut wrong = Vec::new();
+    if catalogue.name.trim().is_empty() {
+        wrong.push("it says no X-Language-Name, the name the language calls itself".to_owned());
+    }
+    let holes = |text: &str| {
+        let mut found: Vec<String> = Vec::new();
+        let mut rest = text;
+        while let Some(at) = rest.find('{') {
+            let Some(end) = rest[at..].find('}') else {
+                break;
+            };
+            found.push(rest[at..at + end + 1].to_owned());
+            rest = &rest[at + end + 1..];
+        }
+        found.sort();
+        found
+    };
+    let mut ids: Vec<&String> = catalogue.texts.keys().collect();
+    ids.sort();
+    for id in ids {
+        let said = catalogue.texts[id];
+        if !said.is_empty() && holes(id) != holes(said) {
+            wrong.push(format!(
+                "{id:?}: its translation has not the same places: {said:?}"
+            ));
+        }
+    }
+    wrong
+}
+
 /// Reads a `.po` file.
 fn parse(text: &str, code: &str) -> Catalogue {
     let mut catalogue = Catalogue {

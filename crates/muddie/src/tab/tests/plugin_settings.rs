@@ -277,3 +277,52 @@ echo("token=" .. settings.token)
     );
     std::fs::remove_dir_all(profiles.official_dir().parent().unwrap()).unwrap();
 }
+
+/// What a plugin's script sets of its settings, a secret too, the other
+/// sessions of the profile take.
+#[test]
+fn what_a_script_sets_reaches_every_session_of_the_profile() {
+    let profiles = temp("shared");
+    let script = r#"
+settings.define("token", {kind = "secret", label = "Token"})
+settings.define("mode", {kind = "choice", default = "a", label = "Mode",
+    choices = {{value = "a", label = "A"}, {value = "b", label = "B"}}})
+on("emit", "pack:set", function() settings.token = "abc"; settings.mode = "b" end)
+on("setting", "token", function(token) echo("token=" .. token) end)
+"#;
+    let files = Files::from([
+        (
+            "plugin.toml".to_owned(),
+            b"name = \"Pack\"\ndefault_on = true\napi = 1\n".to_vec(),
+        ),
+        ("Pack.luau".to_owned(), script.as_bytes().to_vec()),
+    ]);
+    store::put(&profiles.official_dir(), "pack", &files).unwrap();
+    profiles.save("P", &Profile::default()).unwrap();
+    let mut harness = window(Some(profiles.clone()));
+    assert!(
+        harness
+            .state_mut()
+            .tab_mut()
+            .select_profile(Some("P".into()))
+    );
+    harness.state_mut().open_session();
+    assert!(
+        harness
+            .state_mut()
+            .tab_mut()
+            .select_profile(Some("P".into()))
+    );
+    harness.run_steps(2);
+    harness.state_mut().tabs_mut()[0].run_luau(r#"emit("pack:set", true)"#);
+    harness.run_steps(3);
+    let other = &mut harness.state_mut().tabs_mut()[1];
+    assert!(
+        output_lines(other).iter().any(|line| line == "token=abc"),
+        "{:?}",
+        output_lines(other)
+    );
+    let told = other.plugin_text("Pack").unwrap();
+    assert!(told.contains("mode: Mode = \"b\""), "{told}");
+    std::fs::remove_dir_all(profiles.official_dir().parent().unwrap()).unwrap();
+}

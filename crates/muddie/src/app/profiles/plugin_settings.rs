@@ -167,6 +167,31 @@ impl App {
         }
     }
 
+    /// What the scripts of a session set of their plugins' settings, each
+    /// other session of its profile takes: one setting, the same in all.
+    pub(crate) fn share_settings_set(&mut self) {
+        let mut set = Vec::new();
+        let sessions = self.tabs.iter_mut().chain(self.profile_session.as_mut());
+        for (at, tab) in sessions.enumerate() {
+            let changed = tab.take_settings_set();
+            if let (Some(profile), false) = (tab.profile_name(), changed.is_empty()) {
+                set.push((at, profile.to_owned(), changed));
+            }
+        }
+        for (from, profile, changed) in set {
+            let sessions = self.tabs.iter_mut().chain(self.profile_session.as_mut());
+            for (at, tab) in sessions.enumerate() {
+                if at == from || !tab.uses_profile(&profile) {
+                    continue;
+                }
+                for (group, name, value) in &changed {
+                    // One that does not run that plugin has nothing to take.
+                    let _ = tab.change_plugin_setting(group, name, value.clone());
+                }
+            }
+        }
+    }
+
     /// Changes one setting a plugin declared, in every session of
     /// `profile`, as the player or an AI chooses: the one way it is done.
     pub(crate) fn change_plugin_setting(

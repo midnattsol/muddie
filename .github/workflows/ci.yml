@@ -1,8 +1,8 @@
 name: CI
 
 # Formatting, lints, the tests on each system and the dependencies, when
-# something they check changes: a change to the manual or the README runs
-# none of it. When it passes on main, release.yml runs; a release itself
+# something they check changes, the documents too, which the tests read: a
+# change to the README runs none of it. When it passes on main, release.yml runs; a release itself
 # is not tried again.
 on:
   push:
@@ -10,6 +10,7 @@ on:
     paths: &checked
       - 'crates/**'
       - 'examples/**'
+      - 'docs/**'
       - 'assets/**'
       - 'Cargo.toml'
       - 'Cargo.lock'

@@ -182,6 +182,9 @@ pub struct Tab {
     prefs: crate::profile::SessionPrefs,
     /// The session wrote its profile, for the settings to read it again.
     profile_written: bool,
+    /// The settings its scripts set since the window last took them, for
+    /// the other sessions of the profile.
+    settings_set: Vec<(String, String, serde_json::Value)>,
     /// Where and how the session connected, to tell when the profile's
     /// fields say otherwise and connecting again would apply them.
     connected_with: Option<String>,
@@ -393,6 +396,7 @@ impl Tab {
             reconnect_wanted: false,
             prefs: crate::profile::SessionPrefs::default(),
             profile_written: false,
+            settings_set: Vec::new(),
             connected_with: None,
             messages: messages::Messages::default(),
             app_request: None,
