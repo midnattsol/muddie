@@ -104,7 +104,7 @@ fn choose(state: &Rc<RefCell<State>>, name: &str, value: Value) -> mlua::Result<
         other => {
             let kind = match other {
                 Value::Integer(_) | Value::Number(_) => "number",
-                other => other.type_name(),
+                other => crate::api::kind_of(&other),
             };
             return Err(mlua::Error::runtime(format!(
                 "shortcuts.{name} is a key, a list of keys, false for none or nil, not {kind}"

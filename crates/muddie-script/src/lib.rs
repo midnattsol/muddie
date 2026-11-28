@@ -52,7 +52,7 @@ pub struct OfferedTool {
     /// Whether it is of the map, offered in its menu too.
     pub on_map: bool,
 }
-use api::{AfterText, Stopped, aloud_of, install_api, only, texts_of};
+use api::{AfterText, Stopped, aloud_of, flag, install_api, only, texts_of};
 pub use api::{CheckKeys, KnownShortcut, in_interface_language, set_interface_language};
 use convert::*;
 use line::{Given, Looked, Text};

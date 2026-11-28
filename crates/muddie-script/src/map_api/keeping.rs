@@ -131,11 +131,11 @@ fn offering(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<Function> {
                 ));
             }
             let checked = match &options {
-                Some(options) => options.get::<Option<bool>>("checked")?,
+                Some(options) => flag(Some(options), "checked")?,
                 None => None,
             };
             let on_map = match &options {
-                Some(options) => options.get::<Option<bool>>("map")?.unwrap_or(false),
+                Some(options) => flag(Some(options), "map")?.unwrap_or(false),
                 None => false,
             };
             let mut state = shared.borrow_mut();

@@ -26,8 +26,8 @@ fn install_triggers_and_aliases(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::
                     let belongs = belongs(options.as_ref())?;
                     let (once, prompt) = match &options {
                         Some(options) => (
-                            options.get::<Option<bool>>("once")?.unwrap_or(false),
-                            options.get::<Option<bool>>("prompt")?,
+                            flag(Some(options), "once")?.unwrap_or(false),
+                            flag(Some(options), "prompt")?,
                         ),
                         None => (false, None),
                     };
@@ -74,6 +74,33 @@ pub(crate) fn only(options: Option<&Table>, known: &[&str]) -> mlua::Result<()> 
         }
     }
     Ok(())
+}
+
+/// What a value is, as the author of a script names it: a whole number
+/// is a number too.
+pub(crate) fn kind_of(value: &Value) -> &'static str {
+    match value {
+        Value::Integer(_) | Value::Number(_) => "number",
+        Value::String(_) => "text",
+        Value::Boolean(_) => "true or false",
+        other => other.type_name(),
+    }
+}
+
+/// The option `key` of `options`, which is true or false, or not given:
+/// anything else is a mistake, not taken for true.
+pub(crate) fn flag(options: Option<&Table>, key: &str) -> mlua::Result<Option<bool>> {
+    let Some(options) = options else {
+        return Ok(None);
+    };
+    match options.get::<Value>(key)? {
+        Value::Nil => Ok(None),
+        Value::Boolean(on) => Ok(Some(on)),
+        other => Err(mlua::Error::runtime(format!(
+            "{key} is true or false, not {}",
+            crate::api::kind_of(&other)
+        ))),
+    }
 }
 
 /// What `options` say a thing is switched by: its `place`, a folder and

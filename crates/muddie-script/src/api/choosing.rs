@@ -82,7 +82,7 @@ fn item_of(item: Value) -> mlua::Result<(String, String)> {
         )),
         other => Err(mlua::Error::runtime(format!(
             "an item to choose is a text, or {{text = ..., about = ...}}, not {}",
-            other.type_name()
+            crate::api::kind_of(&other)
         ))),
     }
 }

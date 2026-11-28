@@ -93,7 +93,7 @@ impl ExitOptions {
         only(Some(&options), &["to", "cost", "blocked", "command"])?;
         Ok(Self {
             cost: options.get("cost")?,
-            blocked: options.get("blocked")?,
+            blocked: crate::api::flag(Some(&options), "blocked")?,
             command: options.get("command")?,
         })
     }

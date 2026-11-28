@@ -26,7 +26,7 @@ pub(super) fn install_finding(lua: &Lua, map: &Rc<RefCell<Map>>, api: &Table) ->
         lua.create_function(move |_, (text, options): (String, Option<Table>)| {
             only(options.as_ref(), &["exact"])?;
             let exact = match options {
-                Some(options) => options.get::<Option<bool>>("exact")?.unwrap_or(false),
+                Some(options) => flag(Some(&options), "exact")?.unwrap_or(false),
                 None => false,
             };
             let world = world.borrow();
@@ -163,7 +163,7 @@ impl RoomEdit {
                 }
                 other => Err(mlua::Error::runtime(format!(
                     "a room's shape is a name, or false for the map's, not {}",
-                    other.type_name()
+                    crate::api::kind_of(&other)
                 ))),
             }
         };
@@ -176,7 +176,7 @@ impl RoomEdit {
             Value::String(text) => Ok(text.to_str()?.to_owned()),
             other => Err(mlua::Error::runtime(format!(
                 "a room's symbol is a text, or false for none, not {}",
-                other.type_name()
+                crate::api::kind_of(&other)
             ))),
         };
         Ok(Self {
@@ -187,7 +187,7 @@ impl RoomEdit {
                 Some(_) => options.get("cost")?,
                 None => None,
             },
-            avoid: options.get("avoid")?,
+            avoid: crate::api::flag(Some(options), "avoid")?,
             colour: given("colour")?.map(colour).transpose()?,
             shape: given("shape")?.map(shape).transpose()?,
             symbol: given("symbol")?.map(symbol).transpose()?,

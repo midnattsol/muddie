@@ -23,7 +23,7 @@ pub(crate) fn aloud_of(options: Option<&Table>, of_gauge: bool) -> mlua::Result<
     };
     Ok(Aloud {
         how,
-        always: options.get::<Option<bool>>("always")?.unwrap_or_default(),
+        always: flag(Some(options), "always")?.unwrap_or_default(),
     })
 }
 

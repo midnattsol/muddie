@@ -126,7 +126,7 @@ fn set_reading(state: &Rc<RefCell<State>>, value: &Value) -> mlua::Result<()> {
         other => {
             return Err(mlua::Error::runtime(format!(
                 "session.game_aloud is true or false, not {}",
-                other.type_name()
+                crate::api::kind_of(other)
             )));
         }
     };
@@ -149,7 +149,7 @@ fn set_separator(state: &Rc<RefCell<State>>, separator: Value) -> mlua::Result<(
         other => {
             return Err(mlua::Error::runtime(format!(
                 "session.separator is a text, or false for none, not {}",
-                other.type_name()
+                crate::api::kind_of(&other)
             )));
         }
     };

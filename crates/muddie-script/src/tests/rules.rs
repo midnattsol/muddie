@@ -446,6 +446,32 @@ fn what_is_not_understood_is_said() {
             r#"gauges.set("G", {value = 1, max = 2, steps = {{under = 3, color = "red"}}})"#,
             "no option color",
         ),
+        // What is true or false takes nothing else for true.
+        (
+            r#"trigger("x", function() end, {once = "no"})"#,
+            "once is true or false, not text",
+        ),
+        (
+            r#"echo("x", {always = 1})"#,
+            "always is true or false, not number",
+        ),
+        (
+            r#"sounds.play("a.wav", {loop = "no"})"#,
+            "loop is true or false",
+        ),
+        (
+            r#"action("x", function() end, {checked = "no"})"#,
+            "checked is true or false",
+        ),
+        (r#"map.find("x", {exact = 0})"#, "exact is true or false"),
+        (
+            r#"map.edit_room(1, {avoid = "no"})"#,
+            "avoid is true or false",
+        ),
+        (
+            r#"map.edit_exit(1, "n", {blocked = "no"})"#,
+            "blocked is true or false",
+        ),
     ] {
         let mut engine = engine("");
         engine.exec("t", code);

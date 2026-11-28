@@ -169,7 +169,7 @@ fn directions_of(words: Option<Table>) -> mlua::Result<Vec<(String, Vec<String>)
             other => {
                 return Err(mlua::Error::runtime(format!(
                     "the words for {direction} must be a string or a list, not {}",
-                    other.type_name()
+                    crate::api::kind_of(&other)
                 )));
             }
         };

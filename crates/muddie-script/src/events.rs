@@ -133,7 +133,7 @@ impl Engine {
                     other => {
                         return Err(mlua::Error::runtime(format!(
                             "on(\"send\", ...) returns false, to send nothing, or what to send, not {}",
-                            other.type_name()
+                            crate::api::kind_of(&other)
                         )));
                     }
                 }

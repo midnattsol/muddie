@@ -47,7 +47,7 @@ pub(crate) fn texts_of(value: Value) -> mlua::Result<Vec<(String, String)>> {
         other => {
             return Err(mlua::Error::runtime(format!(
                 "a text is a string, or the texts by language, as {{en = \"Hello\", es = \"Hola\"}}, not {}",
-                other.type_name()
+                crate::api::kind_of(&other)
             )));
         }
     };

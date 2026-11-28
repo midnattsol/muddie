@@ -122,7 +122,7 @@ fn playing_of(options: Option<Table>) -> mlua::Result<Playing> {
     let volume = options.get::<Option<f32>>("volume")?.unwrap_or(1.0);
     Ok(Playing {
         volume: volume.clamp(0.0, 1.0),
-        looped: options.get::<Option<bool>>("loop")?.unwrap_or(false),
+        looped: flag(Some(&options), "loop")?.unwrap_or(false),
         start: seconds("start")?.unwrap_or_default(),
         finish: seconds("finish")?,
         fade_in: seconds("fade_in")?.unwrap_or_default(),
