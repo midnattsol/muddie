@@ -21,17 +21,35 @@ Leer en [español](README.es.md).
 
 ## Installing
 
-Each release has, on the
-[releases page](https://github.com/midnattsol/muddie/releases):
+One way on each system, for your user alone, with no administrator:
 
-- **Windows**: `muddie-windows-x86_64-setup.exe`, an installer that puts
-  Muddie in the Start menu and in Settings to be removed.
-- **macOS**: `muddie-macos-aarch64.dmg`; drag Muddie to Applications. It is
-  not signed by a developer known to Apple, so the first time open it with
-  Open in the menu of a right click.
-- **Debian and Ubuntu**: `muddie_*.deb`, opened with the software installer
-  or `sudo apt install ./muddie_*.deb`.
-- **Any Linux, Windows or macOS**: an archive to unpack and run as it is.
+- **Windows**: `muddie-windows-x86_64-setup.exe`, from the
+  [latest release](https://github.com/midnattsol/muddie/releases/latest). It
+  puts Muddie in the Start menu and in Settings to be removed.
+- **macOS**: `muddie-macos-aarch64.dmg`, from the same page; drag Muddie to
+  Applications. It is not signed by a developer known to Apple, so the first
+  time open it with Open in the menu of a right click.
+- **Linux**: in a terminal,
+
+  ```
+  curl -fsSL https://github.com/midnattsol/muddie/releases/latest/download/install.sh | sh
+  ```
+
+  It fetches the latest release, checks it against the sums published with
+  it, and installs it in `~/.local`, with its entry in the menu of
+  applications. To take it away, keeping your profiles and maps:
+
+  ```
+  curl -fsSL https://github.com/midnattsol/muddie/releases/latest/download/uninstall.sh | sh
+  ```
+
+### Staying up to date
+
+Each time it starts, Muddie looks whether a newer version is out, and if
+so asks, in a message the screen reader reads: *Bring up to date*, or *Not
+now*. Taken, it is got ready while you play and put in place when you
+leave; the next time it says it was. Settings, General, switches the
+looking off.
 
 ## Building
 
@@ -57,10 +75,9 @@ night.
 ./install.sh
 ```
 
-It builds Muddie and installs it for your user in `~/.local`: the program,
-its entry in the menu of applications, and its icon. `./uninstall.sh` takes
-it away again and keeps your profiles and maps. To install it for everyone:
-`PREFIX=/usr/local sudo -E ./install.sh --no-build` after building.
+It builds Muddie and installs it for your user in `~/.local`, as the
+release does: the program, its entry in the menu of applications, and its
+icon. `./uninstall.sh` takes it away again and keeps your profiles and maps.
 
 The icon is made from `assets/icon.png` by `assets/make-icons.sh`.
 

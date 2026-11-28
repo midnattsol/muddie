@@ -1,7 +1,8 @@
 ; The Windows installer, made by Inno Setup in the CI:
 ;   iscc /DAppVersion=0.1.0 packaging\windows\muddie.iss
-; It installs for the user alone, with no administrator, or for everyone if
-; chosen; puts Muddie in the Start menu, and in Settings to be removed.
+; It installs for the user alone, with no administrator, always: Muddie
+; brings itself up to date by running it again, with no questions. It puts
+; Muddie in the Start menu, and in Settings to be removed.
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -18,7 +19,6 @@ DefaultDirName={autopf}\Muddie
 DefaultGroupName=Muddie
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
-PrivilegesRequiredOverridesAllowed=dialog
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\..\dist

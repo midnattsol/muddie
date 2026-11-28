@@ -1,15 +1,48 @@
 #!/bin/sh
 # Installs Muddie for this user, in ~/.local: the program, its entry in the
 # menu of applications, its icon and its description for software stores.
+# Muddie brings itself up to date from there, asking first.
 #
-#     ./install.sh             builds it, then installs it
-#     ./install.sh --no-build  installs what was last built
-#     PREFIX=/usr/local sudo -E ./install.sh --no-build   for everyone
+#     curl -fsSL https://github.com/midnattsol/muddie/releases/latest/download/install.sh | sh
+#                              fetches the latest release, checks it, and installs it
+#     ./install.sh             in the source: builds it, then installs it
+#     ./install.sh --no-build  installs what was last built, or the release unpacked
 #
 # ./uninstall.sh takes it all away again.
 set -eu
-cd "$(dirname "$0")"
 id=io.github.midnattsol.Muddie
+here=$(dirname "$0")
+
+# Run by itself, as from curl: the latest release is fetched, checked
+# against the sums published with it, and its own install.sh run.
+if [ ! -f "$here/assets/$id.desktop" ]; then
+    release=${MUDDIE_RELEASE:-https://github.com/midnattsol/muddie/releases/latest/download}
+    archive=muddie-linux-x86_64.tar.gz
+    machine=$(uname -m)
+    if [ "$machine" != x86_64 ]; then
+        echo "Muddie is published for x86_64 only, and this is $machine." >&2
+        exit 1
+    fi
+    work=$(mktemp -d)
+    trap 'rm -rf "$work"' EXIT
+    for file in "$archive" SHA256SUMS; do
+        echo "Fetching $file..."
+        if command -v curl >/dev/null; then
+            curl -fsSL "$release/$file" -o "$work/$file"
+        else
+            wget -q "$release/$file" -O "$work/$file"
+        fi
+    done
+    if ! (cd "$work" && grep " $archive\$" SHA256SUMS | sha256sum -c --status -); then
+        echo "What was fetched is not as published: nothing was installed." >&2
+        exit 1
+    fi
+    tar -xzf "$work/$archive" -C "$work"
+    sh "$work/muddie-linux-x86_64/install.sh" --no-build
+    exit 0
+fi
+
+cd "$here"
 prefix=${PREFIX:-$HOME/.local}
 share=$prefix/share
 
@@ -55,4 +88,4 @@ case ":$PATH:" in
     *":$prefix/bin:"*) ;;
     *) echo "Note: $prefix/bin is not in your PATH; the menu will find Muddie, a terminal will not." ;;
 esac
-echo "Muddie is installed in $prefix."
+echo "Muddie is installed in $prefix: it is in the menu of applications."

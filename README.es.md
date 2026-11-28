@@ -19,18 +19,34 @@ Un cliente de MUD moderno y accesible, escrito en Rust.
 
 ## Instalar
 
-Cada versión trae, en la
-[página de versiones](https://github.com/midnattsol/muddie/releases):
+Una forma en cada sistema, solo para tu usuario, sin administrador:
 
-- **Windows**: `muddie-windows-x86_64-setup.exe`, un instalador que pone
-  Muddie en el menú Inicio y en Configuración para desinstalarlo.
-- **macOS**: `muddie-macos-aarch64.dmg`; arrastra Muddie a Aplicaciones. No
-  está firmado por un desarrollador conocido por Apple, así que la primera
-  vez ábrelo con Abrir en el menú del clic derecho.
-- **Debian y Ubuntu**: `muddie_*.deb`, que se abre con el instalador de
-  software o con `sudo apt install ./muddie_*.deb`.
-- **Cualquier Linux, Windows o macOS**: un archivo para descomprimir y
-  ejecutar tal cual.
+- **Windows**: `muddie-windows-x86_64-setup.exe`, de la
+  [última versión](https://github.com/midnattsol/muddie/releases/latest).
+  Pone Muddie en el menú Inicio y en Configuración para desinstalarlo.
+- **macOS**: `muddie-macos-aarch64.dmg`, de la misma página; arrastra Muddie
+  a Aplicaciones. No está firmado por un desarrollador conocido por Apple,
+  así que la primera vez ábrelo con Abrir en el menú del clic derecho.
+- **Linux**: en una terminal,
+
+  ```
+  curl -fsSL https://github.com/midnattsol/muddie/releases/latest/download/install.sh | sh
+  ```
+
+  Descarga la última versión, la comprueba con las sumas que se publican
+  con ella y la instala en `~/.local`, con su entrada en el menú de
+  aplicaciones. Para quitarla, conservando tus perfiles y mapas:
+
+  ```
+  curl -fsSL https://github.com/midnattsol/muddie/releases/latest/download/uninstall.sh | sh
+  ```
+
+### Mantenerlo al día
+
+Cada vez que arranca, Muddie mira si hay una versión más nueva, y si la hay
+lo pregunta en un aviso que lee el lector de pantalla: *Actualizar* o *Ahora
+no*. Si aceptas, se prepara mientras juegas y se instala al salir; la vez
+siguiente dice que se actualizó. En Ajustes, General, se puede desactivar.
 
 ## Compilar
 
@@ -56,10 +72,9 @@ noche.
 ./install.sh
 ```
 
-Compila Muddie y lo instala para tu usuario en `~/.local`: el programa, su
-entrada en el menú de aplicaciones y su icono. `./uninstall.sh` lo quita y
-conserva tus perfiles y mapas. Para instalarlo para todos:
-`PREFIX=/usr/local sudo -E ./install.sh --no-build` después de compilar.
+Compila Muddie y lo instala para tu usuario en `~/.local`, igual que la
+versión publicada: el programa, su entrada en el menú de aplicaciones y su
+icono. `./uninstall.sh` lo quita y conserva tus perfiles y mapas.
 
 El icono se genera a partir de `assets/icon.png` con `assets/make-icons.sh`.
 
