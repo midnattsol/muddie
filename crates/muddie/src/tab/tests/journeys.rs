@@ -479,6 +479,11 @@ fn an_ai_sets_up_muddie_while_it_is_let() {
         json!({"path": "../out.luau", "code": "echo(1)"}),
     );
     assert!(!ok, "{said}");
+    let (ok, said) = call(
+        "script_set",
+        json!({"path": "ai/CON.luau", "code": "echo(1)"}),
+    );
+    assert!(!ok, "{said}");
     let code = "vars.greeting = \"hi\"";
     let (ok, said) = call("script_set", json!({"path": "ai/hi.luau", "code": code}));
     assert!(ok, "{said}");

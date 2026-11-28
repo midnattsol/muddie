@@ -174,11 +174,6 @@ impl Output {
         shift(&mut self.scroll_to);
     }
 
-    /// Lays everything out again, after a change of theme or text size,
-    /// and applies the settings that affect the scrollback.
-    /// Forgets every height at once, as was done before they were
-    /// measured a share per frame: what that costs is what a test
-    /// compares against.
     /// How many rows have had their height measured.
     #[cfg(test)]
     pub fn measured(&self) -> usize {

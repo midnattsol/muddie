@@ -68,6 +68,24 @@ impl Texts {
 
 /// Whether `name` can be the folder a plugin is installed in: one folder,
 /// inside the profile's scripts, on every system; not `..`, nor a path.
+/// The name a plugin gives itself in `manifest`, the text of its
+/// `plugin.toml`, in English: the folder it is installed in, and what it
+/// is called wherever it is told of. Read without the rest being
+/// understood, as a newer plugin may say what this Muddie does not know;
+/// its id if it gives none that can be a folder's.
+pub fn named(manifest: &str, id: &str) -> String {
+    let table = toml::from_str::<toml::Table>(manifest).ok();
+    let name = match table.as_ref().and_then(|table| table.get("name")) {
+        Some(toml::Value::String(name)) => Some(name.as_str()),
+        Some(toml::Value::Table(names)) => names.get("en").and_then(toml::Value::as_str),
+        _ => None,
+    };
+    match name {
+        Some(name) if valid_folder(name) => name.to_owned(),
+        _ => id.to_owned(),
+    }
+}
+
 fn valid_folder(name: &str) -> bool {
     let wrong = |ch: char| {
         ch.is_control() || matches!(ch, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
@@ -163,12 +181,8 @@ impl Plugin {
         rules: String,
         origin: Origin,
     ) -> Self {
+        let name = named(manifest, id);
         let manifest: Manifest = toml::from_str(manifest).unwrap_or_default();
-        // Its folder: what it says it is called, if that can be one.
-        let name = match manifest.name.english() {
-            name if valid_folder(&name) => name,
-            _ => id.to_owned(),
-        };
         Self {
             id: id.to_owned(),
             name,
@@ -382,6 +396,24 @@ pub fn for_mud<'a>(plugins: &'a [Plugin], host: &str, name: &str) -> Option<&'a 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A plugin that says what this Muddie does not understand, as a newer
+    /// one may, is installed by the name it gives itself, the one it is
+    /// told of by when it is downloaded.
+    #[test]
+    fn a_plugin_is_named_alike_however_much_of_it_is_understood() {
+        let manifest = "name = { en = \"Reinos\", es = \"Reinos\" }\nhosts = \"one, as a newer one writes it\"\n";
+        let plugin = Plugin::made(
+            "reinos-id",
+            manifest,
+            Vec::new(),
+            String::new(),
+            Origin::Official,
+        );
+        assert_eq!(plugin.name, "Reinos");
+        assert_eq!(named(manifest, "reinos-id"), "Reinos");
+        assert_eq!(named("name = \"a/b\"", "id"), "id");
+    }
 
     #[test]
     fn a_plugin_is_installed_in_a_folder_of_the_scripts_whatever_it_is_called() {

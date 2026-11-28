@@ -2,7 +2,7 @@
 //! rules, its scripts and its plugins, read and changed as the player would
 //! change them, checked the same way, and each change said.
 
-use std::path::{Component, Path, PathBuf};
+use std::path::PathBuf;
 
 use super::*;
 use crate::rules::{Kind, RuleList, Ruled};
@@ -16,14 +16,9 @@ impl Tab {
 
     /// `path` inside the scripts folder, if it stays in it and is a script.
     fn script_path(&self, path: &str) -> Result<PathBuf, String> {
-        let wanted = Path::new(path.trim());
-        let inside = wanted
-            .components()
-            .all(|part| matches!(part, Component::Normal(_)));
-        let script = wanted.extension().is_some_and(|ending| ending == "luau");
-        match (inside, script) {
-            (true, true) => Ok(self.scripts_folder()?.join(wanted)),
-            _ => Err(format!(
+        match crate::whole::inside(path.trim(), &["luau"]) {
+            true => Ok(self.scripts_folder()?.join(path.trim())),
+            false => Err(format!(
                 "{path} is not a script inside the scripts folder: a path such as Folder/name.luau"
             )),
         }

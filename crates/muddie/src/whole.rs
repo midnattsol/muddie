@@ -42,6 +42,22 @@ pub fn save_toml(value: &impl serde::Serialize, path: &Path) -> Result<(), Strin
     put(path, text).map_err(|error| format!("cannot write {}: {error}", path.display()))
 }
 
+/// Whether `name` is a file inside the folder it is looked for in, of one
+/// of the kinds `endings` names: a path written with `/` that does not
+/// climb out of it, of no name Windows keeps, as profiles and plugins go
+/// from one system to another. How every such name, of a sound or a
+/// script, is checked.
+pub fn inside(name: &str, endings: &[&str]) -> bool {
+    let path = Path::new(name);
+    let inside = !name.contains('\\')
+        && path.components().all(|part| match part {
+            std::path::Component::Normal(part) => !reserved(&part.to_string_lossy()),
+            _ => false,
+        });
+    let ending = (path.extension().and_then(|ending| ending.to_str())).unwrap_or_default();
+    inside && endings.contains(&ending.to_ascii_lowercase().as_str())
+}
+
 /// Whether `name`, a file's or a folder's, is one Windows keeps for a
 /// device, whatever its ending: `CON`, `nul.wav`. There it is no file, and
 /// opening it waits on the device; profiles and plugins go from one

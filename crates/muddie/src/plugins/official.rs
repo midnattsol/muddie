@@ -58,24 +58,12 @@ impl Report {
     }
 }
 
-/// The name a plugin gives itself, read without the rest of what it says
-/// being understood, as a newer plugin may have what this Muddie does not
-/// know: its id if it gives none.
+/// The name a plugin in `files` gives itself, as it is installed by.
 fn name_of(files: &unpack::Files, id: &str) -> String {
     let manifest = files
         .get("plugin.toml")
         .and_then(|bytes| std::str::from_utf8(bytes).ok());
-    let table = manifest.and_then(|text| toml::from_str::<toml::Table>(text).ok());
-    let name = table.as_ref().and_then(|table| table.get("name"));
-    let text = match name {
-        Some(toml::Value::String(name)) => Some(name.as_str()),
-        Some(toml::Value::Table(names)) => names.get("en").and_then(toml::Value::as_str),
-        _ => None,
-    };
-    match text {
-        Some(name) if !name.trim().is_empty() => name.to_owned(),
-        _ => id.to_owned(),
-    }
+    super::named(manifest.unwrap_or_default(), id)
 }
 
 /// Takes the zip at `source` if the web has a newer one than was last

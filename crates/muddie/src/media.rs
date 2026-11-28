@@ -5,7 +5,7 @@
 //! over HTTP or HTTPS, of no more than a size, into a folder of their own.
 
 use std::hash::{Hash, Hasher};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
@@ -137,17 +137,7 @@ pub fn parse(package: &str, data: &str) -> Option<Media> {
 /// Whether `name` is a sound file inside the folder it is looked for in:
 /// a path that does not climb out of it, ending as a sound file does.
 pub fn safe_name(name: &str) -> bool {
-    let path = Path::new(name);
-    let inside = !name.contains('\\')
-        && path.components().all(|part| match part {
-            Component::Normal(part) => !crate::whole::reserved(&part.to_string_lossy()),
-            _ => false,
-        });
-    let kind = path
-        .extension()
-        .and_then(|kind| kind.to_str())
-        .unwrap_or_default();
-    inside && KINDS.contains(&kind.to_ascii_lowercase().as_str())
+    crate::whole::inside(name, &KINDS)
 }
 
 /// The address of `name` in the folder `url` of the web, if it is one
