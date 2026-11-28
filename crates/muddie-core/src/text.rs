@@ -134,6 +134,12 @@ impl Line {
     /// there on, each in its style. Links go with their part; one cut
     /// through stays with the first.
     pub fn split_off(&mut self, at: usize) -> Line {
+        // Within a character, at its start.
+        let text = self.text();
+        let mut at = at.min(text.len());
+        while !text.is_char_boundary(at) {
+            at -= 1;
+        }
         let mut rest = Line {
             dest: self.dest.clone(),
             ..Line::default()
@@ -157,8 +163,12 @@ impl Line {
             offset = end;
         }
         self.spans = kept;
-        let (stay, go): (Vec<LineLink>, Vec<LineLink>) =
+        let (mut stay, go): (Vec<LineLink>, Vec<LineLink>) =
             self.links.drain(..).partition(|link| link.range.start < at);
+        // One cut through ends where the line now does.
+        for link in &mut stay {
+            link.range.end = link.range.end.min(at);
+        }
         self.links = stay;
         rest.links = (go.into_iter())
             .map(|mut link| {

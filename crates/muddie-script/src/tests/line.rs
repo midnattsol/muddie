@@ -347,3 +347,38 @@ fn a_line_is_split_after_a_length() {
         "{actions:?}"
     );
 }
+
+/// A cut where no character starts, with nothing before it, or across
+/// what a later trigger replaced, never breaks a line nor gives it back
+/// whole: it is refused, or put after what was put there.
+#[test]
+fn a_line_is_never_split_where_it_cannot_be() {
+    let line = |text: &str| Line {
+        spans: vec![Span {
+            text: text.into(),
+            style: Style::default(),
+        }],
+        ..Line::default()
+    };
+    let mut engine =
+        engine(r#"trigger("^", function(m, l) echo(`{l:split(1)} {l:split(0)} {l:split()}`) end)"#);
+    // Within ñ, at nothing, after an empty match.
+    let shown = engine.on_styled_line(&line("ñandú corre"), false).unwrap();
+    assert_eq!(shown.text(), "ñandú corre");
+    assert_eq!(
+        engine.take_actions(),
+        [Action::Echo("false false false".into())]
+    );
+    // Cut, then replaced across the cut: after what was put there.
+    let mut engine = super::engine(
+        r#"trigger("^ab", function(m, l) l:split() end, {place = "First"})
+        trigger("bcd", function(m, l) l:replace("ññññ") end)"#,
+    );
+    let shown = engine.on_styled_line(&line("abcdef"), false).unwrap();
+    assert_eq!(shown.text(), "aññññ");
+    let actions = engine.take_actions();
+    assert!(
+        matches!(actions.first(), Some(Action::Split(rest)) if rest.text() == "ef"),
+        "{actions:?}"
+    );
+}

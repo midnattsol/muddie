@@ -51,7 +51,9 @@ impl Looked {
     /// Where `now`, a place in the line as it is now, is in the line as it
     /// came: none if it is within what a trigger replaced, or past the end.
     fn came_of(&self, now: usize) -> Option<usize> {
-        if now > self.line.text().len() {
+        // Where a character starts, with something before it.
+        let text = self.line.text();
+        if now == 0 || now > text.len() || !text.is_char_boundary(now) {
             return None;
         }
         let mut replaced = self.replaced.clone();
@@ -80,15 +82,31 @@ impl Looked {
     /// is after.
     pub(super) fn take_rest(&mut self) -> Option<Line> {
         let at = self.split?;
-        // Where that is now, after what was replaced before it.
+        // Where that is now, after what was replaced before it; within what
+        // a later trigger replaced over it, after what it put there.
+        let mut replaced = self.replaced.clone();
+        replaced.sort_unstable();
         let mut moved = 0isize;
-        for &(from, to, long) in &self.replaced {
+        let mut now = None;
+        for (from, to, long) in replaced {
             if to <= at {
                 moved += long as isize - (to - from) as isize;
+            } else if from < at {
+                now = from.checked_add_signed(moved).map(|start| start + long);
+                break;
+            } else {
+                break;
             }
         }
-        let now = at.checked_add_signed(moved)?;
-        let rest = self.line.split_off(now.min(self.line.text().len()));
+        let text = self.line.text();
+        let now = now
+            .or_else(|| at.checked_add_signed(moved))?
+            .min(text.len());
+        // Nothing before it is no cut: the line would come back as it was.
+        if now == 0 || !text.is_char_boundary(now) {
+            return None;
+        }
+        let rest = self.line.split_off(now);
         (!rest.text().trim().is_empty()).then_some(rest)
     }
 
@@ -174,9 +192,10 @@ impl UserData for Given {
             line.with("split", |looked| {
                 let came = match at {
                     Some(at) => looked.came_of(at),
+                    // After what matched, if something did before.
                     None => looked
                         .matched
-                        .filter(|_| looked.matched_now().is_some())
+                        .filter(|(_, end)| *end > 0 && looked.matched_now().is_some())
                         .map(|(_, end)| end),
                 };
                 let cut = came.is_some() && looked.split.is_none();

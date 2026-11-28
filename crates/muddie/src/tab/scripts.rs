@@ -468,11 +468,19 @@ impl Tab {
     /// meanwhile, the next time, so that one that feeds itself does not
     /// stop the rest.
     pub(super) fn take_fed(&mut self) {
-        // What a trigger cut off a line first: it came with that line.
-        while !self.split_off.is_empty() {
+        // What a trigger cut off a line first: it came with that line. A
+        // line cut into more than many parts is a trigger cutting it again
+        // and again: what is left is shown as it is.
+        for _ in 0..64 {
+            if self.split_off.is_empty() {
+                break;
+            }
             for line in std::mem::take(&mut self.split_off) {
                 self.on_line(line, false, false);
             }
+        }
+        for line in std::mem::take(&mut self.split_off) {
+            self.show_line(&line);
         }
         for text in std::mem::take(&mut self.fed) {
             for line in panels::styled_lines(&text) {
