@@ -477,8 +477,13 @@ delante.
 
 Elige el texto del idioma de la interfaz de entre una tabla con un texto por
 código de idioma. Si falta ese idioma, usa el mismo idioma sin país (`es`
-para `es_AR`); si no, el inglés; si no, el primero que haya. Úsalo para todo
-lo que un script compartido le enseña al jugador.
+para `es_AR`); si no, el inglés; si no, el primero que haya.
+
+Todo texto que lee el jugador se puede dar así directamente, sin `tr`: lo
+que se muestra, se dice o se notifica, lo que va a un panel o a un canal, el
+texto de un indicador y sus efectos, lo que se lee en lugar de una línea o
+la sustituye, el nombre de una acción y lo que se ofrece para elegir. Usa
+`tr` para lo demás, como un texto que compones tú.
 
 **Devuelve:** el texto elegido.
 

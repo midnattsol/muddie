@@ -43,10 +43,10 @@ type Line = {
     read spans: { Span },
     hide: (self: Line) -> (),
     mute: (self: Line) -> (),
-    read: (self: Line, text: string, options: Heard?) -> (),
-    replace: (self: Line, text: string) -> boolean,
+    read: (self: Line, text: string | Texts, options: Heard?) -> (),
+    replace: (self: Line, text: string | Texts) -> boolean,
     paint: (self: Line, fg: Colour?, bg: Colour?) -> (),
-    link: (self: Line, command: string, options: { hint: string? }?) -> boolean,
+    link: (self: Line, command: string, options: { hint: (string | Texts)? }?) -> boolean,
     to_panel: (self: Line, name: string) -> (),
 }
 
@@ -135,9 +135,11 @@ type GaugeSet = {
     kind: string?,
     colour: string?,
     off_colour: string?,
-    text: string?,
+    text: (string | Texts)?,
     steps: { { under: number, colour: string } }?,
-    items: { [any]: any }?,
+    -- Each effect: its name, or a table of what is told of it; or, by
+    -- name, whether it is on.
+    items: { string | { name: (string | Texts)?, about: (string | Texts)?, colour: string? } } | { [string]: boolean | { about: (string | Texts)?, colour: string? } }?,
     aloud: (Aloud | "lowest")?,
     always: boolean?,
     panel: string?,
@@ -182,13 +184,13 @@ declare tags: Tags
 
 -- Panels, channels and sounds.
 type Panels = {
-    set: (name: string, text: string) -> (),
-    add: (name: string, text: string, options: Heard?) -> (),
+    set: (name: string, text: string | Texts) -> (),
+    add: (name: string, text: string | Texts, options: Heard?) -> (),
     clear: (name: string) -> (),
     size: (name: string?) -> { columns: number, rows: number }?,
 }
 type Channels = {
-    say: (name: string, text: string, options: { panel: string?, aloud: Aloud?, always: boolean? }?) -> (),
+    say: (name: string, text: string | Texts, options: { panel: string?, aloud: Aloud?, always: boolean? }?) -> (),
     open: (name: string, options: { panel: string? }?) -> (),
     close: (name: string) -> (),
     all: () -> { string },

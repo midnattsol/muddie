@@ -4,7 +4,7 @@ use super::*;
 
 pub(crate) use aloud::{AfterText, aloud_of};
 pub use keys::{CheckKeys, KnownShortcut};
-pub(crate) use language::texts_of;
+pub(crate) use language::{Told, texts_of};
 pub use language::{in_interface_language, set_interface_language};
 pub(crate) use rules::{flag, kind_of, only};
 #[cfg(test)]

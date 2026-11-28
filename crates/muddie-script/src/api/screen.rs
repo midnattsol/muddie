@@ -116,7 +116,7 @@ fn level_of(given: &Table, kind: GaugeKind) -> mlua::Result<(f64, f64)> {
         mlua::Error::runtime(format!("a gauge of the kind {} needs {what}", kind.key()))
     };
     match kind {
-        GaugeKind::Text => match given.get::<Option<String>>("text")? {
+        GaugeKind::Text => match given.get::<Option<Told>>("text")? {
             Some(_) => Ok((0.0, 0.0)),
             None => Err(needs("a text")),
         },
@@ -158,7 +158,9 @@ fn look_of(given: &Table) -> mlua::Result<GaugeLook> {
             })?,
         },
         off_colour: colour_of(text("off_colour")?)?,
-        text: text("text")?,
+        text: (given.get::<Option<Told>>("text")?)
+            .map(|text| text.0)
+            .unwrap_or_default(),
         items: effects_of(given.get("items")?)?,
         aloud: aloud_of(Some(given), true)?,
         steps: Vec::new(),
@@ -210,7 +212,10 @@ fn effects_of(given: Value) -> mlua::Result<Vec<Effect>> {
             },
             Value::Table(entry) => {
                 let text = |key: &str| -> mlua::Result<String> {
-                    Ok(entry.get::<Option<String>>(key)?.unwrap_or_default())
+                    Ok(entry
+                        .get::<Option<Told>>(key)?
+                        .map(|text| text.0)
+                        .unwrap_or_default())
                 };
                 Effect {
                     name: Some(text("name")?)
@@ -241,7 +246,7 @@ fn install_panels(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()> {
     let shared = Rc::clone(state);
     panels.set(
         "set",
-        lua.create_function(move |_, (name, text): (String, Text)| {
+        lua.create_function(move |_, (name, text): (String, Told)| {
             let mut state = shared.borrow_mut();
             state.set(crate::state::Set::Panel(name.to_lowercase()));
             let text = Some(text.0);
@@ -261,7 +266,7 @@ fn install_panels(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()> {
     let shared = Rc::clone(state);
     panels.set(
         "add",
-        lua.create_function(move |_, (name, text, options): (String, Text, AfterText)| {
+        lua.create_function(move |_, (name, text, options): (String, Told, AfterText)| {
             let options = options.0;
             super::only(options.as_ref(), &["aloud", "always"])?;
             let text = Saying {
@@ -301,7 +306,7 @@ fn install_channels(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()> {
     let shared = Rc::clone(state);
     channels.set(
         "say",
-        lua.create_function(move |_, (name, text, options): (String, Text, AfterText)| {
+        lua.create_function(move |_, (name, text, options): (String, Told, AfterText)| {
             let options = options.0;
             super::rules::only(options.as_ref(), &["panel", "aloud", "always"])?;
             let aloud = aloud_of(options.as_ref(), false)?;

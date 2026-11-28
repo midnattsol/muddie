@@ -126,7 +126,7 @@ impl UserData for Given {
         methods.add_method("mute", |_, line, ()| {
             line.with("mute", |looked| looked.heard = Heard::Not)
         });
-        methods.add_method("read", |_, line, (text, options): (Text, AfterText)| {
+        methods.add_method("read", |_, line, (text, options): (Told, AfterText)| {
             let options = options.0;
             only(options.as_ref(), &["aloud", "always"])?;
             let aloud = aloud_of(options.as_ref(), false)?;
@@ -156,7 +156,7 @@ impl UserData for Given {
         add_link(methods);
         // In place of what matched. Whether it could: not over what another
         // trigger replaced.
-        methods.add_method("replace", |_, line, text: Text| {
+        methods.add_method("replace", |_, line, text: Told| {
             line.with("replace", |looked| {
                 let (Some(range), Some((from, to))) = (looked.matched_now(), looked.matched) else {
                     return false;
@@ -198,7 +198,7 @@ fn add_link<M: UserDataMethods<Given>>(methods: &mut M) {
         |_, line, (command, options): (String, Option<Table>)| {
             only(options.as_ref(), &["hint"])?;
             let hint = match options {
-                Some(options) => options.get::<Option<String>>("hint")?,
+                Some(options) => options.get::<Option<Told>>("hint")?.map(|hint| hint.0),
                 None => None,
             };
             line.with("link", |looked| {

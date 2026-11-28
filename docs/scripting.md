@@ -471,8 +471,13 @@ front.
 
 Picks the text for the interface's language from a table keyed by language
 code. If that language is missing, it uses the same language without the
-country (`es` for `es_AR`); then English; then the first one given. Use it
-for anything a shared script shows the player.
+country (`es` for `es_AR`); then English; then the first one given.
+
+Every text the player reads can be given so directly, without `tr`: what
+is echoed, said, notified, put in a panel or a channel, a gauge's text and
+its effects, what a line is read as or replaced by, an action's name and
+what is offered to choose from. Use `tr` for the rest, as a text you put
+together.
 
 **Returns:** the text it picked.
 

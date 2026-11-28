@@ -58,7 +58,7 @@ pub(crate) fn texts_of(value: Value) -> mlua::Result<Vec<(String, String)>> {
 
 /// A text a script tells the user: one, a line, or the texts by language,
 /// which is the one in the language of the interface.
-pub(super) struct Told(pub(super) String);
+pub(crate) struct Told(pub(crate) String);
 
 impl mlua::FromLua for Told {
     fn from_lua(value: Value, lua: &Lua) -> mlua::Result<Self> {

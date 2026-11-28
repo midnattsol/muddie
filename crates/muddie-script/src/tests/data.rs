@@ -596,3 +596,40 @@ fn what_cannot_come_back_the_same_is_refused_and_shared_data_is_each_ones() {
         .collect();
     assert_eq!(echoed, ["10", "1"]);
 }
+
+/// Wherever the player reads a text a script gives, it may be given by
+/// language, as echo and speak take it.
+#[test]
+fn every_text_for_the_player_may_be_given_by_language() {
+    let mut engine = engine("");
+    crate::set_interface_language("es");
+    engine.exec(
+        "t",
+        r#"local hi = {en = "Hello", es = "Hola"}
+        panels.set("P", hi)
+        panels.add("P", hi)
+        channels.say("C", hi)
+        gauges.set("T", {kind = "text", text = hi})
+        gauges.set("E", {kind = "effects", items = {{name = hi, about = {en = "Up", es = "Arriba"}}}})
+        echo(gauges.get("T").text .. " " .. gauges.get("E").items[1].name .. " " .. gauges.get("E").items[1].about)"#,
+    );
+    crate::set_interface_language("");
+    let actions = engine.take_actions();
+    assert!(
+        !actions
+            .iter()
+            .any(|action| matches!(action, Action::Error(_))),
+        "{actions:?}"
+    );
+    assert!(
+        actions.contains(&Action::Echo("Hola Hola Arriba".into())),
+        "{actions:?}"
+    );
+    assert!(
+        actions.contains(&Action::Panel {
+            name: "P".into(),
+            text: Some("Hola".into())
+        }),
+        "{actions:?}"
+    );
+}
