@@ -212,3 +212,22 @@ fn what_the_client_makes_a_gauge_of_is_data_too() {
     set(app, 4.0);
     assert_eq!(app.voice.said, ["now 50"]);
 }
+
+/// With the window minimised or hidden, eframe draws nothing and only
+/// calls `logic`: the game still comes, is read and heard, and an AI is
+/// still answered.
+#[test]
+fn the_game_is_read_with_the_window_minimised() {
+    let mut harness = window(None);
+    let app = harness.state_mut().tab_mut();
+    let (events, _sent) = fake_connection(app);
+    app.voice.force_voice();
+    let line = panels::styled_lines("Una rata llega desde el norte.").remove(0);
+    events.send(Event::Line(line)).unwrap();
+    let ctx = harness.ctx.clone();
+    let mut frame = eframe::Frame::_new_kittest();
+    // No frame is drawn: only what eframe calls while hidden.
+    eframe::App::logic(harness.state_mut(), &ctx, &mut frame);
+    let said = harness.state().tab().voice.said.join(" | ");
+    assert!(said.contains("Una rata llega"), "{said}");
+}

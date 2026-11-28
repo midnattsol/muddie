@@ -533,6 +533,20 @@ impl eframe::App for App {
         crate::shortcuts::keypad_pressed(held, pressed);
         // Keys being chosen for a shortcut are for nothing else.
         self.record_shortcut(ui);
+        // Macros go before Muddie's own keys.
+        self.tabs[self.active].macro_keys(ui);
+        self.window_keys(ui);
+        self.windows(ui.ctx());
+        self.bars_and_session(ui);
+        self.toasts(ui.ctx());
+        self.keep_settings(ui);
+    }
+
+    /// What goes on whether the window is shown or not, minimised or
+    /// hidden: eframe calls it before each frame drawn, and alone while
+    /// none is. The game goes on being read and heard, the sessions keep
+    /// running, and what an AI or an update asks is done.
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         // What came of looking for plugins is told before the sessions run,
         // so that one waiting for them goes on with them.
         self.check_plugin_updates();
@@ -541,7 +555,7 @@ impl eframe::App for App {
         // Every session keeps running; only the one on screen is drawn.
         let mut asked = Vec::new();
         for (index, tab) in self.tabs.iter_mut().enumerate() {
-            tab.poll(ui.ctx(), index == self.active);
+            tab.poll(ctx, index == self.active);
             // What one not on screen asked, as of a plugin removed from
             // its profile from the Profiles window.
             if index != self.active {
@@ -549,10 +563,10 @@ impl eframe::App for App {
             }
         }
         for request in asked {
-            self.carry_out(request, ui.ctx());
+            self.carry_out(request, ctx);
         }
         let kept = self.profile_session.as_mut().and_then(|tab| {
-            tab.poll(ui.ctx(), false);
+            tab.poll(ctx, false);
             tab.take_app_request()
         });
         // What it says is said where it is heard: in the session on screen.
@@ -564,14 +578,7 @@ impl eframe::App for App {
             }
         }
         if let Some(request) = kept {
-            self.carry_out(request, ui.ctx());
+            self.carry_out(request, ctx);
         }
-        // Macros go before Muddie's own keys.
-        self.tabs[self.active].macro_keys(ui);
-        self.window_keys(ui);
-        self.windows(ui.ctx());
-        self.bars_and_session(ui);
-        self.toasts(ui.ctx());
-        self.keep_settings(ui);
     }
 }
