@@ -124,8 +124,8 @@ end, { place = "Reinos de Leyenda/Modes/Which" })
 -- with the same alias or action.
 
 local function quiet()
-    local reading = not session.reading
-    session.reading = reading
+    local reading = not session.game_aloud
+    session.game_aloud = reading
     emit("reinos_event", { kind = "quiet", on = not reading })
     speak(if reading
         then { en = "The game is read aloud again.", es = "Se vuelve a leer el juego." }

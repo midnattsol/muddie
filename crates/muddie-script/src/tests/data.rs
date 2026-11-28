@@ -35,7 +35,7 @@ fn gmcp_data_reaches_handlers_and_is_remembered() {
     );
     assert_eq!(engine.take_actions(), [Action::Echo("Plaza 2 nil".into())]);
     // A gauge shown is switched by its place, as a trigger is.
-    engine.exec("t", r#"echo(table.concat(gauges.list(), ","))"#);
+    engine.exec("t", r#"echo(table.concat(gauges.places(), ","))"#);
     assert_eq!(
         engine.take_actions(),
         [Action::Echo("Vitals,Vitals/HP".into())]
@@ -422,7 +422,7 @@ fn handlers_of_data_are_switched_by_their_tags() {
         r#"on("gmcp", "Char.Vitals", function(data) echo(`hp {data.hp}`) end, {tags = "fight"})
         on("connect", function() echo("connected") end, {tags = {"fight"}})"#,
     );
-    engine.exec("t", r#"echo(table.concat(tags.list(), ","))"#);
+    engine.exec("t", r#"echo(table.concat(tags.all(), ","))"#);
     assert_eq!(engine.take_actions(), [Action::Echo("fight".into())]);
     engine.exec("t", r#"tags.disable("fight")"#);
     engine.on_gmcp("Char.Vitals", r#"{"hp": 80}"#);

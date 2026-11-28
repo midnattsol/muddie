@@ -234,16 +234,16 @@ impl RoomEdit {
 pub(super) fn install_exits(lua: &Lua, map: &Rc<RefCell<Map>>, api: &Table) -> mlua::Result<()> {
     let world = Rc::clone(map);
     api.set(
-        "set_exit",
+        "edit_exit",
         lua.create_function(
-            move |_, (from, direction, to, options): (Value, String, Value, Option<Table>)| {
+            move |_, (from, direction, changes): (Value, String, Table)| {
                 // With no room to lead to, the exit there is changed only.
                 let from = id_of(&from)?;
-                let to = match to {
+                let to = match changes.get::<Value>("to")? {
                     Value::Nil => None,
                     to => Some(id_of(&to)?),
                 };
-                let options = ExitOptions::read(options)?;
+                let options = ExitOptions::read(changes)?;
                 let mut world = world.borrow_mut();
                 let led = match to {
                     Some(to) => world.set_exit(from, &direction, to),

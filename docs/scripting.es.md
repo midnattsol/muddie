@@ -122,12 +122,12 @@ siguiente línea.
    - [`session.feed(text)`](#sessionfeedtext)
    - [`output.last(count)`](#outputlastcount)
 21. [Hacer el mapa y recorrerlo](#hacer-el-mapa-y-recorrerlo)
-   - [Salas y sitios](#salas-y-sitios)
+   - [Salas](#salas)
    - [Ajustes del mapa](#ajustes-del-mapa)
    - [Seguir al jugador](#seguir-al-jugador)
      - [`map.visit(room)`](#mapvisitroom)
      - [`map.set_room(room)`](#mapset_roomroom)
-     - [`map.here(place)`](#maphereplace)
+     - [`map.here(room)`](#maphereroom)
      - [`map.arrive{name, exits, came}`](#maparrivename-exits-came)
      - [`map.add{name, exits, came}`](#mapaddname-exits-came)
      - [`map.learn`](#maplearn)
@@ -138,17 +138,17 @@ siguiente línea.
      - [`map.go(to)`](#mapgoto)
      - [`map.stop()`](#mapstop)
    - [Consultar](#consultar)
-     - [`map.room(place)`](#maproomplace)
+     - [`map.room(room)`](#maproomroom)
      - [`map.find(text, options)`](#mapfindtext-options)
      - [`map.exit(from, direction)`](#mapexitfrom-direction)
      - [`map.direction(word)`](#mapdirectionword)
      - [`map.count()`, `map.areas()`, `map.id(text)`](#mapcount-mapareas-mapidtext)
      - [`map.marks()`](#mapmarks)
    - [Cambiar el mapa](#cambiar-el-mapa)
-     - [`map.mark(name, place)`](#mapmarkname-place)
-     - [`map.edit_room(place, changes)`](#mapedit_roomplace-changes)
-     - [`map.set_exit(from, direction, to, options)`](#mapset_exitfrom-direction-to-options)
-     - [`map.remove_exit(from, direction)`, `map.remove_room(place)`](#mapremove_exitfrom-direction-mapremove_roomplace)
+     - [`map.mark(name, room)`](#mapmarkname-room)
+     - [`map.edit_room(room, changes)`](#mapedit_roomroom-changes)
+     - [`map.edit_exit(from, direction, changes)`](#mapedit_exitfrom-direction-changes)
+     - [`map.remove_exit(from, direction)`, `map.remove_room(room)`](#mapremove_exitfrom-direction-mapremove_roomroom)
      - [`map.clear()`](#mapclear)
      - [`map.tidy(area)`](#maptidyarea)
      - [`map.undo()`](#mapundo)
@@ -259,7 +259,7 @@ Ahí es donde tienes que volver a pedirle al MUD lo que ya había mandado.
 | El servidor... | Usa |
 |---|---|
 | Dice la sala, con su id (`Room.Info` de GMCP, `ROOM` de MSDP) | Lo hace el plugin estándar; o [`map.visit`](#mapvisitroom) |
-| Dice el id de una sala que el mapa ya tiene | [`map.here`](#maphereplace) |
+| Dice el id de una sala que el mapa ya tiene | [`map.here`](#maphereroom) |
 | Solo dice el nombre y las salidas de la sala | [`map.arrive`](#maparrivename-exits-came) |
 | Solo dice el nombre y las salidas, y el mapa aún no tiene sala ahí | [`map.add`](#mapaddname-exits-came) |
 
@@ -1517,7 +1517,7 @@ escribe `on(what, fn)`.
 | `"channel"` | un canal, o ninguno para todos | `{channel, text}` |
 | `"emit"` | lo que dice otro script | lo que dijo, y el nombre |
 | `"send"` | ninguno | cada orden que va camino del MUD (ver [`on("send")`](#onsend-fn)) |
-| `"room"` | ninguno | la sala en la que está ahora el jugador, como la da [`map.room`](#maproomplace), y el id de la anterior (`nil` la primera vez) |
+| `"room"` | ninguno | la sala en la que está ahora el jugador, como la da [`map.room`](#maproomroom), y el id de la anterior (`nil` la primera vez) |
 | `"connect"`, `"disconnect"` | ninguno | nada |
 | `"focus"` | ninguno | si la sesión pasa a estar delante, en una ventana que está delante |
 | `"reader"` | ninguno | si un lector de pantalla pasa a leer Muddie |
@@ -1615,9 +1615,9 @@ de una vez, para la sesión. Vale tanto si están hechas en un script como en
 el editor.
 
 **Funciones:** cada uno tiene `enable(place)`, `disable(place)`,
-`toggle(place)`, `enabled(place)` y `list()`.
+`toggle(place)`, `enabled(place)` y `places()`.
 
-**Devuelve:** `toggle` y `enabled` devuelven si está encendido; `list`, los
+**Devuelve:** `toggle` y `enabled` devuelven si está encendido; `places`, los
 sitios que hay; las demás, nada.
 
 **Ejemplo:**
@@ -1631,7 +1631,8 @@ local on = scripts.toggle("Mapping")
 ### `tags`
 
 Las mismas funciones, por etiqueta: `tags.disable("combat")` apaga todo lo
-que lleva esa etiqueta, sea del tipo que sea.
+que lleva esa etiqueta, sea del tipo que sea. `tags.all()` devuelve las
+etiquetas que hay.
 
 ### Lo que se va con un script
 
@@ -1662,7 +1663,7 @@ conectada, si hay un lector de pantalla, qué hay escrito en la línea de
 | `session.reader` | Si un lector de pantalla está leyendo Muddie |
 | `session.focused` | Si la sesión está delante, en una ventana que está delante |
 | `session.input` | Lo escrito en la línea de órdenes. Dale un valor para poner texto ahí. Es `nil` mientras se escribe una contraseña, y entonces tampoco se puede cambiar |
-| `session.reading` | Si el juego se lee en voz alta. Ponlo a `false` para callarlo, como hace un modo silencioso; `true` o `nil` vuelve a leerlo. El jugador también puede cambiarlo; cuando se va el script que lo puso, el juego se vuelve a leer |
+| `session.game_aloud` | Si el juego se lee en voz alta. Ponlo a `false` para callarlo, como hace un modo silencioso; `true` o `nil` vuelve a leerlo. El jugador también puede cambiarlo; cuando se va el script que lo puso, el juego se vuelve a leer |
 | `session.separator` | Lo que separa varias órdenes escritas en una línea: `";"` si no lo cambias. `false` quita la separación; `nil` vuelve a `";"`. Escríbelo dos veces para mandarlo tal cual |
 
 ### `session.completions(name, words)`
@@ -1703,7 +1704,7 @@ otra forma, o solo en el texto, un script alimenta el mapa él mismo y puede
 apagar el cargador estándar. Para elegir la función que encaja con tu MUD,
 mira [Para seguir la sala del jugador](#para-seguir-la-sala-del-jugador).
 
-### Salas y sitios
+### Salas
 
 Una sala se da como una tabla con `id`. También puede tener `name`, `area`,
 `exits` (cada dirección con el id de una sala), `x`, `y`, `z` y `colour` (un
@@ -1715,10 +1716,11 @@ pasar tal cual lo que un MUD manda en `Room.Info` o `ROOM`: `num` o `vnum`
 valen como `id`, `zone` como `area` y `coords` como posición, en mayúsculas
 o minúsculas.
 
-Algunas funciones piden un sitio (`map.room`, `map.here`, `map.mark`,
-`map.edit_room`, `map.remove_room`, `map.way`, `map.go`). Un sitio es el id
-de una sala, o una marca o un nombre de sala tal como los escribiría el
-jugador. Si coinciden varias salas, se usa la más cercana.
+Donde una función pide una sala (`map.room`, `map.here`, `map.mark`,
+`map.edit_room`, `map.remove_room`, `map.way`, `map.go`), se le puede dar
+por su id, o por una marca o el nombre de una sala tal como los escribiría
+el jugador. Si coinciden varias salas, se usa la más cercana. (`place`, en
+lo demás, es dónde va algo entre las reglas: `"Carpeta/Nombre"`.)
 
 ### Ajustes del mapa
 
@@ -1756,7 +1758,7 @@ trigger("^Exits: (.+)$", function(m)
 end)
 ```
 
-**Ver también:** [`map.here`](#maphereplace), [`map.arrive`](#maparrivename-exits-came).
+**Ver también:** [`map.here`](#maphereroom), [`map.arrive`](#maparrivename-exits-came).
 
 #### `map.set_room(room)`
 
@@ -1764,7 +1766,7 @@ Añade o actualiza una sala sin mover al jugador a ella.
 
 **Devuelve:** el id de la sala.
 
-#### `map.here(place)`
+#### `map.here(room)`
 
 Dice que el jugador está en esa sala, que ya tiene que estar en el mapa.
 
@@ -1859,9 +1861,9 @@ Para un camino, como hace **Dejar de ir**.
 
 ### Consultar
 
-#### `map.room(place)`
+#### `map.room(room)`
 
-Da una sala; sin `place`, la del jugador.
+Da una sala; sin `room`, la del jugador.
 
 **Devuelve:** una tabla con `id`, `name`, `area`, `x`, `y`, `z`, `exits`
 (dirección a id de sala), `cost` (lo que le cuesta a un camino entrar en
@@ -1907,14 +1909,14 @@ Da las marcas.
 
 ### Cambiar el mapa
 
-#### `map.mark(name, place)`
+#### `map.mark(name, room)`
 
 Marca una sala con `name`, como hace **Marcar…**. `map.mark(name)` quita la
 marca.
 
 **Devuelve:** si existía la sala (o la marca).
 
-#### `map.edit_room(place, changes)`
+#### `map.edit_room(room, changes)`
 
 Cambia solo los campos que den `changes`, y deja el resto.
 
@@ -1931,16 +1933,22 @@ símbolo.
 
 **Devuelve:** si existía la sala.
 
-#### `map.set_exit(from, direction, to, options)`
+#### `map.edit_exit(from, direction, changes)`
 
-Añade una salida propia del jugador, o cambia a dónde lleva una salida. Con
-`to` a `nil`, solo cambia lo que den `options`.
+Cambia una salida como lo haría el jugador, igual que `map.edit_room` cambia
+una sala: solo lo que dé `changes`. Con `to`, añade una salida propia del
+jugador, o cambia a dónde lleva una.
 
-**Opciones:** `cost`, `blocked` o `command` (como `"open door;n"`).
+**Parámetros:** `changes` puede tener:
+
+- `to`: la sala a la que lleva.
+- `cost`: lo que cuesta pasar por ella, para elegir el camino.
+- `blocked`: verdadero para ir por otro lado.
+- `command`: lo que se manda para pasar, como `"open door;n"`.
 
 **Devuelve:** si existían la sala y la salida.
 
-#### `map.remove_exit(from, direction)`, `map.remove_room(place)`
+#### `map.remove_exit(from, direction)`, `map.remove_room(room)`
 
 Quitan una salida o una sala.
 

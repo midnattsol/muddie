@@ -64,7 +64,7 @@ impl Engine {
     }
 
     /// Tells scripts whether the game is read aloud, as the player set it,
-    /// for `session.reading`.
+    /// for `session.game_aloud`.
     pub fn set_reading(&mut self, reading: bool) {
         let mut state = self.state.borrow_mut();
         state.not_reading = !reading;

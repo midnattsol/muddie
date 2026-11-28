@@ -253,7 +253,7 @@ fn tells_of_everything(manual: &str) {
     for name in there_are(&engine) {
         // Those that switch a kind are told of together.
         let switch = name.split_once('.').is_some_and(|(_, member)| {
-            ["enable", "disable", "toggle", "enabled", "list"].contains(&member)
+            ["enable", "disable", "toggle", "enabled", "places"].contains(&member)
         });
         let told = ["(", "{", "`", " ", "."]
             .iter()

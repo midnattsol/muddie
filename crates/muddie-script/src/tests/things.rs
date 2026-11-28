@@ -29,7 +29,7 @@ fn everything_is_listened_to_with_one_function() {
     assert_eq!(go(&mut engine), ["hp 6", "connected"].map(send));
     engine.exec(
         "t",
-        r#"triggers.enable("Fight") echo(table.concat(triggers.list(), " "))"#,
+        r#"triggers.enable("Fight") echo(table.concat(triggers.places(), " "))"#,
     );
     assert_eq!(
         engine.take_actions(),

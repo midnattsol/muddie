@@ -153,7 +153,7 @@ type Gauges = {
     disable: (place: string) -> (),
     toggle: (place: string) -> boolean,
     enabled: (place: string) -> boolean,
-    list: () -> { string },
+    places: () -> { string },
 }
 declare gauges: Gauges
 
@@ -163,14 +163,22 @@ type Kind = {
     disable: (place: string) -> (),
     toggle: (place: string) -> boolean,
     enabled: (place: string) -> boolean,
-    list: () -> { string },
+    places: () -> { string },
 }
 declare triggers: Kind
 declare aliases: Kind
 declare macros: Kind
 declare timers: Kind
 declare scripts: Kind
-declare tags: Kind
+-- Switching everything of every kind that carries a tag.
+type Tags = {
+    enable: (tag: string) -> (),
+    disable: (tag: string) -> (),
+    toggle: (tag: string) -> boolean,
+    enabled: (tag: string) -> boolean,
+    all: () -> { string },
+}
+declare tags: Tags
 
 -- Panels, channels and sounds.
 type Panels = {
@@ -219,7 +227,7 @@ type Session = {
     read focused: boolean,
     separator: any,
     input: string?,
-    reading: boolean,
+    game_aloud: boolean,
     completions: (name: string, words: { string }?) -> (),
     feed: (text: string) -> (),
 }
@@ -277,11 +285,10 @@ type MapTable = {
     newer: (address: string, fn: () -> ()) -> (),
     count: () -> number,
     exit: (from: Place, direction: string) -> Exit?,
-    set_exit: (
+    edit_exit: (
         from: Place,
         direction: string,
-        to: Place?,
-        options: { cost: number?, blocked: boolean?, command: string? }?
+        changes: { to: Place?, cost: number?, blocked: boolean?, command: string? }
     ) -> boolean,
     remove_exit: (from: Place, direction: string) -> boolean,
     remove_room: (room: Place) -> boolean,

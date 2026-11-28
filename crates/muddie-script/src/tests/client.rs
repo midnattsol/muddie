@@ -119,11 +119,11 @@ fn a_script_copies_and_reads_back_what_muddie_copied() {
 #[test]
 fn a_script_has_the_game_read_aloud_or_not_until_it_goes() {
     let mut engine = engine("");
-    engine.exec("t", "echo(tostring(session.reading))");
+    engine.exec("t", "echo(tostring(session.game_aloud))");
     assert_eq!(echoes(engine.take_actions()), ["true"]);
     engine.exec(
         "modes.luau",
-        "session.reading = false echo(tostring(session.reading))",
+        "session.game_aloud = false echo(tostring(session.game_aloud))",
     );
     assert_eq!(
         engine.take_actions(),
@@ -134,12 +134,12 @@ fn a_script_has_the_game_read_aloud_or_not_until_it_goes() {
     assert_eq!(engine.take_actions(), [Action::Reading(true)]);
     // The player's own choice is told, and not undone with a script.
     engine.set_reading(false);
-    engine.exec("other.luau", "echo(tostring(session.reading))");
+    engine.exec("other.luau", "echo(tostring(session.game_aloud))");
     engine.unload("other.luau");
     assert_eq!(echoes(engine.take_actions()), ["false"]);
-    engine.exec("t", "session.reading = 1");
+    engine.exec("t", "session.game_aloud = 1");
     let actions = engine.take_actions();
-    assert!(error_text(&actions).contains("session.reading is true or false"));
+    assert!(error_text(&actions).contains("session.game_aloud is true or false"));
 }
 
 #[test]

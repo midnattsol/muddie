@@ -12,7 +12,7 @@ const FIELDS: [&str; 8] = [
     "focused",
     "separator",
     "input",
-    "reading",
+    "game_aloud",
 ];
 
 pub(crate) fn install(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()> {
@@ -41,7 +41,7 @@ pub(crate) fn install(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()>
                 },
                 "reader" => Value::Boolean(state.screen_reader),
                 "focused" => Value::Boolean(state.focused.unwrap_or(false)),
-                "reading" => Value::Boolean(!state.not_reading),
+                "game_aloud" => Value::Boolean(!state.not_reading),
                 "input" => match &state.input {
                     Some(text) => Value::String(lua.create_string(text)?),
                     None => Value::Nil,
@@ -67,7 +67,7 @@ pub(crate) fn install(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()>
             match field.as_str() {
                 "separator" => set_separator(&shared, value),
                 "input" => set_input(&shared, &value),
-                "reading" => set_reading(&shared, &value),
+                "game_aloud" => set_reading(&shared, &value),
                 _ => Err(mlua::Error::runtime(format!(
                     "session.{field} is asked for, not set"
                 ))),
@@ -125,7 +125,7 @@ fn set_reading(state: &Rc<RefCell<State>>, value: &Value) -> mlua::Result<()> {
         Value::Boolean(reading) => *reading,
         other => {
             return Err(mlua::Error::runtime(format!(
-                "session.reading is true or false, not {}",
+                "session.game_aloud is true or false, not {}",
                 other.type_name()
             )));
         }

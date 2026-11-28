@@ -130,7 +130,7 @@ fn a_thing_is_switched_by_its_place_or_its_folder_and_only_of_its_kind() {
     assert_eq!(engine.take_actions(), [send("kick")]);
     engine.exec(
         "t",
-        r#"echo(tostring(triggers.enabled("Combat/Flee")) .. table.concat(triggers.list(), ","))"#,
+        r#"echo(tostring(triggers.enabled("Combat/Flee")) .. table.concat(triggers.places(), ","))"#,
     );
     assert_eq!(
         engine.take_actions(),
@@ -426,7 +426,7 @@ fn what_is_not_understood_is_said() {
         (r#"map.names = {regions = ":"}"#, "no option regions"),
         (r#"map.edit_room(1, {nombre = "x"})"#, "no option nombre"),
         (
-            r#"map.set_exit(1, "n", 2, {block = true})"#,
+            r#"map.edit_exit(1, "n", {to = 2, block = true})"#,
             "no option block",
         ),
         (

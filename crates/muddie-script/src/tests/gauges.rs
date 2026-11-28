@@ -112,7 +112,7 @@ fn who_listens_to_a_gauge_is_told_how_it_changes() {
         echoes(&mut engine, r#"echo(tostring(gauges.get("HP")))"#),
         ["nil"]
     );
-    assert_eq!(echoes(&mut engine, r#"echo(gauges.list()[2])"#), ["Me/M"]);
+    assert_eq!(echoes(&mut engine, r#"echo(gauges.places()[2])"#), ["Me/M"]);
     assert_eq!(echoes(&mut engine, &set(9)), LOW);
 }
 

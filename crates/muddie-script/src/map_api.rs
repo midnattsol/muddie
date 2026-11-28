@@ -79,7 +79,8 @@ pub(super) fn apply_exit_options(exit: &mut Exit, options: &ExitOptions) {
     }
 }
 
-/// The optional fields of a script's exit options table.
+/// What `map.edit_exit` changes of an exit, besides where it leads: each
+/// only if given.
 #[derive(Default)]
 pub(super) struct ExitOptions {
     pub(crate) cost: Option<u32>,
@@ -88,11 +89,8 @@ pub(super) struct ExitOptions {
 }
 
 impl ExitOptions {
-    fn read(options: Option<Table>) -> mlua::Result<Self> {
-        only(options.as_ref(), &["cost", "blocked", "command"])?;
-        let Some(options) = options else {
-            return Ok(Self::default());
-        };
+    fn read(options: Table) -> mlua::Result<Self> {
+        only(Some(&options), &["to", "cost", "blocked", "command"])?;
         Ok(Self {
             cost: options.get("cost")?,
             blocked: options.get("blocked")?,

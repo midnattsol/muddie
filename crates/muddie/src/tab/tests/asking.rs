@@ -58,7 +58,7 @@ fn a_script_silences_the_game_copies_and_hears_of_rooms() {
     app.voice.force_voice();
     app.scripts.exec(
         "modes.luau",
-        r#"session.reading = false
+        r#"session.game_aloud = false
         on("room", function(room, from) echo(`in {room.name} from {from}`) end)"#,
     );
     app.run_actions();

@@ -140,9 +140,11 @@ fn install_switches(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()> {
                 })?,
             )?;
         }
+        // All there is: the places of a kind, or the tags, which are the
+        // things themselves.
         let shared = Rc::clone(state);
         table.set(
-            "list",
+            if kind.is_some() { "places" } else { "all" },
             lua.create_function(move |_, ()| {
                 let state = shared.borrow();
                 Ok(match kind {

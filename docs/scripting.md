@@ -121,12 +121,12 @@ does not hold up the game again with the next line.
    - [`session.feed(text)`](#sessionfeedtext)
    - [`output.last(count)`](#outputlastcount)
 21. [Map the game and walk it](#map-the-game-and-walk-it)
-   - [Rooms and places](#rooms-and-places)
+   - [Rooms](#rooms)
    - [Settings of the map](#settings-of-the-map)
    - [Following the player](#following-the-player)
      - [`map.visit(room)`](#mapvisitroom)
      - [`map.set_room(room)`](#mapset_roomroom)
-     - [`map.here(place)`](#maphereplace)
+     - [`map.here(room)`](#maphereroom)
      - [`map.arrive{name, exits, came}`](#maparrivename-exits-came)
      - [`map.add{name, exits, came}`](#mapaddname-exits-came)
      - [`map.learn`](#maplearn)
@@ -137,17 +137,17 @@ does not hold up the game again with the next line.
      - [`map.go(to)`](#mapgoto)
      - [`map.stop()`](#mapstop)
    - [Looking things up](#looking-things-up)
-     - [`map.room(place)`](#maproomplace)
+     - [`map.room(room)`](#maproomroom)
      - [`map.find(text, options)`](#mapfindtext-options)
      - [`map.exit(from, direction)`](#mapexitfrom-direction)
      - [`map.direction(word)`](#mapdirectionword)
      - [`map.count()`, `map.areas()`, `map.id(text)`](#mapcount-mapareas-mapidtext)
      - [`map.marks()`](#mapmarks)
    - [Changing the map](#changing-the-map)
-     - [`map.mark(name, place)`](#mapmarkname-place)
-     - [`map.edit_room(place, changes)`](#mapedit_roomplace-changes)
-     - [`map.set_exit(from, direction, to, options)`](#mapset_exitfrom-direction-to-options)
-     - [`map.remove_exit(from, direction)`, `map.remove_room(place)`](#mapremove_exitfrom-direction-mapremove_roomplace)
+     - [`map.mark(name, room)`](#mapmarkname-room)
+     - [`map.edit_room(room, changes)`](#mapedit_roomroom-changes)
+     - [`map.edit_exit(from, direction, changes)`](#mapedit_exitfrom-direction-changes)
+     - [`map.remove_exit(from, direction)`, `map.remove_room(room)`](#mapremove_exitfrom-direction-mapremove_roomroom)
      - [`map.clear()`](#mapclear)
      - [`map.tidy(area)`](#maptidyarea)
      - [`map.undo()`](#mapundo)
@@ -256,7 +256,7 @@ place to ask the MUD again for anything it had already sent.
 | The server... | Use |
 |---|---|
 | Tells you the room, with its id (GMCP `Room.Info`, MSDP `ROOM`) | The standard plugin does it; or [`map.visit`](#mapvisitroom) |
-| Tells you the id of a room the map already has | [`map.here`](#maphereplace) |
+| Tells you the id of a room the map already has | [`map.here`](#maphereroom) |
 | Tells only the room's name and exits | [`map.arrive`](#maparrivename-exits-came) |
 | Tells only the name and exits, and the map has no room there yet | [`map.add`](#mapaddname-exits-came) |
 
@@ -1501,7 +1501,7 @@ Calls `fn` when `what` happens. For events that take no `name`, write
 | `"channel"` | a channel, or none for all | `{channel, text}` |
 | `"emit"` | what another script says | what it said, and the name |
 | `"send"` | none | each command on its way to the MUD (see [`on("send")`](#onsend-fn)) |
-| `"room"` | none | the room the player is now in, as [`map.room`](#maproomplace) gives it, and the id of the one before (`nil` at first) |
+| `"room"` | none | the room the player is now in, as [`map.room`](#maproomroom) gives it, and the id of the one before (`nil` at first) |
 | `"connect"`, `"disconnect"` | none | nothing |
 | `"focus"` | none | whether the session is now in front, in a window that is in front |
 | `"reader"` | none | whether a screen reader now reads Muddie |
@@ -1598,10 +1598,10 @@ for the session. This works whether they were made in a script or in the
 editor.
 
 **Functions:** each has `enable(place)`, `disable(place)`, `toggle(place)`,
-`enabled(place)` and `list()`.
+`enabled(place)` and `places()`.
 
-**Returns:** `toggle` and `enabled` return whether it is on; `list` returns
-the places there are; the others, nothing.
+**Returns:** `toggle` and `enabled` return whether it is on; `places`
+returns the places there are; the others, nothing.
 
 **Example:**
 
@@ -1614,7 +1614,7 @@ local on = scripts.toggle("Mapping")
 ### `tags`
 
 The same functions, by tag: `tags.disable("combat")` turns off everything of
-every kind that carries the tag.
+every kind that carries the tag. `tags.all()` returns the tags there are.
 
 ### What goes with a script
 
@@ -1645,7 +1645,7 @@ line. A few functions help with typing and testing.
 | `session.reader` | Whether a screen reader is reading Muddie |
 | `session.focused` | Whether the session is in front, in a window that is in front |
 | `session.input` | What is typed in the command line. Set it to put text there. It is `nil` while a password is being typed, and then it cannot be set either |
-| `session.reading` | Whether the game is read aloud. Set it to `false` to keep it quiet, as a quiet mode does; `true` or `nil` reads it again. The player can switch it too; when the script that set it goes, the game is read again |
+| `session.game_aloud` | Whether the game is read aloud. Set it to `false` to keep it quiet, as a quiet mode does; `true` or `nil` reads it again. The player can switch it too; when the script that set it goes, the game is read again |
 | `session.separator` | What separates several commands typed on one line: `";"` unless you set it. `false` turns splitting off; `nil` brings back `";"`. Type it twice to send it as it is |
 
 ### `session.completions(name, words)`
@@ -1685,7 +1685,7 @@ the text, a script feeds the map itself and can turn the standard loader
 off. To pick the function that fits your MUD, see
 [To follow the player's room](#to-follow-the-players-room).
 
-### Rooms and places
+### Rooms
 
 You give a room as a table with an `id`. It can also have `name`, `area`,
 `exits` (each direction to a room id), `x`, `y`, `z` and `colour` (a name,
@@ -1696,10 +1696,11 @@ An id is a number, or the text the server uses to name the room. You can pass
 what a MUD sends in `Room.Info` or `ROOM` as it comes: `num` or `vnum` work
 as `id`, `zone` as `area`, and `coords` as the position, in any letter case.
 
-Some functions take a place (`map.room`, `map.here`, `map.mark`,
-`map.edit_room`, `map.remove_room`, `map.way`, `map.go`). A place is a room's
-id, or a mark or a room name as the player would type it. If several rooms
-match, the nearest one is used.
+Where a function takes a room (`map.room`, `map.here`, `map.mark`,
+`map.edit_room`, `map.remove_room`, `map.way`, `map.go`), it can be given by
+its id, or by a mark or a room's name as the player would type it. If
+several rooms match, the nearest one is used. (`place`, elsewhere, is where
+a thing goes among the rules: `"Folder/Name"`.)
 
 ### Settings of the map
 
@@ -1737,7 +1738,7 @@ trigger("^Exits: (.+)$", function(m)
 end)
 ```
 
-**See also:** [`map.here`](#maphereplace), [`map.arrive`](#maparrivename-exits-came).
+**See also:** [`map.here`](#maphereroom), [`map.arrive`](#maparrivename-exits-came).
 
 #### `map.set_room(room)`
 
@@ -1745,7 +1746,7 @@ Adds or updates a room without moving the player there.
 
 **Returns:** the room's id.
 
-#### `map.here(place)`
+#### `map.here(room)`
 
 Says the player is in that room, which must already be on the map.
 
@@ -1838,9 +1839,9 @@ Stops a walk, as **Stop going** does.
 
 ### Looking things up
 
-#### `map.room(place)`
+#### `map.room(room)`
 
-Gets a room; without `place`, the player's room.
+Gets a room; without `room`, the player's room.
 
 **Returns:** a table with `id`, `name`, `area`, `x`, `y`, `z`, `exits`
 (direction to room id), `cost` (what entering it costs a route), `avoid`,
@@ -1886,14 +1887,14 @@ Gets the marks.
 
 ### Changing the map
 
-#### `map.mark(name, place)`
+#### `map.mark(name, room)`
 
 Marks a room with `name`, as **Mark…** does. `map.mark(name)` removes the
 mark.
 
 **Returns:** whether the room (or the mark) existed.
 
-#### `map.edit_room(place, changes)`
+#### `map.edit_room(room, changes)`
 
 Changes only the fields given in `changes`, leaving the rest.
 
@@ -1910,16 +1911,22 @@ removes the symbol.
 
 **Returns:** whether the room existed.
 
-#### `map.set_exit(from, direction, to, options)`
+#### `map.edit_exit(from, direction, changes)`
 
-Adds an exit of the player's own, or changes where an exit leads. With `to`
-set to `nil`, it only changes what `options` give.
+Changes an exit as the player would, as `map.edit_room` changes a room:
+only what `changes` gives. With `to`, it adds an exit of the player's own,
+or changes where one leads.
 
-**Options:** `cost`, `blocked`, or `command` (such as `"open door;n"`).
+**Parameters:** `changes` can have:
+
+- `to`: the room it leads to.
+- `cost`: how much it costs to go through, for the way chosen.
+- `blocked`: true to go another way.
+- `command`: what is sent to go through, such as `"open door;n"`.
 
 **Returns:** whether the room and the exit existed.
 
-#### `map.remove_exit(from, direction)`, `map.remove_room(place)`
+#### `map.remove_exit(from, direction)`, `map.remove_room(room)`
 
 Remove an exit, or a room.
 
