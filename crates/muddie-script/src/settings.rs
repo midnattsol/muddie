@@ -145,7 +145,7 @@ impl State {
         self.save_plugin_data()
     }
 
-    fn save_plugin_data(&self) -> Result<(), String> {
+    pub(crate) fn save_plugin_data(&self) -> Result<(), String> {
         let Some(file) = &self.plugin_file else {
             return Ok(());
         };
@@ -237,6 +237,28 @@ impl Engine {
                 "the plugins' settings were not loaded from {}: {error}",
                 file.display()
             ))),
+        }
+    }
+
+    /// What the plugins keep, their settings and stores, to be carried to
+    /// a runtime that follows this one.
+    pub fn plugin_data(&self) -> serde_json::Map<String, serde_json::Value> {
+        self.state.borrow().plugin_data.clone()
+    }
+
+    /// Takes what a runtime before kept of the plugins, for each plugin of
+    /// which this one keeps nothing yet; and saves it, if it has a file.
+    pub fn take_plugin_data(&mut self, before: serde_json::Map<String, serde_json::Value>) {
+        let mut state = self.state.borrow_mut();
+        let mut taken = false;
+        for (group, kept) in before {
+            if !state.plugin_data.contains_key(&group) {
+                state.plugin_data.insert(group, kept);
+                taken = true;
+            }
+        }
+        if taken && let Err(error) = state.save_plugin_data() {
+            state.actions.push(Action::Error(error));
         }
     }
 

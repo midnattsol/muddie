@@ -18,7 +18,9 @@ pub(crate) fn install(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()>
             };
             {
                 let mut state = shared.borrow_mut();
-                if let Some(module) = state.modules.get(&path) {
+                if let Some((loaded, module)) = state.modules.get(&path)
+                    && *loaded == code
+                {
                     return Ok(module.clone());
                 }
                 if state.loading.contains(&path) {
@@ -27,11 +29,14 @@ pub(crate) fn install(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()>
                 state.loading.push(path.clone());
                 state.sources.keep("", &name, &code);
             }
-            let loaded = lua.load(code).set_name(format!("@{name}")).eval::<Value>();
+            let loaded = lua
+                .load(code.as_str())
+                .set_name(format!("@{name}"))
+                .eval::<Value>();
             let mut state = shared.borrow_mut();
             state.loading.retain(|loading| *loading != path);
             let module = loaded?;
-            state.modules.insert(path, module.clone());
+            state.modules.insert(path, (code, module.clone()));
             Ok(module)
         })?,
     )?;

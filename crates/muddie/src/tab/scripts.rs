@@ -66,11 +66,17 @@ impl Tab {
     }
 
     /// A new runtime, knowing as much of the panels as the old one did,
-    /// and the variables. They belong to the session: with a saved profile
-    /// they are kept with it; without one they last as long as the session,
-    /// and go with it into a profile if it is then saved as one.
+    /// and the variables and what the plugins keep. They belong to the
+    /// session: with a saved profile they are kept with it; without one
+    /// they last as long as the session, and go with it into a profile if
+    /// it is then saved as one.
     fn fresh_runtime(&mut self) {
-        let passing = std::mem::take(&mut self.variables_passing).then(|| self.scripts.variables());
+        let passing = std::mem::take(&mut self.variables_passing)
+            .then(|| (self.scripts.variables(), self.scripts.plugin_data()));
+        let (passing, plugins_passing) = match passing {
+            Some((variables, plugins)) => (Some(variables), Some(plugins)),
+            None => (None, None),
+        };
         self.scripts =
             Engine::new(Rc::clone(&self.map)).expect("failed to start the script runtime");
         // Known as the scripts run, not a frame later.
@@ -99,6 +105,9 @@ impl Tab {
             if !known.contains(&name) {
                 let _ = self.scripts.set_variable(&name, Some(value));
             }
+        }
+        if let Some(plugins) = plugins_passing {
+            self.scripts.take_plugin_data(plugins);
         }
     }
 

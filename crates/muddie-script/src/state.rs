@@ -351,7 +351,9 @@ pub(super) struct State {
     /// The modules with no file, by where each would be.
     pub(crate) offered: HashMap<String, String>,
     /// What each required module returned, by where it is.
-    pub(crate) modules: HashMap<String, Value>,
+    /// The modules loaded, by path: the code each was loaded from, and
+    /// what it gave; one whose code changed is loaded again.
+    pub(crate) modules: HashMap<String, (String, Value)>,
     /// Modules being loaded, to refuse circular requires.
     pub(crate) loading: Vec<String>,
     /// When the script currently running must be stopped.

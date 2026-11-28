@@ -197,3 +197,22 @@ fn the_plugins_choices_follow_their_settings_whoever_changes_them() {
         app.voice.said
     );
 }
+
+/// With no profile, what the plugin keeps and the player chose of it lasts
+/// as long as the session: running the scripts again keeps it.
+#[test]
+fn with_no_profile_the_plugins_choices_last_the_session() {
+    let mut harness = window(None);
+    let app = harness.state_mut().tab_mut();
+    reinos(app);
+    let folder = crate::plugins::fixture::reinos().folder().to_owned();
+    app.change_plugin_setting(&folder, "mode", serde_json::json!("xp"))
+        .unwrap();
+    app.load_scripts();
+    reinos(app);
+    let mode = (app.plugin_settings().into_iter()).find(|setting| setting.name == "mode");
+    assert_eq!(
+        mode.map(|setting| setting.value),
+        Some(serde_json::json!("xp"))
+    );
+}

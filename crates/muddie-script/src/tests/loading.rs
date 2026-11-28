@@ -344,3 +344,24 @@ fn a_module_in_lib_is_required_from_beside() {
     assert_eq!(engine.take_actions(), [Action::Echo("from lib".into())]);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A module changed since it was required, as a plugin installed again,
+/// is loaded again by the script run again.
+#[test]
+fn a_module_changed_is_loaded_again() {
+    let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/lib-changed");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("Pack/lib")).unwrap();
+    std::fs::write(dir.join("Pack/lib/m.luau"), "return {v = 1}").unwrap();
+    std::fs::write(dir.join("Pack/main.luau"), "echo(require('m').v)").unwrap();
+    let mut engine = engine("");
+    let main = dir.join("Pack/main.luau");
+    engine.load_file(&main);
+    std::fs::write(dir.join("Pack/lib/m.luau"), "return {v = 2}").unwrap();
+    engine.reload_file(&main);
+    let echoed: Vec<Action> = (engine.take_actions().into_iter())
+        .filter(|action| matches!(action, Action::Echo(_)))
+        .collect();
+    assert_eq!(echoed, [Action::Echo("1".into()), Action::Echo("2".into())]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
