@@ -344,8 +344,44 @@ pub fn toast(
             ui.add(egui::Label::new(RichText::new(text).color(colour)).wrap());
             if let Some(actions) = actions {
                 ui.add_space(6.0);
-                ui.with_layout(Layout::right_to_left(Align::Center), actions);
+                // A row of buttons as tall as they are, not as all the room
+                // left under it.
+                let row = vec2(ui.available_width(), crate::theme::size::CONTROL);
+                ui.allocate_ui_with_layout(row, Layout::right_to_left(Align::Center), actions);
             }
         });
     shown.response
+}
+
+/// Something offered, `what` and `about`, as a toast with its two
+/// buttons, `yes` and Not now. Where the keyboard goes straight to the
+/// first, it is `named` with what it takes, as the toast is not read
+/// first. Returns the answer, and that first button.
+pub fn offer(
+    ui: &mut Ui,
+    (what, about): (&str, &str),
+    yes: &str,
+    named: bool,
+) -> (Option<bool>, Option<egui::Id>) {
+    let (mut answer, mut first) = (None, None);
+    toast(
+        ui,
+        &format!("{what} {about}"),
+        false,
+        Some(&mut |ui: &mut Ui| {
+            let taken = primary_button(ui, yes);
+            if named {
+                let label = format!("{yes}: {what}");
+                (ui.ctx()).accesskit_node_builder(taken.id, |node| node.set_label(label));
+            }
+            first = Some(taken.id);
+            if taken.clicked() {
+                answer = Some(true);
+            }
+            if quiet_button(ui, crate::i18n::tr("Not now")).clicked() {
+                answer = Some(false);
+            }
+        }),
+    );
+    (answer, first)
 }

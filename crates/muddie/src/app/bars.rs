@@ -99,10 +99,15 @@ impl App {
                 self.new_tab(ui.ctx());
             }
             let active = self.active;
+            let upgrade = self.upgrade_offered();
+            let mut upgrading = None;
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                messages(ui, &mut self.tabs[active]);
+                upgrading = messages(ui, &mut self.tabs[active], upgrade.as_ref());
                 self.tabs[active].status_line(ui);
             });
+            if let Some(yes) = upgrading {
+                self.answer_upgrade(yes);
+            }
         });
         if let Some((index, action)) = asked {
             self.session_action(ui.ctx(), index, action);
@@ -257,7 +262,10 @@ fn session_menu(
 /// each with when it was said, to read again or copy, and the plugin
 /// offered for the MUD, to turn on there. Opened with the keyboard, the
 /// keyboard goes to the first of them.
-fn messages(ui: &mut Ui, tab: &mut Tab) {
+/// The bell with the list of messages, and what is offered with them: a
+/// plugin for the MUD, and a newer Muddie, `upgrade`, whose answer it
+/// returns.
+fn messages(ui: &mut Ui, tab: &mut Tab, upgrade: Option<&(String, String)>) -> Option<bool> {
     let theme = theme::current();
     let (said, unread) = tab.messages();
     let label = match unread {
@@ -278,7 +286,7 @@ fn messages(ui: &mut Ui, tab: &mut Tab) {
     let offered = tab.plugin_offered();
     let mut asked = Asked::default();
     let shown = crate::widgets::menu_of(&bell).width(420.0).show(|ui| {
-        asked = messages_list(ui, &said, offered.as_ref());
+        asked = messages_list(ui, &said, (offered.as_ref(), upgrade));
     });
     if shown.is_some() {
         tab.messages_read();
@@ -299,7 +307,11 @@ fn messages(ui: &mut Ui, tab: &mut Tab) {
     if let Some(enable) = asked.offer {
         tab.answer_plugin_offer(enable);
     }
+    asked.upgrade
 }
+
+/// Something offered, as what it is and what about it, if anything is.
+type Offer<'a> = Option<&'a (String, String)>;
 
 /// What was done in the list of messages.
 #[derive(Default)]
@@ -311,6 +323,8 @@ struct Asked {
     copy: Option<String>,
     /// The plugin offered, turned on or declined.
     offer: Option<bool>,
+    /// The newer Muddie offered, taken or left for now.
+    upgrade: Option<bool>,
 }
 
 /// The heading of the list of messages, with the way to clear them when
@@ -324,28 +338,6 @@ fn messages_header(ui: &mut Ui, any: bool, asked: &mut Asked) {
             }
         });
     });
-}
-
-/// The plugin offered for the MUD as a toast with its buttons; the
-/// keyboard goes first to its Enable button.
-fn offer_toast(ui: &mut Ui, what: &str, about: &str, asked: &mut Asked) {
-    widgets::toast(
-        ui,
-        &format!("{what} {about}"),
-        false,
-        Some(&mut |ui: &mut Ui| {
-            let enable = widgets::primary_button(ui, tr("Enable"));
-            let label = trf("Enable: {0}", &[what]);
-            (ui.ctx()).accesskit_node_builder(enable.id, |node| node.set_label(label));
-            asked.first.get_or_insert(enable.id);
-            if enable.clicked() {
-                asked.offer = Some(true);
-            }
-            if widgets::quiet_button(ui, tr("Not now")).clicked() {
-                asked.offer = Some(false);
-            }
-        }),
-    );
 }
 
 /// One message of the list, a row to reach with Tab or the arrows that
@@ -406,19 +398,26 @@ fn message_row(
     }
 }
 
-/// The plugin offered for the MUD, with its buttons; then the messages,
-/// newest first, each one a row to reach with Tab or the arrows that
-/// Enter copies; and the way to clear them.
+/// A newer Muddie and the plugin offered for the MUD, with their buttons;
+/// then the messages, newest first, each one a row to reach with Tab or the
+/// arrows that Enter copies; and the way to clear them.
 fn messages_list(
     ui: &mut Ui,
     said: &[crate::tab::Message],
-    offered: Option<&(String, String)>,
+    (offered, upgrade): (Offer<'_>, Offer<'_>),
 ) -> Asked {
     let theme = theme::current();
     let mut asked = Asked::default();
     messages_header(ui, !said.is_empty(), &mut asked);
+    if let Some((what, about)) = upgrade {
+        let first;
+        (asked.upgrade, first) = widgets::offer(ui, (what, about), tr("Bring up to date"), true);
+        asked.first = asked.first.or(first);
+    }
     if let Some((what, about)) = offered {
-        offer_toast(ui, what, about, &mut asked);
+        let first;
+        (asked.offer, first) = widgets::offer(ui, (what, about), tr("Enable"), true);
+        asked.first = asked.first.or(first);
     }
     if said.is_empty() {
         widgets::menu_heading(ui, tr("No messages."));

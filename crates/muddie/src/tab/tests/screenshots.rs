@@ -96,6 +96,9 @@ fn shows_plugin_offer() {
     app.offer_plugin_for("rlmud.org", "");
     offer.run_steps(3);
     save(&mut offer, "plugin-offer");
+    offer.state_mut().offer_upgrade_for_tests("0.8.0");
+    offer.run_steps(3);
+    save(&mut offer, "upgrade-offer");
 }
 
 /// The channels of the MUD, each with its tab in one panel.

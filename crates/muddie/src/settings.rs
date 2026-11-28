@@ -104,6 +104,8 @@ pub struct Settings {
     /// The official plugins are looked for, and brought up to date, each
     /// time Muddie starts.
     pub update_plugins: bool,
+    /// A newer Muddie is looked for each time it starts, and offered.
+    pub update_muddie: bool,
     /// The widths of the automation view's first two panes.
     pub automation_panes: [f32; 2],
     /// How tall the editors of commands and of scripts were made, in
@@ -139,6 +141,7 @@ impl Default for Settings {
             timestamps: false,
             keep_command: false,
             update_plugins: true,
+            update_muddie: true,
             automation_panes: [190.0, 320.0],
             code_heights: [0.0; 2],
             open_folders: Default::default(),

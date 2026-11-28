@@ -33,6 +33,7 @@ mod syntax;
 mod tab;
 mod templates;
 mod theme;
+mod upgrade;
 mod voice;
 mod webfetch;
 mod whole;

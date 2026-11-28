@@ -137,6 +137,14 @@ fn general_settings(ui: &mut Ui, settings: &mut Settings, languages: &[(String, 
                 "Muddie looks for newer official plugins each time it starts.",
             )),
         );
+        widgets::switch_setting(
+            ui,
+            &mut settings.update_muddie,
+            tr("Look for new versions of Muddie"),
+            Some(tr(
+                "Muddie looks for a newer version each time it starts, and asks before bringing itself up to date when you leave.",
+            )),
+        );
     });
 }
 

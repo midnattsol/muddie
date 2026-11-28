@@ -54,6 +54,9 @@ msgstr ""
 msgid "new"
 msgstr ""
 
+msgid "Not now"
+msgstr ""
+
 msgid "Copied"
 msgstr ""
 
@@ -2219,6 +2222,29 @@ msgid "Remove this panel"
 msgstr ""
 
 #, python-brace-format
+msgid "Muddie brought up to date: {0}."
+msgstr ""
+
+#, python-brace-format
+msgid "Muddie {0} is ready: it is put in place when you leave."
+msgstr ""
+
+#, python-brace-format
+msgid "Muddie could not be brought up to date: {0}"
+msgstr ""
+
+#, python-brace-format
+msgid "Muddie {0} is out."
+msgstr ""
+
+msgid "Bring it up to date when you leave?"
+msgstr ""
+
+#, python-brace-format
+msgid "Getting Muddie {0} ready…"
+msgstr ""
+
+#, python-brace-format
 msgid "Session {0} of {1}: {2}"
 msgstr ""
 
@@ -2251,6 +2277,12 @@ msgid "Update plugins automatically"
 msgstr ""
 
 msgid "Muddie looks for newer official plugins each time it starts."
+msgstr ""
+
+msgid "Look for new versions of Muddie"
+msgstr ""
+
+msgid "Muddie looks for a newer version each time it starts, and asks before bringing itself up to date when you leave."
 msgstr ""
 
 msgid "Interface"
@@ -2597,7 +2629,7 @@ msgstr ""
 msgid "Profiles need a configuration folder, and none was found."
 msgstr ""
 
-msgid "Not now"
+msgid "Bring up to date"
 msgstr ""
 
 msgid "Already looking for plugin updates."
@@ -2701,10 +2733,6 @@ msgstr ""
 
 #, python-brace-format
 msgid "Messages, {0} new"
-msgstr ""
-
-#, python-brace-format
-msgid "Enable: {0}"
 msgstr ""
 
 msgid "No messages."

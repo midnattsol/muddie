@@ -23,6 +23,7 @@ mod profiles;
 mod sessions;
 mod settings_page;
 mod toasts;
+pub(crate) mod upgrades;
 
 use asks::Ask;
 use keys::drop_alt_typing;
@@ -86,6 +87,8 @@ pub struct App {
     ctx: egui::Context,
     /// The official plugins being looked for.
     updates: Updates,
+    /// A newer Muddie: looked for, offered, got ready.
+    upgrades: upgrades::Upgrades,
     /// Keypad keys noted by the window layer, waiting for the next frame.
     keypad: keypad::Pressed,
 }
@@ -135,6 +138,7 @@ impl App {
         let extra_scripts = startup.scripts.clone();
         // Before the first session, which may connect at once.
         let updates = Updates::at_start(profiles.as_ref(), &settings, &cc.egui_ctx);
+        let upgrades = upgrades::Upgrades::at_start(&settings, &cc.egui_ctx);
         let startup = Startup {
             download: updates.download.clone(),
             ..startup
@@ -143,7 +147,7 @@ impl App {
         if let Some(error) = &settings_error {
             first.refuse(error);
         }
-        Self {
+        let mut app = Self {
             tabs: vec![first],
             active: 0,
             settings,
@@ -171,8 +175,11 @@ impl App {
             profile_session_said: 0,
             ctx: cc.egui_ctx.clone(),
             updates,
+            upgrades,
             keypad,
-        }
+        };
+        app.say_brought_up();
+        app
     }
 
     #[cfg(test)]
@@ -493,6 +500,7 @@ impl eframe::App for App {
         for tab in &mut self.tabs {
             tab.close_automation();
         }
+        self.upgrade_on_leaving();
     }
 
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
@@ -516,6 +524,7 @@ impl eframe::App for App {
         // What came of looking for plugins is told before the sessions run,
         // so that one waiting for them goes on with them.
         self.check_plugin_updates();
+        self.check_upgrades();
         // Every session keeps running; only the one on screen is drawn.
         let mut asked = Vec::new();
         for (index, tab) in self.tabs.iter_mut().enumerate() {

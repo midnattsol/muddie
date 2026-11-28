@@ -3316,3 +3316,35 @@ msgstr "valor"
 #, python-brace-format
 msgid "Closed {0}. Session {1} of {2}: {3}"
 msgstr "Cerrada {0}. Sesión {1} de {2}: {3}"
+
+msgid "Look for new versions of Muddie"
+msgstr "Buscar versiones nuevas de Muddie"
+
+msgid "Muddie looks for a newer version each time it starts, and asks before bringing itself up to date when you leave."
+msgstr "Muddie busca una versión más nueva cada vez que arranca, y pregunta antes de actualizarse al salir."
+
+#, python-brace-format
+msgid "Muddie brought up to date: {0}."
+msgstr "Muddie actualizado a la {0}."
+
+#, python-brace-format
+msgid "Muddie {0} is ready: it is put in place when you leave."
+msgstr "Muddie {0} está lista: se instala al salir."
+
+#, python-brace-format
+msgid "Muddie could not be brought up to date: {0}"
+msgstr "No se pudo actualizar Muddie: {0}"
+
+#, python-brace-format
+msgid "Muddie {0} is out."
+msgstr "Hay una versión nueva de Muddie, la {0}."
+
+msgid "Bring it up to date when you leave?"
+msgstr "¿Actualizar al salir?"
+
+#, python-brace-format
+msgid "Getting Muddie {0} ready…"
+msgstr "Preparando Muddie {0}…"
+
+msgid "Bring up to date"
+msgstr "Actualizar"
