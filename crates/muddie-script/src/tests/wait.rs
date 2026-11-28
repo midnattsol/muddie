@@ -115,7 +115,7 @@ fn a_script_waits_for_what_on_listens_to() {
         r#"local data, package = wait("gmcp", "Char.Vitals") echo(`{data.hp} {package}`)
         echo(`connect {wait("connect")}`)
         local g, change = wait("gauge", "HP", {under = 30, timeout = 9}) echo(`{g.value} {change.was.value}`)
-        local c = wait("channel", "chat") echo(c.text)
+        local text, channel = wait("channel", "chat") echo(text)
         echo(tostring(wait("var", "x", {timeout = 2})))"#,
     );
     engine.on_gmcp("Char", r#"{"hp": 1}"#);

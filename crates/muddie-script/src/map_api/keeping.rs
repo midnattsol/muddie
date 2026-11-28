@@ -54,7 +54,10 @@ pub(super) fn install_routes(
         })?,
     )?;
 
-    for (name, action) in [("stop", Action::StopWalk), ("failed", Action::MoveFailed)] {
+    for (name, action) in [
+        ("stop", Action::StopWalk),
+        ("fail_move", Action::MoveFailed),
+    ] {
         let shared = Rc::clone(state);
         api.set(
             name,
@@ -102,7 +105,7 @@ pub(super) fn install_actions(
 
     let shared = Rc::clone(state);
     api.set(
-        "newer",
+        "check_newer",
         lua.create_function(move |_, (address, callback): (String, Function)| {
             let mut state = shared.borrow_mut();
             let id = state.next_id();
@@ -123,8 +126,10 @@ pub(super) fn install_actions(
 }
 
 /// `action`: offers to do something, chosen by its name in the palette,
-/// and in the map's menu too with `map = true`; without a function, takes
-/// it away.
+/// and in the map's menu too with `map = true`. What it gives is made as a
+/// trigger is: switched with `:enable()`, ticked with `:check(on)`, taken
+/// away with `:remove()`. One of the same name the script offered before
+/// is replaced.
 fn offering(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<Function> {
     let shared = Rc::clone(state);
     lua.create_function(
@@ -136,34 +141,31 @@ fn offering(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<Function> {
                     "an action needs a name to be chosen by",
                 ));
             }
-            let checked = match &options {
-                Some(options) => flag(Some(options), "checked")?,
-                None => None,
+            let Some(callback) = callback else {
+                return Err(mlua::Error::runtime(
+                    "an action needs a function; one is taken away with :remove()",
+                ));
             };
-            let on_map = match &options {
-                Some(options) => flag(Some(options), "map")?.unwrap_or(false),
-                None => false,
-            };
+            let checked = flag(options.as_ref(), "checked")?;
+            let on_map = flag(options.as_ref(), "map")?.unwrap_or(false);
             let mut state = shared.borrow_mut();
+            let id = state.next_id();
             let owner = state.owner.clone();
             // Its own of that name: another script's stays, under it.
-            let at = (state.map_actions.iter())
-                .position(|tool| tool.label == label && tool.owner == owner);
-            let tool = |callback| MapAction {
+            state
+                .map_actions
+                .retain(|tool| tool.label != label || tool.owner != owner);
+            state.map_actions.push(MapAction {
+                id,
                 owner,
                 label,
                 checked,
                 callback,
                 on_map,
-            };
-            match (at, callback) {
-                (Some(at), Some(callback)) => state.map_actions[at] = tool(callback),
-                (None, Some(callback)) => state.map_actions.push(tool(callback)),
-                (Some(at), None) => drop(state.map_actions.remove(at)),
-                (None, None) => return Ok(()),
-            }
+            });
             state.actions.push(Action::MapActions);
-            Ok(())
+            drop(state);
+            Ok(Made::new(id, &shared))
         },
     )
 }

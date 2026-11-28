@@ -44,7 +44,7 @@ fn a_script_reads_and_chooses_the_keys_of_shortcuts() {
         shortcuts.map_north = {"k", "Up"}
         echo(shortcuts.explore[1])
         for _, shortcut in shortcuts.all() do
-            echo(`{shortcut.name} {shortcut.place} {shortcut.about}: {table.concat(shortcut.keys, ", ")}`)
+            echo(`{shortcut.name} {shortcut.context} {shortcut.about}: {table.concat(shortcut.keys, ", ")}`)
         end"#,
     );
     assert_eq!(

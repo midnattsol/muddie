@@ -144,11 +144,10 @@ impl Engine {
             let listeners = self.state.borrow().listeners_to_channel(&called);
             for (id, owner, callback) in listeners {
                 if self.state.borrow().runs(id) {
+                    // What was said, and where, as every named kind gives
+                    // its data and its name.
                     self.as_made(id, &owner, || {
-                        let message = self.lua.create_table()?;
-                        message.set("channel", channel.as_str())?;
-                        message.set("text", text.as_str())?;
-                        self.call(&callback, message)
+                        self.call(&callback, (text.as_str(), channel.as_str()))
                     });
                 }
             }

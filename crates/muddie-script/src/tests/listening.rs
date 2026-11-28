@@ -21,8 +21,8 @@ fn echoes(engine: &mut Engine, code: &str) -> Vec<String> {
 #[test]
 fn who_listens_to_a_channel_is_told_what_is_said_on_it() {
     let mut engine = engine(
-        r#"made = on("channel", "Chat", function(c) echo(`{c.channel}: {c.text}`) end)
-        on("channel", function(c) echo(`any {c.text}`) end)"#,
+        r#"made = on("channel", "Chat", function(text, channel) echo(`{channel}: {text}`) end)
+        on("channel", function(text) echo(`any {text}`) end)"#,
     );
     let code =
         r#"channels.say("chat", "\27[31mAna:\27[0m hi", {aloud = "never"}) channels.open("news")"#;
@@ -53,7 +53,8 @@ fn who_listens_to_a_channel_is_told_what_is_said_on_it() {
 /// Saying on a channel what is said on them does not go on forever.
 #[test]
 fn listening_to_the_channels_ends() {
-    let mut engine = engine(r#"on("channel", function(c) channels.say("all", c.text .. "!") end)"#);
+    let mut engine =
+        engine(r#"on("channel", function(text) channels.say("all", text .. "!") end)"#);
     engine.exec("t", r#"channels.say("chat", "hi")"#);
     assert!(engine.take_actions().len() < 20);
     engine.exec("t", "");

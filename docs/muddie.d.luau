@@ -20,6 +20,7 @@ type Made = {
     enabled: (self: Made) -> boolean,
     remove: (self: Made) -> boolean,
     left: (self: Made) -> number?,
+    check: (self: Made, on: boolean) -> boolean,
 }
 
 -- The groups of a pattern: by number, from 0, the whole match, and by name.
@@ -218,7 +219,7 @@ declare function choose(items: { Choosable }, fn: (index: number?, text: string?
 declare clipboard: { set: (text: string) -> (), get: () -> string? }
 
 -- Something to do, offered in the palette; ticked, for a switch.
-declare function action(name: string | Texts, fn: ((on: boolean?) -> ())?, options: { checked: boolean?, map: boolean? }?): ()
+declare function action(name: string | Texts, fn: (on: boolean?) -> (), options: { checked: boolean?, map: boolean? }?): Made
 
 -- The session, and what is kept in it.
 type Session = {
@@ -238,11 +239,11 @@ declare vars: { [string]: any }
 
 -- Muddie's shortcuts, by name: read, a list of keys; set, a key, a list of
 -- keys, false for none, or nil for those it had.
-type Shortcut = { name: string, place: string, about: string, keys: { string } }
+type Shortcut = { name: string, context: string, about: string, keys: { string } }
 declare shortcuts: { all: () -> { Shortcut }, [string]: any }
 
--- The map. A place is a room's number, or a mark or a name.
-type Place = number | string
+-- The map. A room is given by its number, a mark or a name.
+type RoomRef = number | string
 type Room = {
     id: number,
     name: string,
@@ -268,38 +269,38 @@ type MapTable = {
     persist: boolean?,
     learn: boolean?,
     language: string?,
-    directions: { [string]: string | { string } }?,
+    direction_words: { [string]: string | { string } }?,
     names: { region: string?, exits: string? }?,
     visit: (room: { [string]: any }) -> number,
     set_room: (room: { [string]: any }) -> number,
     arrive: (seen: Seen) -> number?,
     add: (seen: Seen) -> (number?, string),
-    here: (room: Place) -> boolean,
+    set_here: (room: RoomRef) -> boolean,
     candidates: () -> { number },
     clear: () -> (),
-    room: (room: Place?) -> Room?,
+    room: (room: RoomRef?) -> Room?,
     find: (text: string, options: { exact: boolean? }?) -> { number },
-    way: (to: Place, from: Place?) -> { string }?,
-    go: (to: Place) -> boolean,
+    way: (to: RoomRef, from: RoomRef?) -> { string }?,
+    go: (to: RoomRef) -> boolean,
     stop: () -> (),
-    failed: () -> (),
+    fail_move: () -> (),
     import: (address: string) -> (),
-    newer: (address: string, fn: () -> ()) -> (),
+    check_newer: (address: string, fn: () -> ()) -> (),
     count: () -> number,
-    exit: (from: Place, direction: string) -> Exit?,
+    exit: (from: RoomRef, direction: string) -> Exit?,
     edit_exit: (
-        from: Place,
+        from: RoomRef,
         direction: string,
-        changes: { to: Place?, cost: number?, blocked: boolean?, command: string? }
+        changes: { to: RoomRef?, cost: number?, blocked: boolean?, command: string? }
     ) -> boolean,
-    remove_exit: (from: Place, direction: string) -> boolean,
-    remove_room: (room: Place) -> boolean,
-    edit_room: (room: Place, changes: { [string]: any }) -> boolean,
+    remove_exit: (from: RoomRef, direction: string) -> boolean,
+    remove_room: (room: RoomRef) -> boolean,
+    edit_room: (room: RoomRef, changes: { [string]: any }) -> boolean,
     direction: (word: string) -> string?,
     marks: () -> { [string]: number },
-    mark: (name: string, room: Place?) -> boolean,
+    mark: (name: string, room: RoomRef?) -> boolean,
     areas: () -> { string },
-    id: (text: string) -> number,
+    id: (room: RoomRef) -> number?,
     tidy: (area: string?) -> (number, { now: Drawing, ["then"]: Drawing }?),
     undo: () -> boolean,
     show_area: (area: string) -> (),

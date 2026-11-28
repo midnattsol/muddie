@@ -11,7 +11,7 @@ const FIELDS: [&str; 6] = [
     "persist",
     "learn",
     "language",
-    "directions",
+    "direction_words",
     "names",
 ];
 
@@ -57,7 +57,7 @@ impl MapSettings {
                     ));
                 }
             }
-            "directions" => {
+            "direction_words" => {
                 if self.directions.unset(owner) {
                     map.forget_taught_directions();
                     map.teach_directions(self.directions.now().map_or(&[][..], Vec::as_slice));
@@ -109,7 +109,7 @@ fn get(lua: &Lua, state: &State, field: &str) -> mlua::Result<Value> {
             settings.learn.now().copied().unwrap_or(false),
         )),
         "language" => settings.language.now().map(String::as_str).into_lua(lua),
-        "directions" => {
+        "direction_words" => {
             let directions = lua.create_table()?;
             for (direction, words) in settings.directions.now().into_iter().flatten() {
                 directions.set(direction.as_str(), words.clone())?;
@@ -165,7 +165,7 @@ fn set(
             settings.language.set(&owner, language.clone());
             state.actions.push(Action::Language(language));
         }
-        "directions" => {
+        "direction_words" => {
             let directions = directions_of(table(field, value)?)?;
             map.forget_taught_directions();
             map.teach_directions(&directions);

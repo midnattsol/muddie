@@ -32,7 +32,7 @@ map.names = { region = ":", exits = "[]" }
 
 -- It is played in Spanish: its words for directions are those of the
 -- language, long and short, "norte" and "n" to "fuera" and "fu". One of its
--- own would go after it, with map.directions.
+-- own would go after it, with map.direction_words.
 map.language = "es"
 
 -- Following the player. The MUD tells three things, each used for what it
@@ -272,7 +272,7 @@ end)
 -- A move that could not be made: it did not happen, and a walk stops.
 on("gmcp", "Room.MovimientoErroneo", function()
     written_last = nil
-    map.failed()
+    map.fail_move()
 end)
 
 on("gmcp", "Room.Actual", function(room)
@@ -294,7 +294,7 @@ on("connect", function()
     if map.count() == 0 then
         map.import(MAP)
     else
-        map.newer(MAP, function()
+        map.check_newer(MAP, function()
             local month = os.date("%Y-%m")
             if vars[NEWER_TOLD] == month then
                 return

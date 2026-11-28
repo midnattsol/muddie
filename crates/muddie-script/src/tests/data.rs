@@ -446,7 +446,7 @@ fn what_a_script_set_of_the_map_and_the_session_goes_with_it() {
         "one",
         "one",
         r#"map.persist = false map.language = "es" panels.set("Mapa", "x") channels.open("ooc")
-        map.names = {region = true} map.directions = {n = {"norte"}}"#,
+        map.names = {region = true} map.direction_words = {n = {"norte"}}"#,
     );
     assert!(!engine.persist_map());
     engine.take_actions();

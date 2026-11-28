@@ -59,7 +59,15 @@ pub(super) fn install_finding(lua: &Lua, map: &Rc<RefCell<Map>>, api: &Table) ->
 
     api.set(
         "id",
-        lua.create_function(|_, text: String| Ok(room_id(&text)))?,
+        // The id of a room given as any room is: none if there is none.
+        {
+            let world = Rc::clone(map);
+            lua.create_function(move |_, room: Value| {
+                let world = world.borrow();
+                let id = place_of(&world, &room)?;
+                Ok(world.room(id).map(|_| id))
+            })?
+        },
     )?;
     Ok(())
 }

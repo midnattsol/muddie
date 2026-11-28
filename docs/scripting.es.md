@@ -127,12 +127,12 @@ siguiente línea.
    - [Seguir al jugador](#seguir-al-jugador)
      - [`map.visit(room)`](#mapvisitroom)
      - [`map.set_room(room)`](#mapset_roomroom)
-     - [`map.here(room)`](#maphereroom)
+     - [`map.set_here(room)`](#mapset_hereroom)
      - [`map.arrive{name, exits, came}`](#maparrivename-exits-came)
      - [`map.add{name, exits, came}`](#mapaddname-exits-came)
      - [`map.learn`](#maplearn)
      - [`map.candidates()`](#mapcandidates)
-     - [`map.failed()`](#mapfailed)
+     - [`map.fail_move()`](#mapfail_move)
    - [Caminar](#caminar)
      - [`map.way(to, from)`](#mapwayto-from)
      - [`map.go(to)`](#mapgoto)
@@ -142,7 +142,7 @@ siguiente línea.
      - [`map.find(text, options)`](#mapfindtext-options)
      - [`map.exit(from, direction)`](#mapexitfrom-direction)
      - [`map.direction(word)`](#mapdirectionword)
-     - [`map.count()`, `map.areas()`, `map.id(text)`](#mapcount-mapareas-mapidtext)
+     - [`map.count()`, `map.areas()`, `map.id(room)`](#mapcount-mapareas-mapidroom)
      - [`map.marks()`](#mapmarks)
    - [Cambiar el mapa](#cambiar-el-mapa)
      - [`map.mark(name, room)`](#mapmarkname-room)
@@ -155,7 +155,7 @@ siguiente línea.
      - [`map.show_area(area)`](#mapshow_areaarea)
    - [El mapa que publica un MUD](#el-mapa-que-publica-un-mud)
      - [`map.import(address)`](#mapimportaddress)
-     - [`map.newer(address, fn)`](#mapneweraddress-fn)
+     - [`map.check_newer(address, fn)`](#mapcheck_neweraddress-fn)
 22. [Compartir código entre scripts](#compartir-código-entre-scripts)
    - [`require(name)`](#requirename)
 23. [Cuando algo falla](#cuando-algo-falla)
@@ -259,7 +259,7 @@ Ahí es donde tienes que volver a pedirle al MUD lo que ya había mandado.
 | El servidor... | Usa |
 |---|---|
 | Dice la sala, con su id (`Room.Info` de GMCP, `ROOM` de MSDP) | Lo hace el plugin estándar; o [`map.visit`](#mapvisitroom) |
-| Dice el id de una sala que el mapa ya tiene | [`map.here`](#maphereroom) |
+| Dice el id de una sala que el mapa ya tiene | [`map.set_here`](#mapset_hereroom) |
 | Solo dice el nombre y las salidas de la sala | [`map.arrive`](#maparrivename-exits-came) |
 | Solo dice el nombre y las salidas, y el mapa aún no tiene sala ahí | [`map.add`](#mapaddname-exits-came) |
 
@@ -560,8 +560,8 @@ end)
 
 Ofrece hacer algo, que se elige por `name` en la paleta (Ctrl+K), mientras el
 script está cargado, como cambiar de modo o activar unas teclas. Las
-acciones de un plugin salen bajo el nombre del plugin. `action(name)` la
-quita.
+acciones de un plugin salen bajo el nombre del plugin. Si el mismo script la
+ofrece otra vez con el mismo nombre, la sustituye.
 
 **Parámetros:** `name` puede darse por idioma, como en [`tr`](#trtexts).
 
@@ -572,7 +572,9 @@ quita.
 - `map = true` la pone también en el menú del mapa, para lo que se hace con
   el mapa, como ponerlo al día.
 
-**Devuelve:** nada.
+**Devuelve:** lo que ha creado, como un disparador: `made:remove()` la quita,
+`made:disable()` deja de ofrecerla por ahora y, si es un interruptor,
+`made:check(on)` la marca o no, cuando lo que cambia cambia por otro lado.
 
 **Ejemplo:**
 
@@ -843,7 +845,7 @@ una IA, o léela en voz alta, para saber qué puedes cambiar.
 **Devuelve:** una lista de tablas, cada una con:
 
 - `name`: su nombre, para usarlo como `shortcuts.<name>`.
-- `place`: dónde funciona: `"everywhere"` (en todas partes), `"reading"`
+- `context`: dónde funciona: `"everywhere"` (en todas partes), `"reading"`
   (leyendo), `"line"` (la línea de órdenes), `"map"` (explorando el mapa),
   `"editor"` o `"layout"` (la disposición de paneles).
 - `about`: qué hace, en el idioma de la interfaz.
@@ -1520,7 +1522,7 @@ escribe `on(what, fn)`.
 | `"msdp"` | una variable | el valor (un texto o una tabla), y la variable |
 | `"var"` | una variable de [`vars`](#vars) | el valor, y el nombre |
 | `"gauge"` | un indicador, o ninguno para todos | el indicador, y cómo ha cambiado (ver [`on("gauge")`](#ongauge-name-fn-options)) |
-| `"channel"` | un canal, o ninguno para todos | `{channel, text}` |
+| `"channel"` | un canal, o ninguno para todos | lo que se dijo, y el canal |
 | `"emit"` | lo que dice otro script | lo que dijo, y el nombre |
 | `"send"` | ninguno | cada orden que va camino del MUD (ver [`on("send")`](#onsend-fn)) |
 | `"room"` | ninguno | la sala en la que está ahora el jugador, como la da [`map.room`](#maproomroom), y el id de la anterior (`nil` la primera vez) |
@@ -1613,6 +1615,7 @@ Cada una devuelve lo que ha creado, y puedes guardarlo en una variable:
 | `made:enabled()` | Si está encendido |
 | `made:remove()` | Lo quita; devuelve si estaba |
 | `made:left()` | De un temporizador, los segundos que le quedan |
+| `made:check(on)` | De una acción que es un interruptor, la marca o no; devuelve si lo es |
 
 ### `triggers`, `aliases`, `macros`, `timers`, `gauges`, `scripts`
 
@@ -1650,7 +1653,7 @@ se va con él:
   salvo que otro script también lo hiciera;
 - sus sonidos, que se paran;
 - lo que ajustó para todos, que vuelve a como estaba: `map.learn`,
-  `map.directions`, `map.names`, `map.native`, `map.persist`,
+  `map.direction_words`, `map.names`, `map.native`, `map.persist`,
   `map.language`, `session.separator`, `session.game_aloud`,
   `session.completions`, el volumen de los grupos de sonidos, `gmcp.merge`,
   `gmcp.support` y `msdp.report`.
@@ -1730,7 +1733,7 @@ pasar tal cual lo que un MUD manda en `Room.Info` o `ROOM`: `num` o `vnum`
 valen como `id`, `zone` como `area` y `coords` como posición, en mayúsculas
 o minúsculas.
 
-Donde una función pide una sala (`map.room`, `map.here`, `map.mark`,
+Donde una función pide una sala (`map.room`, `map.set_here`, `map.mark`,
 `map.edit_room`, `map.remove_room`, `map.way`, `map.go`), se le puede dar
 por su id, o por una marca o el nombre de una sala tal como los escribiría
 el jugador. Si coinciden varias salas, se usa la más cercana. (`place`, en
@@ -1747,7 +1750,7 @@ estaba.
 | `map.persist` | `false` guarda el mapa solo en memoria, para servidores que mandan el mapa ellos |
 | `map.learn` | `true` hace que el mapa aprenda mientras el jugador se mueve (ver [`map.learn`](#maplearn)) |
 | `map.language` | El idioma en que se juega el MUD, por código o nombre (`"es"`). El mapa usa las palabras de ese idioma para las direcciones |
-| `map.directions` | Palabras propias del MUD para las direcciones, además de las de su idioma: `{n = {"nte"}, s = "sur"}`. La primera de cada una es la que mandan los caminos |
+| `map.direction_words` | Palabras propias del MUD para las direcciones, además de las de su idioma: `{n = {"nte"}, s = "sur"}`. La primera de cada una es la que mandan los caminos |
 | `map.names` | Cómo escribe el MUD los nombres de sus salas: `{region = ":", exits = "[]"}`. Primero va la región, hasta el texto de `region`; después las salidas, entre los caracteres de `exits` |
 
 ### Seguir al jugador
@@ -1772,7 +1775,7 @@ trigger("^Exits: (.+)$", function(m)
 end)
 ```
 
-**Ver también:** [`map.here`](#maphereroom), [`map.arrive`](#maparrivename-exits-came).
+**Ver también:** [`map.set_here`](#mapset_hereroom), [`map.arrive`](#maparrivename-exits-came).
 
 #### `map.set_room(room)`
 
@@ -1780,7 +1783,7 @@ Añade o actualiza una sala sin mover al jugador a ella.
 
 **Devuelve:** el id de la sala.
 
-#### `map.here(room)`
+#### `map.set_here(room)`
 
 Dice que el jugador está en esa sala, que ya tiene que estar en el mapa.
 
@@ -1838,7 +1841,7 @@ cuál.
 **Devuelve:** una lista de ids de sala; vacía cuando el mapa lo sabe, o
 cuando no tiene ni idea.
 
-#### `map.failed()`
+#### `map.fail_move()`
 
 Le dice al mapa que el servidor ha dicho que un movimiento ha fallado. Los
 movimientos ya mandados cuentan como no hechos, y un camino se para.
@@ -1909,11 +1912,12 @@ idioma del MUD o en inglés.
 **Devuelve:** la dirección como la guarda el mapa (`"n"`, `"ne"`... `"u"`,
 `"d"`, `"in"`, `"out"`), o `nil` si no es una dirección.
 
-#### `map.count()`, `map.areas()`, `map.id(text)`
+#### `map.count()`, `map.areas()`, `map.id(room)`
 
 **Devuelve:** `map.count()`, cuántas salas hay; `map.areas()`, una lista con
-los nombres de las áreas; `map.id(text)`, el número que se usa para un id de
-texto.
+los nombres de las áreas; `map.id(room)`, el id de una sala dada como
+cualquier sala, por su id, una marca o un nombre, o `nil` si el mapa no la
+tiene.
 
 #### `map.marks()`
 
@@ -2006,7 +2010,7 @@ salidas propias y las salas que añadió el mapa.
 
 **Devuelve:** nada.
 
-#### `map.newer(address, fn)`
+#### `map.check_newer(address, fn)`
 
 Comprueba, sin descargarlo, si el mapa de `address` ha cambiado desde que se
 importó, y llama a `fn()` si es así. Úsalo para avisar al jugador, en vez de

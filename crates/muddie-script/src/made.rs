@@ -30,6 +30,10 @@ impl Made {
             true => state.paused.remove(&self.id),
             false => state.paused.insert(self.id),
         };
+        // An action switched on or off is offered, or not, at once.
+        if state.map_actions.iter().any(|tool| tool.id == self.id) {
+            state.actions.push(Action::MapActions);
+        }
         on
     }
 }
@@ -40,6 +44,18 @@ impl UserData for Made {
         methods.add_method("disable", |_, made, ()| Ok(made.switch(|_| false)));
         methods.add_method("toggle", |_, made, ()| Ok(made.switch(|on| !on)));
         methods.add_method("enabled", |_, made, ()| Ok(made.switch(|on| on)));
+        // An action that is a switch, ticked or not: whether it is one.
+        methods.add_method("check", |_, made, on: bool| {
+            let state = &mut *made.state.borrow_mut();
+            let tool = (state.map_actions.iter_mut())
+                .find(|tool| tool.id == made.id && tool.checked.is_some());
+            let Some(tool) = tool else {
+                return Ok(false);
+            };
+            tool.checked = Some(on);
+            state.actions.push(Action::MapActions);
+            Ok(true)
+        });
         methods.add_method("remove", |_, made, ()| {
             Ok(made.state.borrow_mut().remove(made.id))
         });
@@ -69,6 +85,7 @@ impl State {
             || self.waiting.iter().any(|made| made.id == id)
             || self.timers.iter().any(|made| made.id == id)
             || self.data_handlers.iter().any(|made| made.id == id)
+            || self.map_actions.iter().any(|made| made.id == id)
             || macros.any(|made| made.id == id)
     }
 
@@ -85,6 +102,11 @@ impl State {
         self.waiting.retain(|made| made.id != id);
         self.timers.retain(|made| made.id != id);
         self.data_handlers.retain(|made| made.id != id);
+        let offered = self.map_actions.len();
+        self.map_actions.retain(|made| made.id != id);
+        if self.map_actions.len() != offered {
+            self.actions.push(Action::MapActions);
+        }
         self.macros.retain(|_, bound| {
             bound.retain(|made| made.id != id);
             !bound.is_empty()

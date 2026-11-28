@@ -119,7 +119,7 @@ fn the_map_is_said_in_words() {
     desert(app);
     app.scripts.exec(
         "t",
-        r#"map.directions = {n = {"norte"}, s = {"sur"}, e = {"este"}, w = {"oeste", "o"}}"#,
+        r#"map.direction_words = {n = {"norte"}, s = {"sur"}, e = {"este"}, w = {"oeste", "o"}}"#,
     );
     let said = answer;
     let unknown = said(app, "/map exits");

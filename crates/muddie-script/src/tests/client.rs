@@ -196,7 +196,7 @@ fn an_action_is_offered_in_the_palette_and_one_of_the_map_on_the_map_too() {
     engine.exec(
         "modes.luau",
         r#"action({en = "Next mode", es = "Siguiente modo"}, function() echo("next") end)
-        action("Quiet", function(on) echo(tostring(on)) end, {checked = false})
+        quiet = action("Quiet", function(on) echo(tostring(on)) end, {checked = false})
         action("Sync the map", function() end, {map = true})"#,
     );
     let offered: Vec<(String, bool, Option<bool>)> = (engine.map_actions().into_iter())
@@ -214,8 +214,29 @@ fn an_action_is_offered_in_the_palette_and_one_of_the_map_on_the_map_too() {
     assert!(engine.use_map_action("Next mode"));
     let said = echoes(engine.take_actions());
     assert_eq!(said, ["true", "next"]);
-    engine.exec("modes.luau", r#"action("Quiet")"#);
+    // Made as a trigger is: ticked, switched off, taken away; one with no
+    // function is a mistake, not a way to take it away.
+    engine.exec("modes.luau", r#"echo(tostring(quiet:check(false)))"#);
+    assert_eq!(engine.map_actions()[1].checked, Some(false));
+    engine.exec("modes.luau", r#"quiet:disable()"#);
+    assert!(!engine.use_map_action("Quiet") && engine.map_actions().len() == 2);
+    engine.exec(
+        "modes.luau",
+        r#"quiet:enable() echo(tostring(quiet:remove()))"#,
+    );
     assert_eq!(engine.map_actions().len(), 2);
+    engine.exec("modes.luau", r#"action("Quiet")"#);
+    let actions = engine.take_actions();
+    assert!(
+        actions.contains(&Action::Echo("true".into())),
+        "{actions:?}"
+    );
+    assert!(
+        actions
+            .iter()
+            .any(|action| matches!(action, Action::Error(said) if said.contains(":remove()"))),
+        "{actions:?}"
+    );
 }
 
 /// A mistake in calling a function of Muddie's is said where it was

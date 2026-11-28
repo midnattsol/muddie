@@ -34,7 +34,7 @@ pub(crate) fn install(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()>
             for known in &state.known_shortcuts {
                 let entry = lua.create_table()?;
                 entry.set("name", known.name.as_str())?;
-                entry.set("place", known.place.as_str())?;
+                entry.set("context", known.place.as_str())?;
                 entry.set("about", known.about.as_str())?;
                 entry.set("keys", keys_now(&state, known))?;
                 list.push(entry)?;

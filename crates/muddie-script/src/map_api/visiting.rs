@@ -102,7 +102,7 @@ fn install_following(
 
     let (shared, world) = (Rc::clone(state), Rc::clone(map));
     api.set(
-        "here",
+        "set_here",
         lua.create_function(move |_, id: Value| {
             let id = place_of(&world.borrow(), &id)?;
             let found = world.borrow_mut().set_current(id);

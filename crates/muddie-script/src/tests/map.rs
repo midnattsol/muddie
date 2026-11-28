@@ -184,12 +184,12 @@ fn script_can_follow_a_server_that_shows_rooms_by_name_only() {
     // A server in Spanish shows each room's name and exits, and the move
     // made: two rooms alike, told apart by where the player goes.
     let mut engine = engine(
-        r#"map.directions = {n = {"norte", "n"}, s = {"sur", "s"}, e = {"este", "e"}, w = {"oeste", "o"}}
+        r#"map.direction_words = {n = {"norte", "n"}, s = {"sur", "s"}, e = {"este", "e"}, w = {"oeste", "o"}}
         for _, room in {{1, "Dune", {e = 2}}, {2, "Dune", {o = 1, norte = 3}}, {3, "Oasis", {sur = 2}}} do
             map.set_room({id = room[1], name = room[2], area = "desert", exits = room[3]})
         end
         on("gmcp", "Room.Actual", function(seen) map.arrive(seen) end)
-        on("gmcp", "Room.Fallido", function() map.failed() end)"#,
+        on("gmcp", "Room.Fallido", function() map.fail_move() end)"#,
     );
     engine.exec("test", r#"map.import("https://mud.example.org/map.zip")"#);
     assert_eq!(
@@ -213,7 +213,7 @@ fn script_can_follow_a_server_that_shows_rooms_by_name_only() {
     engine.exec(
         "test",
         r#"echo(table.concat(map.way(1), ","))
-        echo(tostring(map.here(1)) .. " " .. tostring(map.here(7)))
+        echo(tostring(map.set_here(1)) .. " " .. tostring(map.set_here(7)))
         echo(map.exit(2, "Oeste").to)"#,
     );
     assert_eq!(
@@ -276,10 +276,9 @@ fn script_offers_to_do_things_with_the_map_and_is_told_when_its_map_changed() {
     engine.exec(
         "plugin",
         r#"action("Sync", function() map.import("https://mud.example.org/map.zip") end, {map = true})
-        action("Gone", function() end, {map = true})
-        action("Gone")
+        action("Gone", function() end, {map = true}):remove()
         action("Adding", function(on) echo(`adding {on}`) end, {checked = false, map = true})
-        map.newer("https://mud.example.org/map.zip", function() notify(`newer, of {map.count()} rooms`) end)"#,
+        map.check_newer("https://mud.example.org/map.zip", function() notify(`newer, of {map.count()} rooms`) end)"#,
     );
     let actions = engine.take_actions();
     assert_eq!(
@@ -336,7 +335,7 @@ fn script_offers_to_do_things_with_the_map_and_is_told_when_its_map_changed() {
 #[test]
 fn script_adds_the_room_the_map_has_not_where_the_player_went() {
     let mut engine = engine(
-        r#"map.directions = {n = {"norte", "n"}, s = {"sur", "s"}}
+        r#"map.direction_words = {n = {"norte", "n"}, s = {"sur", "s"}}
         map.set_room({id = 1, name = "Gate", area = "town", exits = {}})
         local function tell(id, how) echo(tostring(id) .. " " .. how) end
         on("gmcp", "Room.Nueva", function(seen) tell(map.add(seen)) end)"#,
@@ -346,7 +345,7 @@ fn script_adds_the_room_the_map_has_not_where_the_player_went() {
         "Room.Nueva",
         r#"{"name": "Square", "exits": ["s"], "came": "norte"}"#,
     );
-    engine.exec("test", "map.here(1)");
+    engine.exec("test", "map.set_here(1)");
     engine.on_gmcp(
         "Room.Nueva",
         r#"{"name": "Square", "exits": ["s"], "came": "norte"}"#,
@@ -430,7 +429,7 @@ fn a_room_is_given_by_its_mark_or_name_wherever_one_is_taken() {
     );
     engine.exec(
         "test",
-        r#"echo(`{map.mark("well", "Square")} {map.room("well").name} {map.here("gate")} {map.room().id}`)
+        r#"echo(`{map.mark("well", "Square")} {map.room("well").name} {map.set_here("gate")} {map.room().id}`)
         echo(`{map.edit_room("well", {note = "dry"})} {map.room(2).note} {map.remove_room("Square")} {map.room(2)}`)"#,
     );
     let echoed: Vec<Action> = engine.take_actions();
@@ -452,7 +451,7 @@ fn what_is_set_of_the_map_is_set_as_fields() {
     let ask = |engine: &mut Engine| {
         engine.exec(
             "ask",
-            r#"send(`{map.native} {map.persist} {map.learn} {map.language} {map.names.region}{map.names.exits} {map.directions.n and map.directions.n[1]} {session.separator}`)"#,
+            r#"send(`{map.native} {map.persist} {map.learn} {map.language} {map.names.region}{map.names.exits} {map.direction_words.n and map.direction_words.n[1]} {session.separator}`)"#,
         );
         let actions = engine.take_actions();
         let sent = actions.into_iter().find_map(|action| match action {
@@ -465,7 +464,7 @@ fn what_is_set_of_the_map_is_set_as_fields() {
     let unset = "true true false nil nilnil nil ;";
     assert_eq!(ask(&mut engine), unset);
     let set = r#"map.native = false map.persist = false map.learn = true map.language = "es"
-        map.names = {region = ":", exits = "[]"} map.directions = {n = "norte"} session.separator = "|""#;
+        map.names = {region = ":", exits = "[]"} map.direction_words = {n = "norte"} session.separator = "|""#;
     let as_set = "false false true es :[] norte |";
     engine.exec("one", set);
     assert_eq!(ask(&mut engine), as_set);
@@ -475,13 +474,13 @@ fn what_is_set_of_the_map_is_set_as_fields() {
     engine.exec(
         "one",
         r#"map.native = nil map.persist = nil map.learn = nil map.language = nil
-        map.names = nil map.directions = nil session.separator = nil"#,
+        map.names = nil map.direction_words = nil session.separator = nil"#,
     );
     assert_eq!(ask(&mut engine), unset);
     // Words for directions take the place of those there were.
     engine.exec(
         "one",
-        r#"map.directions = {n = "norte"} map.directions = {s = "sur"}"#,
+        r#"map.direction_words = {n = "norte"} map.direction_words = {s = "sur"}"#,
     );
     assert_eq!(engine.map().borrow().command_for("n"), "n");
     for (code, said) in [
@@ -523,13 +522,15 @@ fn exits_are_of_a_room_however_it_is_named() {
     engine.exec(
         "t",
         r#"echo(`{map.exit("home", "n").to} {map.edit_exit("home", "e", {to = "Calle"})} {map.exit(1, "e").to}`)
-        echo(`{map.remove_exit("home", "w")} {map.remove_exit("home", "e")} {map.exit(1, "e")}`)"#,
+        echo(`{map.remove_exit("home", "w")} {map.remove_exit("home", "e")} {map.exit(1, "e")}`)
+        echo(`{map.id("home")} {map.id("Calle")} {map.id(2)} {map.id("nowhere")} {map.id(99)}`)"#,
     );
     assert_eq!(
         engine.take_actions(),
         [
             Action::Echo("2 true 2".into()),
-            Action::Echo("false true nil".into())
+            Action::Echo("false true nil".into()),
+            Action::Echo("1 2 2 nil nil".into())
         ]
     );
 }

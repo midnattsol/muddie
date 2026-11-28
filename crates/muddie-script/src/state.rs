@@ -156,6 +156,7 @@ impl DataHandler {
 /// Something a script offers to do with the map, which the user chooses
 /// from the map's menu or the palette.
 pub(super) struct MapAction {
+    pub(crate) id: u64,
     pub(crate) owner: String,
     /// What the user chooses it by, by language code (see `tr`).
     pub(crate) label: Vec<(String, String)>,

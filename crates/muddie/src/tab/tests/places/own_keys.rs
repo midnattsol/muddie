@@ -19,7 +19,7 @@ fn the_map_is_explored_with_the_keys_a_script_gives() {
     desert(app);
     app.scripts.exec(
         "keys.luau",
-        r#"map.directions = {e = {"este"}, w = {"oeste"}, n = {"norte"}, s = {"sur"}}
+        r#"map.direction_words = {e = {"este"}, w = {"oeste"}, n = {"norte"}, s = {"sur"}}
         shortcuts.explore = "f9"
         shortcuts.map_east = {"l", "numpad6"}
         shortcuts.map_west = "h""#,
@@ -126,7 +126,7 @@ fn the_keys_that_walk_in_the_game_walk_on_the_map() {
     // As ScriptsRL walks: Alt and the letters around the right hand.
     app.scripts.exec(
         "walking.luau",
-        r#"map.directions = {e = {"este"}, w = {"oeste"}, n = {"norte"}, s = {"sur"}}
+        r#"map.direction_words = {e = {"este"}, w = {"oeste"}, n = {"norte"}, s = {"sur"}}
         macro("alt+o", "este")
         macro("alt+u", "w")
         macro("alt+b", "buscar")

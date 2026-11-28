@@ -126,12 +126,12 @@ does not hold up the game again with the next line.
    - [Following the player](#following-the-player)
      - [`map.visit(room)`](#mapvisitroom)
      - [`map.set_room(room)`](#mapset_roomroom)
-     - [`map.here(room)`](#maphereroom)
+     - [`map.set_here(room)`](#mapset_hereroom)
      - [`map.arrive{name, exits, came}`](#maparrivename-exits-came)
      - [`map.add{name, exits, came}`](#mapaddname-exits-came)
      - [`map.learn`](#maplearn)
      - [`map.candidates()`](#mapcandidates)
-     - [`map.failed()`](#mapfailed)
+     - [`map.fail_move()`](#mapfail_move)
    - [Walking](#walking)
      - [`map.way(to, from)`](#mapwayto-from)
      - [`map.go(to)`](#mapgoto)
@@ -141,7 +141,7 @@ does not hold up the game again with the next line.
      - [`map.find(text, options)`](#mapfindtext-options)
      - [`map.exit(from, direction)`](#mapexitfrom-direction)
      - [`map.direction(word)`](#mapdirectionword)
-     - [`map.count()`, `map.areas()`, `map.id(text)`](#mapcount-mapareas-mapidtext)
+     - [`map.count()`, `map.areas()`, `map.id(room)`](#mapcount-mapareas-mapidroom)
      - [`map.marks()`](#mapmarks)
    - [Changing the map](#changing-the-map)
      - [`map.mark(name, room)`](#mapmarkname-room)
@@ -154,7 +154,7 @@ does not hold up the game again with the next line.
      - [`map.show_area(area)`](#mapshow_areaarea)
    - [The map a MUD publishes](#the-map-a-mud-publishes)
      - [`map.import(address)`](#mapimportaddress)
-     - [`map.newer(address, fn)`](#mapneweraddress-fn)
+     - [`map.check_newer(address, fn)`](#mapcheck_neweraddress-fn)
 22. [Share code between scripts](#share-code-between-scripts)
    - [`require(name)`](#requirename)
 23. [When something goes wrong](#when-something-goes-wrong)
@@ -256,7 +256,7 @@ place to ask the MUD again for anything it had already sent.
 | The server... | Use |
 |---|---|
 | Tells you the room, with its id (GMCP `Room.Info`, MSDP `ROOM`) | The standard plugin does it; or [`map.visit`](#mapvisitroom) |
-| Tells you the id of a room the map already has | [`map.here`](#maphereroom) |
+| Tells you the id of a room the map already has | [`map.set_here`](#mapset_hereroom) |
 | Tells only the room's name and exits | [`map.arrive`](#maparrivename-exits-came) |
 | Tells only the name and exits, and the map has no room there yet | [`map.add`](#mapaddname-exits-came) |
 
@@ -555,7 +555,8 @@ end)
 
 Offers to do something, chosen by `name` in the palette (Ctrl+K), while the
 script is loaded, as switching a mode or some keys. A plugin's actions are
-listed under the plugin's name. `action(name)` takes it away.
+listed under the plugin's name. Offered again by the same script under the
+same name, it is replaced.
 
 **Parameters:** `name` can be given by language, as for [`tr`](#trtexts).
 
@@ -566,7 +567,9 @@ listed under the plugin's name. `action(name)` takes it away.
 - `map = true` puts it in the map's menu too, for what is done with the map,
   as bringing it up to date.
 
-**Returns:** nothing.
+**Returns:** what it made, as a trigger is: `made:remove()` takes it away,
+`made:disable()` stops offering it for now, and, for a switch,
+`made:check(on)` ticks it or not, as what it switches changes elsewhere.
 
 **Example:**
 
@@ -834,7 +837,7 @@ read it aloud, to know what there is to change.
 **Returns:** a list of tables, each with:
 
 - `name`: its name, to use as `shortcuts.<name>`.
-- `place`: where it works: `"everywhere"`, `"reading"`, `"line"` (the
+- `context`: where it works: `"everywhere"`, `"reading"`, `"line"` (the
   command line), `"map"` (exploring the map), `"editor"` or `"layout"`.
 - `about`: what it does, in the language of the interface.
 - `keys`: its keys now, as a list of texts.
@@ -1504,7 +1507,7 @@ Calls `fn` when `what` happens. For events that take no `name`, write
 | `"msdp"` | a variable | the value (a text, or a table), and the variable |
 | `"var"` | a variable of [`vars`](#vars) | the value, and the name |
 | `"gauge"` | a gauge, or none for all | the gauge, and how it changed (see [`on("gauge")`](#ongauge-name-fn-options)) |
-| `"channel"` | a channel, or none for all | `{channel, text}` |
+| `"channel"` | a channel, or none for all | what was said, and the channel |
 | `"emit"` | what another script says | what it said, and the name |
 | `"send"` | none | each command on its way to the MUD (see [`on("send")`](#onsend-fn)) |
 | `"room"` | none | the room the player is now in, as [`map.room`](#maproomroom) gives it, and the id of the one before (`nil` at first) |
@@ -1596,6 +1599,7 @@ Each returns the thing it made, which you can keep in a variable:
 | `made:enabled()` | Whether it is on |
 | `made:remove()` | Removes it; returns whether it was there |
 | `made:left()` | For a timer, the seconds it has left |
+| `made:check(on)` | For an action that is a switch, ticks it or not; returns whether it is one |
 
 ### `triggers`, `aliases`, `macros`, `timers`, `gauges`, `scripts`
 
@@ -1632,7 +1636,7 @@ with it:
   another script also did;
 - its sounds, which stop;
 - what it set for all, which goes back to what it was: `map.learn`,
-  `map.directions`, `map.names`, `map.native`, `map.persist`,
+  `map.direction_words`, `map.names`, `map.native`, `map.persist`,
   `map.language`, `session.separator`, `session.game_aloud`,
   `session.completions`, the volume of groups of sounds, `gmcp.merge`,
   `gmcp.support` and `msdp.report`.
@@ -1710,7 +1714,7 @@ An id is a number, or the text the server uses to name the room. You can pass
 what a MUD sends in `Room.Info` or `ROOM` as it comes: `num` or `vnum` work
 as `id`, `zone` as `area`, and `coords` as the position, in any letter case.
 
-Where a function takes a room (`map.room`, `map.here`, `map.mark`,
+Where a function takes a room (`map.room`, `map.set_here`, `map.mark`,
 `map.edit_room`, `map.remove_room`, `map.way`, `map.go`), it can be given by
 its id, or by a mark or a room's name as the player would type it. If
 several rooms match, the nearest one is used. (`place`, elsewhere, is where
@@ -1727,7 +1731,7 @@ back as it was.
 | `map.persist` | `false` keeps the map in memory only, for servers that send the map themselves |
 | `map.learn` | `true` makes the map learn as the player moves (see [`map.learn`](#maplearn)) |
 | `map.language` | The language the MUD is played in, by code or name (`"es"`). The map uses that language's words for directions |
-| `map.directions` | The MUD's own words for directions, on top of those of its language: `{n = {"nte"}, s = "sur"}`. The first word of each is the one walks send |
+| `map.direction_words` | The MUD's own words for directions, on top of those of its language: `{n = {"nte"}, s = "sur"}`. The first word of each is the one walks send |
 | `map.names` | How the MUD writes its room names: `{region = ":", exits = "[]"}`. The region comes first, up to the `region` text; the exits come after, between the characters of `exits` |
 
 ### Following the player
@@ -1752,7 +1756,7 @@ trigger("^Exits: (.+)$", function(m)
 end)
 ```
 
-**See also:** [`map.here`](#maphereroom), [`map.arrive`](#maparrivename-exits-came).
+**See also:** [`map.set_here`](#mapset_hereroom), [`map.arrive`](#maparrivename-exits-came).
 
 #### `map.set_room(room)`
 
@@ -1760,7 +1764,7 @@ Adds or updates a room without moving the player there.
 
 **Returns:** the room's id.
 
-#### `map.here(room)`
+#### `map.set_here(room)`
 
 Says the player is in that room, which must already be on the map.
 
@@ -1816,7 +1820,7 @@ Gets the rooms the player might be in while the map cannot tell which.
 **Returns:** a list of room ids; empty when the map knows, or when it has no
 idea.
 
-#### `map.failed()`
+#### `map.fail_move()`
 
 Tells the map that the server said a move failed. The moves already sent are
 treated as not done, and a walk stops.
@@ -1889,10 +1893,11 @@ in English.
 **Returns:** the direction as the map stores it (`"n"`, `"ne"`... `"u"`,
 `"d"`, `"in"`, `"out"`), or `nil` if it is not a direction.
 
-#### `map.count()`, `map.areas()`, `map.id(text)`
+#### `map.count()`, `map.areas()`, `map.id(room)`
 
 **Returns:** `map.count()`, how many rooms there are; `map.areas()`, a list
-of the areas' names; `map.id(text)`, the number used for a text id.
+of the areas' names; `map.id(room)`, the id of a room given as any room is,
+by its id, a mark or a name, or `nil` if the map has none.
 
 #### `map.marks()`
 
@@ -1985,7 +1990,7 @@ the rooms the map added.
 
 **Returns:** nothing.
 
-#### `map.newer(address, fn)`
+#### `map.check_newer(address, fn)`
 
 Checks, without downloading it, whether the map at `address` has changed
 since it was imported, and calls `fn()` if it has. Use it to tell the

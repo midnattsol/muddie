@@ -336,8 +336,10 @@ impl Engine {
     pub fn map_actions(&self) -> Vec<OfferedTool> {
         let state = self.state.borrow();
         let all = &state.map_actions;
-        (all.iter().enumerate())
-            .filter(|(at, tool)| !all[at + 1..].iter().any(|later| later.label == tool.label))
+        // Those switched off are not offered.
+        let on: Vec<&MapAction> = all.iter().filter(|tool| state.runs(tool.id)).collect();
+        (on.iter().enumerate())
+            .filter(|(at, tool)| !on[at + 1..].iter().any(|later| later.label == tool.label))
             .map(|(_, tool)| OfferedTool {
                 label: in_interface_language(&tool.label).unwrap_or_default(),
                 owner: tool.owner.clone(),
@@ -353,8 +355,10 @@ impl Engine {
     pub fn use_map_action(&mut self, label: &str) -> bool {
         let tool = {
             let mut state = self.state.borrow_mut();
+            let paused = state.paused.clone();
             let tool = (state.map_actions.iter_mut())
                 .rev()
+                .filter(|tool| !paused.contains(&tool.id))
                 .find(|tool| in_interface_language(&tool.label).as_deref() == Some(label));
             tool.map(|tool| {
                 tool.checked = tool.checked.map(|on| !on);
