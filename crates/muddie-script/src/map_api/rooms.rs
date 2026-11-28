@@ -238,10 +238,10 @@ pub(super) fn install_exits(lua: &Lua, map: &Rc<RefCell<Map>>, api: &Table) -> m
         lua.create_function(
             move |_, (from, direction, changes): (Value, String, Table)| {
                 // With no room to lead to, the exit there is changed only.
-                let from = id_of(&from)?;
+                let from = place_of(&world.borrow(), &from)?;
                 let to = match changes.get::<Value>("to")? {
                     Value::Nil => None,
-                    to => Some(id_of(&to)?),
+                    to => Some(place_of(&world.borrow(), &to)?),
                 };
                 let options = ExitOptions::read(changes)?;
                 let mut world = world.borrow_mut();
@@ -268,7 +268,7 @@ pub(super) fn install_exits(lua: &Lua, map: &Rc<RefCell<Map>>, api: &Table) -> m
             let world = world.borrow();
             let direction = world.direction(&direction);
             let exit = world
-                .room(id_of(&from)?)
+                .room(place_of(&world, &from)?)
                 .and_then(|room| room.exits.get(&direction));
             let Some(exit) = exit else {
                 return Ok(None);
@@ -343,7 +343,8 @@ fn install_tidying(lua: &Lua, map: &Rc<RefCell<Map>>, api: &Table) -> mlua::Resu
     api.set(
         "remove_exit",
         lua.create_function(move |_, (from, direction): (Value, String)| {
-            let result = world.borrow_mut().remove_exit(id_of(&from)?, &direction);
+            let from = place_of(&world.borrow(), &from)?;
+            let result = world.borrow_mut().remove_exit(from, &direction);
             let found = *result.as_ref().unwrap_or(&true);
             saved(result.map(drop))?;
             Ok(found)

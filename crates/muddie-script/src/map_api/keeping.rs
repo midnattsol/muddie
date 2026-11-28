@@ -41,10 +41,16 @@ pub(super) fn install_routes(
     let (shared, world) = (Rc::clone(state), Rc::clone(map));
     api.set(
         "go",
+        // Only to a room on the map: whether it is. How to get there from
+        // where the player is, the window says.
         lua.create_function(move |_, to: Value| {
-            let to = place_of(&world.borrow(), &to)?;
-            (shared.borrow_mut().actions).push(Action::Walk(to));
-            Ok(())
+            let world = world.borrow();
+            let to = place_of(&world, &to)?;
+            let there = world.room(to).is_some();
+            if there {
+                (shared.borrow_mut().actions).push(Action::Walk(to));
+            }
+            Ok(there)
         })?,
     )?;
 

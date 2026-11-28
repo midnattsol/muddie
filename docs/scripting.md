@@ -1823,7 +1823,8 @@ player is.
 Walks the player there, waiting for each move to be confirmed before the
 next.
 
-**Returns:** nothing.
+**Returns:** whether the room is on the map; if it is not, nothing is
+done.
 
 **Example:**
 

@@ -231,11 +231,13 @@ impl Map {
         })
     }
 
+    /// Takes away the exit of `from` going `direction`: whether there was
+    /// one.
     pub fn remove_exit(&mut self, from: RoomId, direction: &str) -> Result<bool, Error> {
         let direction = self.direction(direction);
-        self.edit_room(from, |room| {
-            room.exits.remove(&direction);
-        })
+        let mut had = false;
+        let found = self.edit_room(from, |room| had = room.exits.remove(&direction).is_some())?;
+        Ok(found && had)
     }
 
     pub(super) fn edit_room(

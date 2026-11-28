@@ -1845,7 +1845,7 @@ jugador.
 Lleva al jugador hasta allí, esperando a que cada movimiento se confirme
 antes de dar el siguiente.
 
-**Devuelve:** nada.
+**Devuelve:** si la sala está en el mapa; si no lo está, no hace nada.
 
 **Ejemplo:**
 

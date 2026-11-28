@@ -28,7 +28,7 @@ pub(super) fn id_of(value: &Value) -> mlua::Result<RoomId> {
 /// Reads a place: a room's id, as [`id_of`] reads one, or, as the user
 /// names places, its mark or name, the nearest of several. Wherever a
 /// script gives a room, it may give it so.
-fn place_of(world: &Map, value: &Value) -> mlua::Result<RoomId> {
+pub(super) fn place_of(world: &Map, value: &Value) -> mlua::Result<RoomId> {
     let id = id_of(value)?;
     let named = match value {
         Value::String(text) if world.room(id).is_none() => {

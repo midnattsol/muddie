@@ -278,7 +278,7 @@ type MapTable = {
     room: (room: Place?) -> Room?,
     find: (text: string, options: { exact: boolean? }?) -> { number },
     way: (to: Place, from: Place?) -> { string }?,
-    go: (to: Place) -> (),
+    go: (to: Place) -> boolean,
     stop: () -> (),
     failed: () -> (),
     import: (address: string) -> (),

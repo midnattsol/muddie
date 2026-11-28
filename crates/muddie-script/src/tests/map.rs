@@ -399,7 +399,7 @@ fn scripts_write_notes_and_marks_as_the_user_does() {
             Action::Echo("Guarded at night 1".into()),
             // Gone to, as the user names it, before it is said.
             Action::Walk(1),
-            Action::Echo("nil nil".into()),
+            Action::Echo("nil true".into()),
         ]
     );
 }
@@ -508,4 +508,28 @@ fn what_is_set_of_the_map_is_set_as_fields() {
         let actions = engine.take_actions();
         assert!(error_text(&actions).contains(said), "{code}: {actions:?}");
     }
+}
+
+/// The exits of a room are got, changed and taken away by any name of the
+/// room, a mark too, as every room is given; and taking one away says
+/// whether there was one.
+#[test]
+fn exits_are_of_a_room_however_it_is_named() {
+    let mut engine = engine(
+        r#"map.set_room({id = 1, name = "Casa", area = "pueblo", exits = {n = 2}})
+        map.set_room({id = 2, name = "Calle", area = "pueblo", exits = {s = 1}})
+        map.mark("home", 1)"#,
+    );
+    engine.exec(
+        "t",
+        r#"echo(`{map.exit("home", "n").to} {map.edit_exit("home", "e", {to = "Calle"})} {map.exit(1, "e").to}`)
+        echo(`{map.remove_exit("home", "w")} {map.remove_exit("home", "e")} {map.exit(1, "e")}`)"#,
+    );
+    assert_eq!(
+        engine.take_actions(),
+        [
+            Action::Echo("2 true 2".into()),
+            Action::Echo("false true nil".into())
+        ]
+    );
 }

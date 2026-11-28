@@ -167,7 +167,7 @@ fn scripts_can_send_gmcp_and_drive_panels() {
         gmcp.send("Core.Supports.Add", {"Char.Items 1"})
         gmcp.send("Char.Login", {name = "ana"})
         gauges.remove("HP")
-        map.go(42)"#,
+        assert(not map.go(42))"#,
     );
     let gmcp = |package: &str, data: &str| Action::Gmcp {
         package: package.into(),
@@ -186,8 +186,7 @@ fn scripts_can_send_gmcp_and_drive_panels() {
                 owner: "test".into(),
                 belongs: Belongs::default(),
                 panel: String::new(),
-            },
-            Action::Walk(42),
+            }
         ]
     );
     engine.exec("test", r#"gauges.set("HP", {value = 5})"#);
