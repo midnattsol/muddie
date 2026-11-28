@@ -48,6 +48,7 @@ mod messages;
 mod mxp;
 mod panel_sizes;
 mod places;
+mod plugin_settings;
 mod plugin_sounds;
 mod plugin_sync;
 mod plugin_wait;

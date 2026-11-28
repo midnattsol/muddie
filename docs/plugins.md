@@ -351,14 +351,16 @@ players who listen.
   language of the interface.
 - **Tell the player a thing once.** Some things the player must know, such as
   a module to switch on in the game or a newer map. Say each of them once.
-  Remember in `vars` that you said it, if it should stay said.
-- **Keep each of the player's choices in one variable, and follow it.** Use a
-  name that belongs to the plugin, such as `vars.example_volume`. Set it when
-  the plugin starts, if it is not set, so that the player and their AI see it
-  among the variables. Put the choice in place in `on("var")`, not in the
-  alias that changes it: then it works the same whoever changes it, the
-  player's alias, another script, or the player's AI
-  (see [ai.md](ai.md)).
+  Remember in `store` that you said it, if it should stay said.
+- **Declare what the player may choose, with
+  [`settings`](scripting.md#what-a-plugin-lets-choose-settings).** Muddie
+  shows each in the plugin's tab and the palette, lets the player's AI change
+  it (see [ai.md](ai.md)), keeps it and checks it. Put the choice in place in
+  `on("setting")`, not in an alias that changes it: then it works the same
+  whoever changes it.
+- **Keep what the plugin learns for itself in
+  [`store`](scripting.md#what-a-plugin-keeps-store)**, not in `vars`, which
+  are the player's.
 - **Leave the player's keys alone.** A plugin for a MUD does not change
   Muddie's keys: the player learns them once, for every MUD. Keys go in a
   plugin of their own, which the player chooses (see
@@ -467,7 +469,8 @@ the room's name and exits. It can also learn what it lacks:
 ```lua
 map.language = "es"
 map.names = {region = ":", exits = "[]"}
-map.learn = vars.example_learning ~= false
+map.learn = settings.define("learning", {kind = "switch", default = true,
+    label = {en = "Learn the map as you go", es = "Aprender el mapa sobre la marcha"}})
 
 trigger("^(.+) \\[([a-z,]+)\\]$", function(m)
     local exits = {}
@@ -476,16 +479,12 @@ trigger("^(.+) \\[([a-z,]+)\\]$", function(m)
 end)
 ```
 
-To let the player choose whether the map learns, add an option. It appears in
-the map's menu and in the palette, and Muddie remembers it:
+The player chooses whether the map learns, as the setting declared above:
+Muddie shows it in the plugin's tab and the palette, and keeps it. The plugin
+follows it:
 
 ```lua
-action({en = "Learn the map as you go", es = "Aprender el mapa sobre la marcha"},
-    function(on)
-        vars.example_learning = on
-        map.learn = on
-    end,
-    {checked = map.learn, map = true})
+on("setting", "learning", function(on) map.learn = on end)
 ```
 
 ### Keep the prompt quiet
@@ -500,20 +499,20 @@ end)
 ```
 
 In some MUDs each player designs their own prompt. Then learn the prompt as
-the game shows it, keep it in `vars`, and build the pattern from it. The
+the game shows it, keep it in `store`, and build the pattern from it. The
 Reinos de Leyenda plugin in muddie-plugins does this in its `prompt.luau`.
 
 ### Tell the player something once
 
 This script waits 90 seconds after connecting. If no GMCP vitals have arrived,
-it tells the player how to switch them on, and remembers in `vars` that it
+it tells the player how to switch them on, and remembers in `store` that it
 did:
 
 ```lua
 on("connect", function()
     after(90, function()
-        if not gmcp.get("Char.Vitals") and not vars.example_gmcp_told then
-            vars.example_gmcp_told = true
+        if not gmcp.get("Char.Vitals") and not store.gmcp_told then
+            store.gmcp_told = true
             notify({en = "Type 'gmcp on' in the game for your gauges.",
                     es = "Escribe 'gmcp on' en el juego para tus indicadores."})
         end

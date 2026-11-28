@@ -10,6 +10,7 @@ mod groups;
 mod keeping;
 mod list;
 mod page;
+mod plugin_settings;
 mod plugins;
 
 use groups::*;

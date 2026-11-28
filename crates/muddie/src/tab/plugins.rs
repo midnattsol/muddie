@@ -18,7 +18,7 @@ impl Tab {
     }
 
     /// The plugin of this id or name, if there is one.
-    pub(super) fn plugin(&self, id: &str) -> Option<Plugin> {
+    pub(crate) fn plugin(&self, id: &str) -> Option<Plugin> {
         let id = id.trim();
         (self.plugins.iter())
             .find(|plugin| plugin.id == id || plugin.name.eq_ignore_ascii_case(id))

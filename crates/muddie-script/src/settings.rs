@@ -1,0 +1,433 @@
+//! What a plugin lets the player choose, declared, and what it keeps for
+//! itself: `settings` and `store`. Each plugin, or each script of the
+//! player's that is of none, has its own, kept in the profile apart from
+//! the player's variables. Its settings are listed for the player and the
+//! player's AI, with what each may be, and checked as they are changed by
+//! anyone.
+
+use super::*;
+
+/// The kinds a setting is of.
+const KINDS: [&str; 4] = ["switch", "choice", "number", "text"];
+
+/// A setting a script declared.
+#[derive(Debug, Clone)]
+pub(crate) struct Declared {
+    pub(crate) owner: String,
+    pub(crate) group: String,
+    pub(crate) name: String,
+    pub(crate) kind: String,
+    pub(crate) label: Vec<(String, String)>,
+    pub(crate) about: Vec<(String, String)>,
+    pub(crate) default: serde_json::Value,
+    /// For a choice: each value, with what it is called.
+    pub(crate) choices: Vec<(String, Vec<(String, String)>)>,
+    /// For a number: the least, the most, and how much a step is.
+    pub(crate) range: Option<(f64, f64, f64)>,
+}
+
+/// A setting as the player and the AI are told of it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SettingShown {
+    /// The plugin it is of, or the place of the script.
+    pub group: String,
+    pub name: String,
+    /// `switch`, `choice`, `number` or `text`.
+    pub kind: String,
+    pub label: String,
+    pub about: String,
+    pub value: serde_json::Value,
+    /// For a choice: each value, with what it is called.
+    pub choices: Vec<(String, String)>,
+    /// For a number: the least, the most, and a step.
+    pub range: Option<(f64, f64, f64)>,
+}
+
+impl Declared {
+    /// Whether `value` is one this setting may be: what is wrong if not.
+    fn check(&self, value: &serde_json::Value) -> Result<(), String> {
+        let name = &self.name;
+        match (self.kind.as_str(), value) {
+            ("switch", serde_json::Value::Bool(_)) | ("text", serde_json::Value::String(_)) => {
+                Ok(())
+            }
+            ("choice", serde_json::Value::String(chosen)) => {
+                match self.choices.iter().any(|(known, _)| known == chosen) {
+                    true => Ok(()),
+                    false => {
+                        let all: Vec<&str> = self
+                            .choices
+                            .iter()
+                            .map(|(known, _)| known.as_str())
+                            .collect();
+                        Err(format!("{name} is one of {}, not {chosen}", all.join(", ")))
+                    }
+                }
+            }
+            ("number", serde_json::Value::Number(number)) => {
+                let number = number.as_f64().unwrap_or(f64::NAN);
+                let (least, most, _) = self.range.unwrap_or((f64::MIN, f64::MAX, 1.0));
+                match number.is_finite() && (least..=most).contains(&number) {
+                    true => Ok(()),
+                    false => Err(format!("{name} is a number from {least} to {most}")),
+                }
+            }
+            (kind, _) => Err(format!(
+                "{name} is a {}",
+                match kind {
+                    "switch" => "switch, true or false",
+                    "choice" => "choice, a text",
+                    "number" => "number",
+                    _ => "text",
+                }
+            )),
+        }
+    }
+
+    fn shown(&self, value: serde_json::Value) -> SettingShown {
+        let said = |texts: &[(String, String)]| in_interface_language(texts).unwrap_or_default();
+        SettingShown {
+            group: self.group.clone(),
+            name: self.name.clone(),
+            kind: self.kind.clone(),
+            label: said(&self.label),
+            about: said(&self.about),
+            value,
+            choices: (self.choices.iter())
+                .map(|(value, label)| (value.clone(), said(label)))
+                .collect(),
+            range: self.range,
+        }
+    }
+}
+
+impl State {
+    /// Whose the script running's settings and store are: its plugin's, or
+    /// else its own, by its place.
+    pub(crate) fn group(&self) -> String {
+        match self.script_places.get(&self.owner) {
+            Some((_, Some(plugin))) => plugin.clone(),
+            Some((place, None)) => place.clone(),
+            None => crate::owner_of(Path::new(&self.owner)),
+        }
+    }
+
+    /// What `group` keeps under `part`, `settings` or `store`.
+    fn kept(&self, group: &str, part: &str) -> Option<&serde_json::Map<String, serde_json::Value>> {
+        self.plugin_data.get(group)?.get(part)?.as_object()
+    }
+
+    fn keep(
+        &mut self,
+        group: &str,
+        part: &str,
+        name: &str,
+        value: Option<serde_json::Value>,
+    ) -> Result<(), String> {
+        let groups = &mut self.plugin_data;
+        let mine = groups
+            .entry(group.to_owned())
+            .or_insert_with(|| serde_json::json!({}));
+        let kept = mine
+            .as_object_mut()
+            .ok_or("not a table")?
+            .entry(part.to_owned())
+            .or_insert_with(|| serde_json::json!({}));
+        let kept = kept.as_object_mut().ok_or("not a table")?;
+        match value {
+            Some(value) => drop(kept.insert(name.to_owned(), value)),
+            None => drop(kept.remove(name)),
+        }
+        self.save_plugin_data()
+    }
+
+    fn save_plugin_data(&self) -> Result<(), String> {
+        let Some(file) = &self.plugin_file else {
+            return Ok(());
+        };
+        let text =
+            serde_json::to_string_pretty(&self.plugin_data).map_err(|error| error.to_string())?;
+        let temporary = file.with_extension("json.tmp");
+        std::fs::write(&temporary, text)
+            .and_then(|()| std::fs::rename(&temporary, file))
+            .map_err(|error| format!("could not save {}: {error}", file.display()))
+    }
+
+    /// The setting of `group` called `name`, if it was declared.
+    fn declared(&self, group: &str, name: &str) -> Option<&Declared> {
+        (self.declared_settings.iter()).find(|known| known.group == group && known.name == name)
+    }
+
+    /// What a setting is now: as it was chosen, else its default.
+    fn setting_now(&self, declared: &Declared) -> serde_json::Value {
+        (self.kept(&declared.group, "settings"))
+            .and_then(|kept| kept.get(&declared.name))
+            .filter(|value| declared.check(value).is_ok())
+            .cloned()
+            .unwrap_or_else(|| declared.default.clone())
+    }
+
+    /// Puts a setting to `value`, checked, kept, and its handlers to be
+    /// told if that changes it.
+    pub(crate) fn put_setting(
+        &mut self,
+        group: &str,
+        name: &str,
+        value: serde_json::Value,
+    ) -> Result<(), String> {
+        let declared = self
+            .declared(group, name)
+            .ok_or_else(|| format!("{group} has no setting {name}"))?
+            .clone();
+        declared.check(&value)?;
+        if self.setting_now(&declared) == value {
+            return Ok(());
+        }
+        self.keep(group, "settings", name, Some(value))?;
+        let key = setting_key(group, name);
+        if !self.settings_changed.contains(&key) {
+            self.settings_changed.push(key);
+        }
+        Ok(())
+    }
+}
+
+/// The key handlers of a setting are kept by.
+pub(crate) fn setting_key(group: &str, name: &str) -> String {
+    format!("setting {group}.{name}")
+}
+
+impl Engine {
+    /// Keeps the plugins' settings and stores in `file`, loading what it
+    /// holds; one that cannot be read is left, and said.
+    pub fn use_plugins_file(&mut self, file: PathBuf) {
+        let loaded = match std::fs::read_to_string(&file) {
+            Ok(text) => serde_json::from_str(&text).map_err(|error| error.to_string()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Default::default()),
+            Err(error) => Err(error.to_string()),
+        };
+        let mut state = self.state.borrow_mut();
+        match loaded {
+            Ok(data) => {
+                state.plugin_data = data;
+                state.plugin_file = Some(file);
+            }
+            Err(error) => state.actions.push(Action::Error(format!(
+                "the plugins' settings were not loaded from {}: {error}",
+                file.display()
+            ))),
+        }
+    }
+
+    /// The settings the scripts running declared, each as it is now.
+    pub fn settings_declared(&self) -> Vec<SettingShown> {
+        let state = self.state.borrow();
+        (state.declared_settings.iter())
+            .map(|declared| declared.shown(state.setting_now(declared)))
+            .collect()
+    }
+
+    /// Changes a setting of `group`, as the player or the AI chooses: what
+    /// is wrong if it may not be so.
+    pub fn change_setting(
+        &mut self,
+        group: &str,
+        name: &str,
+        value: serde_json::Value,
+    ) -> Result<(), String> {
+        self.state.borrow_mut().put_setting(group, name, value)?;
+        self.tell_changes();
+        Ok(())
+    }
+
+    /// Tells the handlers of the settings changed.
+    pub(crate) fn tell_settings_changed(&self, changed: Vec<String>) {
+        for key in changed {
+            let listeners = self.state.borrow().listeners(&key);
+            let Some((group, name)) = key
+                .strip_prefix("setting ")
+                .and_then(|rest| rest.split_once('.'))
+            else {
+                continue;
+            };
+            let value = {
+                let state = self.state.borrow();
+                state
+                    .declared(group, name)
+                    .map(|declared| state.setting_now(declared))
+            };
+            let value = (value.map(|value| self.lua.to_value(&value)).transpose())
+                .ok()
+                .flatten()
+                .unwrap_or(Value::Nil);
+            for (id, owner, callback) in listeners {
+                if self.state.borrow().runs(id) {
+                    self.as_made(id, &owner, || self.call(&callback, (value.clone(), name)));
+                }
+            }
+        }
+    }
+}
+
+pub(crate) fn install(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()> {
+    install_settings(lua, state)?;
+    install_store(lua, state)
+}
+
+fn install_settings(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()> {
+    let settings = lua.create_table()?;
+    let shared = Rc::clone(state);
+    settings.raw_set(
+        "define",
+        lua.create_function(move |lua, (name, spec): (String, Table)| {
+            crate::api::named(&name, "a setting")?;
+            let declared = declared_of(&shared.borrow(), &name, &spec)?;
+            let mut state = shared.borrow_mut();
+            state
+                .declared_settings
+                .retain(|known| known.group != declared.group || known.name != name);
+            let now = state.setting_now(&declared);
+            state.declared_settings.push(declared);
+            lua.to_value(&now)
+        })?,
+    )?;
+    let meta = lua.create_table()?;
+    let shared = Rc::clone(state);
+    meta.set(
+        "__index",
+        lua.create_function(move |lua, (_, name): (Table, String)| {
+            let state = shared.borrow();
+            let group = state.group();
+            let declared = state.declared(&group, &name).ok_or_else(|| {
+                mlua::Error::runtime(format!(
+                    "there is no setting {name}: declare it with settings.define"
+                ))
+            })?;
+            lua.to_value(&state.setting_now(declared))
+        })?,
+    )?;
+    let shared = Rc::clone(state);
+    meta.set(
+        "__newindex",
+        lua.create_function(move |_, (_, name, value): (Table, String, Value)| {
+            let json = serde_json::to_value(&value).map_err(mlua::Error::runtime)?;
+            let mut state = shared.borrow_mut();
+            let group = state.group();
+            state
+                .put_setting(&group, &name, json)
+                .map_err(mlua::Error::runtime)
+        })?,
+    )?;
+    settings.set_metatable(Some(meta))?;
+    lua.globals().set("settings", settings)
+}
+
+fn install_store(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()> {
+    let store = lua.create_table()?;
+    let meta = lua.create_table()?;
+    let shared = Rc::clone(state);
+    meta.set(
+        "__index",
+        lua.create_function(move |lua, (_, name): (Table, String)| {
+            let state = shared.borrow();
+            let kept = state
+                .kept(&state.group(), "store")
+                .and_then(|kept| kept.get(&name));
+            match kept {
+                Some(value) => lua.to_value(value),
+                None => Ok(Value::Nil),
+            }
+        })?,
+    )?;
+    let shared = Rc::clone(state);
+    meta.set(
+        "__newindex",
+        lua.create_function(move |_, (_, name, value): (Table, String, Value)| {
+            keepable(&value).map_err(|why| mlua::Error::runtime(format!("store.{name}: {why}")))?;
+            let json = match value {
+                Value::Nil => None,
+                value => Some(serde_json::to_value(&value).map_err(mlua::Error::runtime)?),
+            };
+            let mut state = shared.borrow_mut();
+            let group = state.group();
+            state
+                .keep(&group, "store", &name, json)
+                .map_err(mlua::Error::runtime)
+        })?,
+    )?;
+    store.set_metatable(Some(meta))?;
+    lua.globals().set("store", store)
+}
+
+/// A setting as `spec` declares it, checked.
+fn declared_of(state: &State, name: &str, spec: &Table) -> mlua::Result<Declared> {
+    only(
+        Some(spec),
+        &[
+            "kind", "label", "about", "default", "choices", "min", "max", "step",
+        ],
+    )?;
+    let kind: String = spec.get::<Option<String>>("kind")?.unwrap_or_default();
+    if !KINDS.contains(&kind.as_str()) {
+        return Err(mlua::Error::runtime(format!(
+            "a setting's kind is switch, choice, number or text, not {kind}"
+        )));
+    }
+    let label = match spec.get::<Value>("label")? {
+        Value::Nil => Vec::new(),
+        label => texts_of(label)?,
+    };
+    if label.is_empty() {
+        return Err(mlua::Error::runtime(
+            "a setting needs a label, for the player to read",
+        ));
+    }
+    let about = match spec.get::<Value>("about")? {
+        Value::Nil => Vec::new(),
+        about => texts_of(about)?,
+    };
+    let mut choices = Vec::new();
+    if kind == "choice" {
+        let given: Table = spec
+            .get::<Option<Table>>("choices")?
+            .ok_or_else(|| mlua::Error::runtime("a choice needs its choices"))?;
+        for choice in given.sequence_values::<Table>() {
+            let choice = choice?;
+            only(Some(&choice), &["value", "label"])?;
+            let value: String = choice.get("value")?;
+            choices.push((value, texts_of(choice.get::<Value>("label")?)?));
+        }
+    } else if spec.contains_key("choices")? {
+        return Err(mlua::Error::runtime(
+            "choices are for a setting of the kind choice",
+        ));
+    }
+    let range = match kind.as_str() {
+        "number" => {
+            let number = |key: &str| spec.get::<Option<f64>>(key);
+            let (least, most) = (number("min")?, number("max")?);
+            let (Some(least), Some(most)) = (least, most) else {
+                return Err(mlua::Error::runtime("a number needs its min and max"));
+            };
+            Some((least, most, number("step")?.unwrap_or(1.0)))
+        }
+        _ => None,
+    };
+    let default =
+        serde_json::to_value(spec.get::<Value>("default")?).map_err(mlua::Error::runtime)?;
+    let declared = Declared {
+        owner: state.owner.clone(),
+        group: state.group(),
+        name: name.to_owned(),
+        kind,
+        label,
+        about,
+        default,
+        choices,
+        range,
+    };
+    declared
+        .check(&declared.default)
+        .map_err(|why| mlua::Error::runtime(format!("its default: {why}")))?;
+    Ok(declared)
+}

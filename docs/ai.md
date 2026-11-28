@@ -77,8 +77,9 @@ to see what there is, `_get` to read one, `_set` to change or make one, and
 | See, change and make profiles: server, port, character, encoding, reconnecting, logs… | `profiles_list`, `profile_get`, `profile_set` |
 | See, change, add and take away rules, one at a time: triggers, aliases, macros, timers, gauges | `rules_list`, `rule_get`, `rule_set`, `rule_remove` |
 | See, read and write your scripts, and so make modules of your own | `scripts_list`, `script_get`, `script_set` |
-| See and change variables, where plugins keep what you choose: a mode, the volume of a group of sounds… | `variables_list`, `variable_set` |
+| See and change your variables | `variables_list`, `variable_set` |
 | See the plugins and switch them on or off | `plugins_list`, `plugin_set` |
+| See what a plugin lets you choose, and change it: a mode, the volume of a group of sounds… | `plugin_get`, `plugin_setting_set` |
 | See the sounds there are, to play them from scripts | `sounds_list` |
 | Try a little Luau, to see what it gives, before writing it into a script | `luau_run` |
 

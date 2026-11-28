@@ -75,6 +75,49 @@ impl Tab {
         }
     }
 
+    /// A plugin, with what it lets choose: each setting, what it is now,
+    /// and what it may be.
+    pub(crate) fn plugin_text(&self, name: &str) -> Result<String, String> {
+        let plugin = self
+            .plugin(name)
+            .ok_or_else(|| format!("There is no plugin {name}."))?;
+        let on = if self.plugin_on(&plugin) { "on" } else { "off" };
+        let mut lines = vec![format!(
+            "{} ({on}): {}",
+            plugin.shown_name(),
+            plugin.about()
+        )];
+        let settings: Vec<muddie_script::SettingShown> = (self.plugin_settings().into_iter())
+            .filter(|setting| setting.group == plugin.folder())
+            .collect();
+        if settings.is_empty() {
+            lines.push("It lets nothing be chosen, or it is off.".to_owned());
+        }
+        for setting in settings {
+            let may = match setting.kind.as_str() {
+                "switch" => "true or false".to_owned(),
+                "choice" => (setting.choices.iter())
+                    .map(|(value, said)| format!("{value} ({said})"))
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                "number" => {
+                    let (least, most, step) = setting.range.unwrap_or_default();
+                    format!("a number from {least} to {most}, in steps of {step}")
+                }
+                _ => "a text".to_owned(),
+            };
+            let about = match setting.about.is_empty() {
+                true => String::new(),
+                false => format!(" — {}", setting.about),
+            };
+            lines.push(format!(
+                "{}: {} = {}; may be {may}{about}",
+                setting.name, setting.label, setting.value
+            ));
+        }
+        Ok(lines.join("\n"))
+    }
+
     pub(crate) fn switch_plugin(&mut self, name: &str, on: bool) -> Result<String, String> {
         if self.plugin(name).is_none() {
             return Err(format!("There is no plugin {name}."));

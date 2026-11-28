@@ -116,6 +116,8 @@ does not hold up the game again with the next line.
    - [What `trigger`, `alias`, `macro`, `after`, `every` and `on` return](#what-trigger-alias-macro-after-every-and-on-return)
    - [`triggers`, `aliases`, `macros`, `timers`, `gauges`, `scripts`](#triggers-aliases-macros-timers-gauges-scripts)
    - [`tags`](#tags)
+   - [What a plugin lets choose: `settings`](#what-a-plugin-lets-choose-settings)
+   - [What a plugin keeps: `store`](#what-a-plugin-keeps-store)
    - [Where a script is: `script`](#where-a-script-is-script)
    - [What goes with a script](#what-goes-with-a-script)
 20. [The session and the command line](#the-session-and-the-command-line)
@@ -1549,6 +1551,7 @@ Calls `fn` when `what` happens. For events that take no `name`, write
 | `"gauge"` | a gauge, or none for all | the gauge, and how it changed (see [`on("gauge")`](#ongauge-name-fn-options)) |
 | `"channel"` | a channel, or none for all | what was said, and the channel |
 | `"emit"` | what another script says | what it said, and the name |
+| `"setting"` | a setting of its own (see [`settings`](#what-a-plugin-lets-choose-settings)) | what it is now, and its name |
 | `"send"` | none | each command on its way to the MUD (see [`on("send")`](#onsend-fn)) |
 | `"room"` | none | the room the player is now in, as [`map.room`](#maproomroom) gives it, and the id of the one before (`nil` at first) |
 | `"connect"`, `"disconnect"` | none | nothing |
@@ -1668,6 +1671,49 @@ local on = scripts.toggle("Mapping")
 
 The same functions, by tag: `tags.disable("combat")` turns off everything of
 every kind that carries the tag. `tags.all()` returns the tags there are.
+
+### What a plugin lets choose: `settings`
+
+A plugin declares what the player may choose of it, and Muddie does the
+rest: it shows each under the plugin in the **Plugins** tab of the
+profile, offers switches and choices in the palette, lets the player's AI
+see and change them, keeps them in the profile, and checks each change. The
+plugin follows them with `on("setting")`. Each plugin has its own, and so
+has each script of the player's that is of none.
+
+#### `settings.define(name, spec)`
+
+Declares a setting, while the script is loaded.
+
+**Parameters:** `spec` is a table:
+
+- `kind`: `"switch"` (true or false), `"choice"` (one of `choices`),
+  `"number"` (from `min` to `max`, in steps of `step`) or `"text"`.
+- `label`: what the player reads, a text or texts by language; `about`,
+  more of it, if it needs saying.
+- `default`: what it is until the player chooses.
+- `choices`: for a choice, each as `{value = "xp", label = "Experience"}`.
+
+**Returns:** what it is now: as the player chose, else `default`.
+
+After it, `settings.<name>` reads it, and setting it changes it as the
+player would, checked: one it may not be is a mistake.
+
+**Example:**
+
+```lua
+settings.define("mode", {kind = "choice", default = "combat",
+    label = {en = "Way of playing", es = "Modo de juego"},
+    choices = {{value = "combat", label = "Combat"}, {value = "xp", label = "Experience"}}})
+on("setting", "mode", function(mode) echo("Mode: " .. mode) end)
+```
+
+### What a plugin keeps: `store`
+
+What a plugin keeps for itself, between sessions, apart from the player's
+variables: what it learned, what it already said. `store.<name>` reads and
+sets it, as `vars` does; neither the player nor their AI see it among the
+variables.
 
 ### Where a script is: `script`
 

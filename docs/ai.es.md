@@ -78,8 +78,9 @@ o crearla, y `_remove` para quitarla.
 | Ver, cambiar y crear perfiles: servidor, puerto, personaje, codificación, reconexión, registros… | `profiles_list`, `profile_get`, `profile_set` |
 | Ver, cambiar, añadir y quitar reglas, de una en una: triggers, alias, macros, temporizadores, indicadores | `rules_list`, `rule_get`, `rule_set`, `rule_remove` |
 | Ver, leer y escribir tus scripts, y así montar tus propios módulos | `scripts_list`, `script_get`, `script_set` |
-| Ver y cambiar variables, donde los plugins guardan lo que eliges: un modo, el volumen de un grupo de sonidos… | `variables_list`, `variable_set` |
+| Ver y cambiar tus variables | `variables_list`, `variable_set` |
 | Ver los plugins y encenderlos o apagarlos | `plugins_list`, `plugin_set` |
+| Ver lo que un plugin te deja elegir, y cambiarlo: un modo, el volumen de un grupo de sonidos… | `plugin_get`, `plugin_setting_set` |
 | Ver los sonidos que hay, para que los scripts los toquen | `sounds_list` |
 | Probar un poco de Luau, para ver qué da, antes de escribirlo en un script | `luau_run` |
 

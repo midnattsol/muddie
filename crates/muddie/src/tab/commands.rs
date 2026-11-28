@@ -58,6 +58,9 @@ pub enum Act {
     Place(String),
     /// Does what a script offered to do with the map, chosen by this.
     MapAction(String),
+    /// Puts a setting a plugin declared, by whose and which, to a value,
+    /// as JSON.
+    Setting(String, String, String),
     /// Carries out one of Muddie's commands, offered under a name of its
     /// own.
     Run(String),
@@ -131,7 +134,7 @@ impl Act {
                 "/map undo",
             ]
             .contains(&command.as_str()),
-            Act::Reconnect | Act::Speech | Act::MapAction(_) => true,
+            Act::Reconnect | Act::Speech | Act::MapAction(_) | Act::Setting(..) => true,
             _ => false,
         }
     }

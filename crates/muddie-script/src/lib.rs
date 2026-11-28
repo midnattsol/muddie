@@ -35,6 +35,8 @@ mod gauges;
 /// is made for in its plugin.toml, as `api = 1`.
 pub const API: u32 = 1;
 mod layers;
+mod settings;
+pub use settings::SettingShown;
 mod line;
 mod made;
 mod map_api;
@@ -73,7 +75,15 @@ pub use switches::{Belongs, Kind, Switches, places_up, tag_key};
 const TIME_BUDGET: Duration = Duration::from_millis(500);
 const MEMORY_LIMIT: usize = 256 << 20;
 /// The global tables whose fields are asked for as they are now.
-const CHANGING: [&str; 5] = ["vars", "session", "map", "shortcuts", "script"];
+const CHANGING: [&str; 7] = [
+    "vars",
+    "session",
+    "map",
+    "shortcuts",
+    "script",
+    "settings",
+    "store",
+];
 const MIN_TIMER_INTERVAL: Duration = Duration::from_millis(10);
 
 pub struct Engine {
@@ -231,6 +241,10 @@ impl Engine {
         state.merged.retain(|(by, _)| by != owner);
         state.reports.retain(|(by, _)| by != owner);
         state.completions.unset_all(owner);
+        // What it declared is no longer listed; what was chosen is kept.
+        state
+            .declared_settings
+            .retain(|declared| declared.owner != owner);
         crate::client::unset(&mut state, owner);
         state.separator.unset(owner);
         // What it set of the map goes back to what another script set, or
@@ -455,16 +469,20 @@ impl Engine {
             let gauges = std::mem::take(&mut state.gauges_changed);
             let said = std::mem::take(&mut state.said);
             let emitted = std::mem::take(&mut state.emitted);
+            let settings = std::mem::take(&mut state.settings_changed);
             drop(state);
-            if vars.is_empty() && gauges.is_empty() && said.is_empty() && emitted.is_empty() {
+            let none = vars.is_empty() && gauges.is_empty() && said.is_empty();
+            if none && emitted.is_empty() && settings.is_empty() {
                 break;
             }
             self.tell_vars_changed(vars);
             self.tell_gauges_changed(gauges);
             self.tell_said(said);
             self.tell_emitted(emitted);
+            self.tell_settings_changed(settings);
         }
         let mut state = self.state.borrow_mut();
+        state.settings_changed.clear();
         state.vars_changed.clear();
         state.gauges_changed.clear();
         state.said.clear();

@@ -1156,6 +1156,10 @@ msgid "Incoming data"
 msgstr ""
 
 #, python-brace-format
+msgid "{0}: {1} (chosen)"
+msgstr ""
+
+#, python-brace-format
 msgid "{0} (on)"
 msgstr ""
 
@@ -2546,6 +2550,10 @@ msgstr ""
 
 #, python-brace-format
 msgid "An AI changed the profile {0}."
+msgstr ""
+
+#, python-brace-format
+msgid "An AI changed {0} of {1}."
 msgstr ""
 
 msgid "No profiles yet. A profile keeps a MUD's connection, scripts, map and layout."

@@ -175,7 +175,8 @@ fn the_fields_that_change_are_those_the_definitions_say() {
         let fixed = FIXED.contains(&name.as_str());
         assert_eq!(
             changing,
-            (!fields.is_empty() && !fixed) || name == "vars" || name == "shortcuts",
+            (!fields.is_empty() && !fixed)
+                || ["vars", "shortcuts", "settings", "store"].contains(&name.as_str()),
             "{name}: {fields:?}"
         );
         for field in fields {

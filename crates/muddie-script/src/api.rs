@@ -37,6 +37,7 @@ pub(crate) fn install_api(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result
     lua.globals().set("muddie", muddie)?;
     output::install(lua, state)?;
     itself::install(lua, state)?;
+    crate::settings::install(lua, state)?;
     language::install(lua)?;
     rules::install(lua, state)?;
     memory::install(lua, state)?;

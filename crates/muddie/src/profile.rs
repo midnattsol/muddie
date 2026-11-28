@@ -266,6 +266,12 @@ impl Profiles {
 
     /// Where scripts' remembered values are kept: with the profile, or
     /// with the general configuration when no profile is in use.
+    /// Where what the plugins keep is: the settings the player chose of
+    /// them, and what each keeps for itself; with the profile.
+    pub fn plugins_data_path(&self, name: &str) -> PathBuf {
+        self.profile_dir(name).join("plugins.json")
+    }
+
     pub fn memory_path(&self, name: Option<&str>) -> PathBuf {
         match name {
             Some(name) => self.profile_dir(name).join("data.json"),

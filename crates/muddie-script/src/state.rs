@@ -333,6 +333,14 @@ pub(super) struct State {
     pub(crate) shortcuts: Vec<(String, String, Vec<String>)>,
     /// How many times what scripts chose of the shortcuts changed.
     pub(crate) shortcuts_changed: u64,
+    /// The settings the scripts running declared.
+    pub(crate) declared_settings: Vec<crate::settings::Declared>,
+    /// What each plugin keeps, its settings as chosen and its store, by
+    /// plugin, and the file they are saved in.
+    pub(crate) plugin_data: serde_json::Map<String, serde_json::Value>,
+    pub(crate) plugin_file: Option<PathBuf>,
+    /// The settings changed since their handlers were last told.
+    pub(crate) settings_changed: Vec<String>,
     /// Where each script is, as the frontend tells: its place among the
     /// scripts, and the plugin it is of, if any; by its owner.
     pub(crate) script_places: HashMap<String, (String, Option<String>)>,

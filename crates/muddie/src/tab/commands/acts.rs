@@ -25,6 +25,7 @@ impl Tab {
             };
             item(&label, &group, Act::MapAction(tool.label))
         }));
+        acts.extend(self.setting_acts());
         if self.map.borrow().last_change().is_some() {
             acts.push(item(
                 tr("Undo the map's last change"),
@@ -304,6 +305,12 @@ impl Tab {
             }
             Act::Chose(_) => {}
             Act::MapAction(label) => self.use_map_action(&label),
+            Act::Setting(group, name, value) => {
+                let value = serde_json::from_str(&value).unwrap_or_default();
+                if let Err(why) = self.change_plugin_setting(&group, &name, value) {
+                    self.refuse(&why);
+                }
+            }
             Act::CopyOutput => {
                 self.output.copy_all(ctx);
                 self.say(tr("Copied."), false);
@@ -365,6 +372,43 @@ fn views() -> Vec<Item> {
 
 /// A switch, as the palette shows one: what it switches, and whether it
 /// is on.
+impl Tab {
+    /// What plugins let choose that is chosen at once: a switch, switched;
+    /// each way of a choice, the one it is said. Under the plugin's name.
+    fn setting_acts(&self) -> Vec<Item> {
+        let mut acts = Vec::new();
+        for setting in self.plugin_settings() {
+            let group = (self.plugin(&setting.group))
+                .map_or_else(|| setting.group.clone(), |plugin| plugin.shown_name());
+            let act = |value: serde_json::Value| {
+                Act::Setting(
+                    setting.group.clone(),
+                    setting.name.clone(),
+                    value.to_string(),
+                )
+            };
+            match setting.kind.as_str() {
+                "switch" => {
+                    let on = setting.value.as_bool().unwrap_or(false);
+                    let label = switched(&setting.label, on);
+                    acts.push(item(&label, &group, act(serde_json::json!(!on))));
+                }
+                "choice" => {
+                    for (value, said) in &setting.choices {
+                        let label = match setting.value.as_str() == Some(value) {
+                            true => trf("{0}: {1} (chosen)", &[&setting.label, said]),
+                            false => trf("{0}: {1}", &[&setting.label, said]),
+                        };
+                        acts.push(item(&label, &group, act(serde_json::json!(value))));
+                    }
+                }
+                _ => {}
+            }
+        }
+        acts
+    }
+}
+
 fn switched(label: &str, on: bool) -> String {
     match on {
         true => trf("{0} (on)", &[label]),

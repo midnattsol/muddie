@@ -79,9 +79,14 @@ impl Tab {
         self.scripts.set_reading(self.voice.reads_game());
         self.retell_panel_sizes();
         match (&self.profiles, &self.profile) {
-            (Some(profiles), Some(profile)) => self
-                .scripts
-                .use_memory_file(profiles.memory_path(Some(profile))),
+            (Some(profiles), Some(profile)) => {
+                let (memory, plugins) = (
+                    profiles.memory_path(Some(profile)),
+                    profiles.plugins_data_path(profile),
+                );
+                self.scripts.use_memory_file(memory);
+                self.scripts.use_plugins_file(plugins);
+            }
             _ => self.variables_passing = true,
         }
         let known: Vec<String> = self

@@ -13,13 +13,14 @@ pub(crate) fn install(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()>
 }
 
 /// What there is to listen to by a name of its own, and what that name is.
-const NAMED: [(&str, &str); 6] = [
+const NAMED: [(&str, &str); 7] = [
     ("gmcp", "a package"),
     ("msdp", "a variable"),
     ("var", "a variable"),
     ("gauge", "a gauge"),
     ("channel", "a channel"),
     ("emit", "what is said"),
+    ("setting", "a setting of its own"),
 ];
 
 /// What happens in the client that there is to listen to.
@@ -62,6 +63,8 @@ fn listened(what: &str, name: Option<&str>) -> mlua::Result<String> {
                 emit_key(name)
             }
             "channel" => format!("{CHANNELS}{}", name.trim().to_lowercase()),
+            // Made whose it is when it is listened to, below.
+            "setting" => name.to_owned(),
             _ => var_key(name),
         }),
         (Some(("gauge", _)), None) => Ok(GAUGES.to_owned()),
@@ -111,6 +114,11 @@ fn install_on(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()> {
                 let belongs = super::rules::belongs(options.as_ref())?;
                 let key = listened(&what, name.as_deref())?;
                 let mut state = shared.borrow_mut();
+                // A setting of its own plugin's, or its own.
+                let key = match what.as_str() {
+                    "setting" => crate::settings::setting_key(&state.group(), &key),
+                    _ => key,
+                };
                 let id = state.next_id();
                 let owner = state.owner.clone();
                 state.data_handlers.push(DataHandler {

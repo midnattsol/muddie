@@ -94,7 +94,7 @@ declare function lines(options: Lines): () -> Line?
 --   the others               their data, and what they are
 type Change = { was: Gauge, came: { Effect }, gone: { Effect } }
 type Message = { channel: string, text: string }
-type Listened = "gmcp" | "msdp" | "var" | "emit" | "gauge" | "channel" | "send" | "room" | "connect" | "disconnect" | "focus" | "reader" | "panel" | "mxp"
+type Listened = "gmcp" | "msdp" | "var" | "emit" | "setting" | "gauge" | "channel" | "send" | "room" | "connect" | "disconnect" | "focus" | "reader" | "panel" | "mxp"
 type Handler = (...any) -> ...any
 type Listening = { under: number?, over: number?, place: string?, tags: (string | { string })? }
 declare function on(what: Listened, name: string | Handler, fn: (Handler | Listening)?, options: Listening?): Made
@@ -314,3 +314,19 @@ declare muddie: { read api: number, read version: string }
 -- Where the script running is: its place, the folder of it, and the
 -- plugin it is of.
 declare script: { read place: string, read folder: string, read plugin: string? }
+
+-- What a plugin lets the player choose, declared: read and set by name.
+type SettingSpec = {
+    kind: "switch" | "choice" | "number" | "text",
+    label: string | Texts,
+    about: (string | Texts)?,
+    default: any,
+    choices: { { value: string, label: string | Texts } }?,
+    min: number?,
+    max: number?,
+    step: number?,
+}
+declare settings: { define: (name: string, spec: SettingSpec) -> any, [string]: any }
+
+-- What a plugin keeps for itself, apart from the player's variables.
+declare store: { [string]: any }

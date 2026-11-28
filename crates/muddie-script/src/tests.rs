@@ -14,6 +14,7 @@ mod loading;
 mod map;
 mod rules;
 mod sandbox;
+mod settings;
 mod things;
 mod wait;
 

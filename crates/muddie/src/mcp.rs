@@ -141,7 +141,7 @@ fn of_session() -> Vec<Value> {
         ),
         tool(
             "variables_list",
-            "What scripts and plugins keep, as variables: a plugin's choices are among them, as the volume of its sounds or its mode.",
+            "The player's variables, which their scripts and rules keep. What a plugin lets choose is not among them: plugin_get.",
             json!({}),
             &[],
         ),
@@ -162,6 +162,18 @@ fn of_session() -> Vec<Value> {
             "Switches a plugin on or off in the session's profile.",
             json!({"name": text("its name, from plugins_list"), "on": {"type": "boolean"}}),
             &["name", "on"],
+        ),
+        tool(
+            "plugin_get",
+            "A plugin, and what it lets the player choose: each setting, what it is now, and what it may be. A plugin that is off lets nothing be chosen.",
+            json!({"name": text("its name, from plugins_list")}),
+            &["name"],
+        ),
+        tool(
+            "plugin_setting_set",
+            "Changes what a plugin lets choose, as the player would in its tab: a value it may be, as plugin_get says. The plugin follows it at once.",
+            json!({"plugin": text("its name"), "setting": text("the setting's name, from plugin_get"), "value": {"description": "what it is to be, as JSON"}}),
+            &["plugin", "setting", "value"],
         ),
         tool(
             "sounds_list",

@@ -40,6 +40,7 @@ mod media;
 mod modules;
 mod official;
 mod places;
+mod plugin_settings;
 mod profiles;
 mod screenshots;
 mod stops;

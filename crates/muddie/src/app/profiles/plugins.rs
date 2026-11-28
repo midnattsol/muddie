@@ -88,6 +88,8 @@ impl App {
             return;
         };
         let plugins = self.session_of(Some(&name)).plugins().to_vec();
+        let settings = self.session_of(Some(&name)).plugin_settings();
+        let mut changed = Vec::new();
         let from_git: Vec<&Plugin> = (plugins.iter()).filter(|plugin| plugin.is_git()).collect();
         let (mut updating, mut install, mut check) = (Vec::new(), false, false);
         widgets::section_caption(ui, tr("Plugins"));
@@ -106,6 +108,13 @@ impl App {
                     Some(PluginAsk::Update) => updating.push(plugin.name.clone()),
                     Some(PluginAsk::Remove) => removing = Some(plugin.name.clone()),
                     None => {}
+                }
+                // What it lets choose, while it is on, under it.
+                let its: Vec<&muddie_script::SettingShown> = (settings.iter())
+                    .filter(|setting| setting.group == plugin.folder())
+                    .collect();
+                if plugin.is_on(&edit.draft.plugins_on, &edit.draft.plugins_off) {
+                    changed.extend(super::plugin_settings::setting_rows(ui, &its));
                 }
             }
         });
@@ -127,6 +136,7 @@ impl App {
         if check {
             self.look_for_plugin_updates();
         }
+        self.change_plugin_settings(&name, changed);
         if let Some(plugin) = again {
             self.install_again(&plugin);
         }

@@ -103,6 +103,10 @@ impl App {
             "profiles_list" => self.profiles_listed(),
             "profile_get" => self.profile_shown(&text("name")?),
             "profile_set" => self.change_profile(&text("name")?, &text("changes")?),
+            "plugin_setting_set" => {
+                let (plugin, setting) = (text("plugin")?, text("setting")?);
+                self.set_plugin_setting(&plugin, &setting, arguments["value"].clone())
+            }
             _ => self.do_in_session(tool, arguments, folder),
         }
     }
@@ -131,6 +135,7 @@ impl App {
             "variables_list" => Ok(tab.variables_listed()),
             "variable_set" => tab.put_variable(&text("name")?, arguments["value"].clone()),
             "plugins_list" => Ok(tab.plugins_listed()),
+            "plugin_get" => tab.plugin_text(&text("name")?),
             "plugin_set" => {
                 let on = arguments["on"].as_bool().ok_or("plugin_set needs on")?;
                 tab.switch_plugin(&text("name")?, on)
@@ -294,5 +299,26 @@ impl App {
             true => format!("The profile {name} is made."),
             false => format!("The profile {name} is changed."),
         })
+    }
+}
+
+impl App {
+    /// Changes what a plugin lets choose, as the player would in its tab:
+    /// in every session of the profile on screen, checked, and said.
+    fn set_plugin_setting(
+        &mut self,
+        plugin: &str,
+        setting: &str,
+        value: Value,
+    ) -> Result<String, String> {
+        let tab = &self.tabs[self.active];
+        let group = (tab.plugin(plugin).map(|found| found.folder().to_owned()))
+            .ok_or_else(|| format!("There is no plugin {plugin}."))?;
+        let profile = (tab.profile_name().map(str::to_owned))
+            .ok_or("The session on screen has no profile.")?;
+        self.change_plugin_setting(&profile, &group, setting, value.clone())?;
+        let said = trf("An AI changed {0} of {1}.", &[setting, plugin]);
+        self.tabs[self.active].say_again(&said, false);
+        Ok(format!("{setting} of {plugin} is now {value}."))
     }
 }
