@@ -205,7 +205,18 @@ fn switches_cover_keys_and_timers_and_are_told_about() {
 fn failing_repeating_timer_is_dropped() {
     let mut engine = engine(r#"every(1, function() error("bad") end)"#);
     engine.tick(Instant::now() + Duration::from_secs(2));
-    assert!(error_text(&engine.take_actions()).contains("bad"));
+    // What went wrong, and that it was taken away, are both said.
+    let said: Vec<String> = (engine.take_actions().into_iter())
+        .filter_map(|action| match action {
+            Action::Error(message) => Some(message),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(said.len(), 2, "{said:?}");
+    assert!(
+        said[0].contains("bad") && said[1].contains("taken away"),
+        "{said:?}"
+    );
     assert_eq!(engine.next_deadline(), None);
 }
 
@@ -533,6 +544,34 @@ fn what_is_misspelt_or_of_another_kind_is_said() {
         (
             r#"choose({{text = "a", abut = "b"}}, function() end)"#,
             "no option abut",
+        ),
+    ]);
+}
+
+/// A name that is empty, or a number that is none, is said, not taken.
+#[test]
+fn what_is_empty_or_no_number_is_said() {
+    refused(&[
+        (r#"panels.set("", "x")"#, "a panel needs a name"),
+        (r#"panels.add(" ", "x")"#, "a panel needs a name"),
+        (r#"channels.say("", "x")"#, "a channel needs a name"),
+        (
+            r#"gauges.set("", {value = 1, max = 2})"#,
+            "a gauge needs a name",
+        ),
+        (r#"map.mark("", 1)"#, "a mark needs a name"),
+        (r#"sounds.play("")"#, "a sound needs a name"),
+        (
+            r#"sounds.play("a.wav", {volume = 0/0})"#,
+            "volume is a number",
+        ),
+        (
+            r#"sounds.volume("g", 0/0)"#,
+            "a volume is a number from 0 to 1",
+        ),
+        (
+            r#"gauges.set("G", {value = 0/0, max = 10})"#,
+            "value and max are numbers",
         ),
     ]);
 }

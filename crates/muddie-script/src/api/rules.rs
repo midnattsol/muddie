@@ -76,6 +76,15 @@ pub(crate) fn only(options: Option<&Table>, known: &[&str]) -> mlua::Result<()> 
     Ok(())
 }
 
+/// That `name`, of what a script names, is one: an empty name is a
+/// mistake, not a thing called nothing.
+pub(crate) fn named(name: &str, what: &str) -> mlua::Result<()> {
+    match name.trim().is_empty() {
+        true => Err(mlua::Error::runtime(format!("{what} needs a name"))),
+        false => Ok(()),
+    }
+}
+
 /// What a value is, as the author of a script names it: a whole number
 /// is a number too.
 pub(crate) fn kind_of(value: &Value) -> &'static str {

@@ -77,7 +77,7 @@ declare function every(seconds: number, fn: () -> (), options: Switched?): Made
 -- Waiting.
 type Lines = { till: string?, count: number?, timeout: number? }
 declare wait: ((seconds: number) -> ())
-    & ((what: "line", pattern: string, options: { timeout: number?, prompt: boolean? }?) -> (Groups?, Line))
+    & ((what: "line", pattern: string, options: { timeout: number?, prompt: boolean? }?) -> (Groups?, Line?))
     & ((what: string, options: { [string]: any }?) -> ...any)
     & ((what: string, name: string, options: { [string]: any }?) -> ...any)
 declare function lines(options: Lines): () -> Line?
@@ -151,8 +151,8 @@ type Gauges = {
     get: (name: string) -> Gauge?,
     all: () -> { Gauge },
     remove: (name: string, options: Switched?) -> (),
-    enable: (place: string) -> (),
-    disable: (place: string) -> (),
+    enable: (place: string) -> boolean,
+    disable: (place: string) -> boolean,
     toggle: (place: string) -> boolean,
     enabled: (place: string) -> boolean,
     places: () -> { string },
@@ -161,8 +161,8 @@ declare gauges: Gauges
 
 -- Switching what there is of a kind, by its place.
 type Kind = {
-    enable: (place: string) -> (),
-    disable: (place: string) -> (),
+    enable: (place: string) -> boolean,
+    disable: (place: string) -> boolean,
     toggle: (place: string) -> boolean,
     enabled: (place: string) -> boolean,
     places: () -> { string },
@@ -174,8 +174,8 @@ declare timers: Kind
 declare scripts: Kind
 -- Switching everything of every kind that carries a tag.
 type Tags = {
-    enable: (tag: string) -> (),
-    disable: (tag: string) -> (),
+    enable: (tag: string) -> boolean,
+    disable: (tag: string) -> boolean,
     toggle: (tag: string) -> boolean,
     enabled: (tag: string) -> boolean,
     all: () -> { string },
@@ -227,9 +227,9 @@ type Session = {
     read profile: string?,
     read reader: boolean,
     read focused: boolean,
-    separator: any,
+    separator: string | false,
     input: string?,
-    game_aloud: boolean,
+    game_aloud: boolean?,
     completions: (name: string, words: { string }?) -> (),
     feed: (text: string) -> (),
 }

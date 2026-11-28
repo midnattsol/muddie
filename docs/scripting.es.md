@@ -691,7 +691,7 @@ enlace.
 
 - un texto: se manda ese en su lugar;
 - `false`: no se manda nada;
-- `nil`: la orden va tal cual.
+- `nil` o `true`: la orden va tal cual.
 
 **Devuelve:** lo que ha creado, como [`on`](#onwhat-name-fn-options).
 
@@ -1014,7 +1014,7 @@ Para hasta que una línea posterior coincide con `pattern`.
 - `prompt`: como en un [disparador](#triggerpattern-fn-options).
 
 **Devuelve:** lo mismo que recibe un disparador: los grupos y la línea.
-`nil` si antes pasa `timeout`.
+Los dos `nil` si antes pasa `timeout`.
 
 **Ejemplo:**
 
@@ -1486,7 +1486,8 @@ sigue recibiendo solo lo que llegó.
 
 Lo mismo que `gmcp.get` y `gmcp.send`, para MSDP.
 
-**Devuelve:** `msdp.get` devuelve el valor, como texto; `msdp.send`, nada.
+**Devuelve:** `msdp.get` devuelve el valor tal como lo mandó el MUD: un
+texto, o una tabla para las tablas y listas de MSDP; `msdp.send`, nada.
 
 ### `msdp.report(variable, ...)`
 
@@ -1516,7 +1517,7 @@ escribe `on(what, fn)`.
 | `what` | `name` | `fn` recibe |
 |---|---|---|
 | `"gmcp"` | un paquete; cubre también los que están debajo (`"Char"` cubre `Char.Vitals`) | los datos, y el paquete |
-| `"msdp"` | una variable | el valor (un texto), y la variable |
+| `"msdp"` | una variable | el valor (un texto o una tabla), y la variable |
 | `"var"` | una variable de [`vars`](#vars) | el valor, y el nombre |
 | `"gauge"` | un indicador, o ninguno para todos | el indicador, y cómo ha cambiado (ver [`on("gauge")`](#ongauge-name-fn-options)) |
 | `"channel"` | un canal, o ninguno para todos | `{channel, text}` |
@@ -1623,7 +1624,7 @@ el editor.
 `toggle(place)`, `enabled(place)` y `places()`.
 
 **Devuelve:** `toggle` y `enabled` devuelven si está encendido; `places`, los
-sitios que hay; las demás, nada.
+sitios que hay; `enable` y `disable`, si queda encendido.
 
 **Ejemplo:**
 
@@ -2077,8 +2078,6 @@ Estos límites son a propósito. Los scripts no pueden:
 - Leer ni escribir archivos, arrancar programas ni descargar lo que quieran.
   Un script de otra persona no debe poder hacer daño. Usa `vars` para guardar
   datos.
-- Añadir sus propias órdenes o ajustes a la paleta. Usa alias, teclas y
-  `vars`.
 - Ordenar los disparadores por prioridad. Se ejecutan en el orden en que se
   crearon, y `wait` sigue lo que llega en varias líneas.
 - Guardar datos propios en cada sala del mapa.

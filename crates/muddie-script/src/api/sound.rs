@@ -40,6 +40,7 @@ pub(crate) fn install(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()>
     sounds.set(
         "play",
         lua.create_function(move |_, (file, options): (String, Option<Table>)| {
+            crate::api::named(&file, "a sound")?;
             let how = playing_of(options)?;
             let mut state = shared.borrow_mut();
             let id = state.next_id();
@@ -117,7 +118,16 @@ fn playing_of(options: Option<Table>) -> mlua::Result<Playing> {
         )),
         seconds => Ok(seconds),
     };
-    let volume = options.get::<Option<f32>>("volume")?.unwrap_or(1.0);
+    let level = |key: &str, none: f32| -> mlua::Result<f32> {
+        match options.get::<Option<f32>>(key)? {
+            Some(level) if level.is_nan() => {
+                Err(mlua::Error::runtime(format!("{key} is a number")))
+            }
+            level => Ok(level.unwrap_or(none)),
+        }
+    };
+    let volume = level("volume", 1.0)?;
+    let pan = level("pan", 0.0)?;
     Ok(Playing {
         volume: volume.clamp(0.0, 1.0),
         looped: flag(Some(&options), "loop")?.unwrap_or(false),
@@ -125,10 +135,7 @@ fn playing_of(options: Option<Table>) -> mlua::Result<Playing> {
         finish: seconds("finish")?,
         fade_in: seconds("fade_in")?.unwrap_or_default(),
         fade_out: seconds("fade_out")?.unwrap_or_default(),
-        pan: options
-            .get::<Option<f32>>("pan")?
-            .unwrap_or(0.0)
-            .clamp(-1.0, 1.0),
+        pan: pan.clamp(-1.0, 1.0),
         group: options.get::<Option<String>>("group")?.unwrap_or_default(),
     })
 }

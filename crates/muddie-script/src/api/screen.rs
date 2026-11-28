@@ -36,10 +36,14 @@ fn install_gauges(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()> {
     gauges.set(
         "set",
         lua.create_function(move |_, (name, given): (String, Table)| {
+            super::named(&name, "a gauge")?;
             super::rules::only(Some(&given), &GAUGE)?;
             let look = look_of(&given)?;
             of_its_kind(&given, look.kind)?;
             let level = level_of(&given, look.kind)?;
+            if !level.0.is_finite() || !level.1.is_finite() {
+                return Err(mlua::Error::runtime("a gauge's value and max are numbers"));
+            }
             let belongs = super::rules::belongs(Some(&given))?;
             let panel = given.get::<Option<String>>("panel")?.unwrap_or_default();
             let mut state = shared.borrow_mut();
@@ -287,6 +291,7 @@ fn install_panels(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()> {
     panels.set(
         "set",
         lua.create_function(move |_, (name, text): (String, Told)| {
+            super::named(&name, "a panel")?;
             let mut state = shared.borrow_mut();
             state.set(crate::state::Set::Panel(name.to_lowercase()));
             let text = Some(text.0);
@@ -309,6 +314,7 @@ fn install_panels(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()> {
         lua.create_function(move |_, (name, text, options): (String, Told, AfterText)| {
             let options = options.0;
             super::only(options.as_ref(), &["aloud", "always"])?;
+            super::named(&name, "a panel")?;
             (shared.borrow_mut()).set(crate::state::Set::Panel(name.to_lowercase()));
             let text = Saying {
                 text: text.0,
@@ -350,6 +356,7 @@ fn install_channels(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()> {
         lua.create_function(move |_, (name, text, options): (String, Told, AfterText)| {
             let options = options.0;
             super::rules::only(options.as_ref(), &["panel", "aloud", "always"])?;
+            super::named(&name, "a channel")?;
             let aloud = aloud_of(options.as_ref(), false)?;
             let panel = match options {
                 Some(options) => options.get::<Option<String>>("panel")?,
@@ -373,6 +380,7 @@ fn install_channels(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()> {
         "open",
         lua.create_function(move |_, (name, options): (String, Option<Table>)| {
             super::rules::only(options.as_ref(), &["panel"])?;
+            super::named(&name, "a channel")?;
             let panel = match options {
                 Some(options) => options.get::<Option<String>>("panel")?,
                 None => None,

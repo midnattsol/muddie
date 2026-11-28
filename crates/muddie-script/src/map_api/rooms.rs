@@ -88,6 +88,7 @@ pub(super) fn install_changing(lua: &Lua, map: &Rc<RefCell<Map>>, api: &Table) -
     api.set(
         "mark",
         lua.create_function(move |_, (name, room): (String, Value)| {
+            crate::api::named(&name, "a mark")?;
             let mut world = world.borrow_mut();
             match room {
                 Value::Nil => saved(world.unmark(&name)),

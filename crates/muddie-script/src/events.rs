@@ -323,9 +323,17 @@ impl Engine {
                 continue;
             };
             match state.timers[index].period {
-                // A repeating timer that fails would fail forever: drop it.
                 Some(period) if ok => state.timers[index].due = now + period,
-                _ => {
+                // A repeating timer that fails would fail forever: it is
+                // taken away, and said.
+                Some(_) => {
+                    state.timers.remove(index);
+                    drop(state);
+                    self.error(format!(
+                        "{owner}: a timer of every that failed was taken away, so that it does not fail again and again"
+                    ));
+                }
+                None => {
                     state.timers.remove(index);
                 }
             }

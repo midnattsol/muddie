@@ -684,7 +684,7 @@ it comes from: typed, or sent by a script, a rule, a walk or a link.
 
 - a text: that is sent instead;
 - `false`: nothing is sent;
-- `nil`: the command goes as it is.
+- `nil` or `true`: the command goes as it is.
 
 **Returns:** what it made, as [`on`](#onwhat-name-fn-options).
 
@@ -1004,7 +1004,7 @@ Pauses until a later line matches `pattern`.
 - `timeout`: the most seconds to wait.
 - `prompt`: as in a [trigger](#triggerpattern-fn-options).
 
-**Returns:** what a trigger gets: the groups and the line. `nil` if
+**Returns:** what a trigger gets: the groups and the line. Both `nil` if
 `timeout` passes first.
 
 **Example:**
@@ -1469,7 +1469,8 @@ receive only what arrived.
 
 The same as `gmcp.get` and `gmcp.send`, for MSDP.
 
-**Returns:** `msdp.get` returns the value, as a string; `msdp.send`, nothing.
+**Returns:** `msdp.get` returns the value as the MUD sent it: a text, or
+a table for MSDP tables and arrays; `msdp.send`, nothing.
 
 ### `msdp.report(variable, ...)`
 
@@ -1500,7 +1501,7 @@ Calls `fn` when `what` happens. For events that take no `name`, write
 | `what` | `name` | `fn` gets |
 |---|---|---|
 | `"gmcp"` | a package; it also covers those under it (`"Char"` covers `Char.Vitals`) | the data, and the package |
-| `"msdp"` | a variable | the value (a string), and the variable |
+| `"msdp"` | a variable | the value (a text, or a table), and the variable |
 | `"var"` | a variable of [`vars`](#vars) | the value, and the name |
 | `"gauge"` | a gauge, or none for all | the gauge, and how it changed (see [`on("gauge")`](#ongauge-name-fn-options)) |
 | `"channel"` | a channel, or none for all | `{channel, text}` |
@@ -1606,7 +1607,7 @@ editor.
 `enabled(place)` and `places()`.
 
 **Returns:** `toggle` and `enabled` return whether it is on; `places`
-returns the places there are; the others, nothing.
+returns the places there are; `enable` and `disable`, whether it is now on.
 
 **Example:**
 
@@ -2054,8 +2055,6 @@ These limits are on purpose. Scripts cannot:
 - Read or write files, start programs, or download whatever they like. A
   script from someone else must not be able to do harm. Use `vars` to keep
   data.
-- Add their own commands or settings to the palette. Use aliases, keys and
-  `vars` instead.
 - Order triggers by priority. Triggers run in the order they were made, and
   `wait` follows things that span several lines.
 - Store their own data on each room of the map.
