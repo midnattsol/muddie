@@ -151,7 +151,8 @@ impl State {
         };
         let text =
             serde_json::to_string_pretty(&self.plugin_data).map_err(|error| error.to_string())?;
-        let temporary = file.with_extension("json.tmp");
+        // Its own, as another Muddie open may be writing the same file.
+        let temporary = file.with_extension(format!("json.{}.tmp", std::process::id()));
         std::fs::write(&temporary, text)
             .and_then(|()| std::fs::rename(&temporary, file))
             .map_err(|error| format!("could not save {}: {error}", file.display()))

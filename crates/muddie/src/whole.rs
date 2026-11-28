@@ -74,10 +74,11 @@ pub fn reserved(name: &str) -> bool {
 
 /// Where `path` is written before it is put in its place: beside it, with
 /// `.part` after its whole name, so that two files that differ only in
-/// their ending are not written to the same place.
+/// their ending are not written to the same place; and this Muddie's, as
+/// another open may be writing the same file.
 fn partial(path: &Path) -> PathBuf {
     let mut name = path.file_name().unwrap_or_default().to_owned();
-    name.push(".part");
+    name.push(format!(".{}.part", std::process::id()));
     path.with_file_name(name)
 }
 
@@ -93,7 +94,8 @@ mod tests {
         std::fs::write(&path, "old").unwrap();
         write(&path, "new").unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "new");
-        assert_eq!(partial(&path), dir.join("settings.toml.part"));
+        let part = format!("settings.toml.{}.part", std::process::id());
+        assert_eq!(partial(&path), dir.join(part));
         // Two that differ only in their ending are not written to one place.
         assert_ne!(partial(&dir.join("hit.wav")), partial(&dir.join("hit.ogg")));
         assert!(!partial(&path).exists());

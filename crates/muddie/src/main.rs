@@ -55,6 +55,7 @@ const USAGE: &str =
               [--debug]
        muddie --version
        muddie --mcp
+       muddie --help
 
   --mcp    the server, over MCP, through which an AI sets up the Muddie that is
            open, once Settings, General, lets it.
@@ -64,7 +65,8 @@ const USAGE: &str =
            is sent, what the client says, the scripts' errors and logs, and
            the map. Passwords are never shown. To keep it: muddie --debug | tee";
 
-fn parse_args(args: &[String]) -> Result<Startup, String> {
+/// How it was asked to start, and whether to show everything it does.
+fn parse_args(args: &[String]) -> Result<(Startup, bool), String> {
     let mut startup = Startup {
         profiles: Profiles::in_config_dir(),
         profile: None,
@@ -73,7 +75,7 @@ fn parse_args(args: &[String]) -> Result<Startup, String> {
         scripts: Vec::new(),
         download: Default::default(),
     };
-    let (mut tls, mut insecure) = (false, false);
+    let (mut tls, mut insecure, mut debugging) = (false, false, false);
     let mut positional = Vec::new();
     let mut args = args.iter();
     while let Some(arg) = args.next() {
@@ -81,6 +83,7 @@ fn parse_args(args: &[String]) -> Result<Startup, String> {
             "--tls" => tls = true,
             "--insecure" => insecure = true,
             "--speech" => startup.speech = true,
+            "--debug" => debugging = true,
             "--script" => startup.scripts.push(args.next().ok_or(USAGE)?.into()),
             "--profile" => startup.profile = Some(args.next().ok_or(USAGE)?.clone()),
             flag if flag.starts_with("--") => return Err(USAGE.to_owned()),
@@ -97,30 +100,37 @@ fn parse_args(args: &[String]) -> Result<Startup, String> {
         }),
         _ => return Err(USAGE.to_owned()),
     };
-    Ok(startup)
+    Ok((startup, debugging))
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     // What it is, and what it can speak through, without a window: to
     // check that it was built and installed whole.
-    if args.iter().any(|arg| arg == "--version") {
+    // Each of these alone: elsewhere, as after --script, it is a name.
+    let alone = |flag: &str| args.len() == 1 && args[0] == flag;
+    if alone("--help") || alone("-h") {
+        println!("{USAGE}");
+        return Ok(());
+    }
+    if alone("--version") {
         println!("muddie {}", env!("CARGO_PKG_VERSION"));
         println!("speech: {}", muddie_speech::built_in().join(", "));
         return Ok(());
     }
     // The server an AI's client starts, to set up the Muddie that is open.
-    if args.iter().any(|arg| arg == "--mcp") {
+    if alone("--mcp") {
         mcp::serve();
         return Ok(());
     }
-    // Everything that happens, on the standard output, if asked.
-    if args.iter().any(|arg| arg == "--debug") {
-        debug::start();
-    }
-    let args: Vec<String> = args.into_iter().filter(|arg| arg != "--debug").collect();
     let startup = match parse_args(&args) {
-        Ok(startup) => startup,
+        Ok((startup, debugging)) => {
+            // Everything that happens, on the standard output, if asked.
+            if debugging {
+                debug::start();
+            }
+            startup
+        }
         Err(message) => {
             eprintln!("{message}");
             std::process::exit(2);
