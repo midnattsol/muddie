@@ -44,17 +44,18 @@ impl UserData for Made {
         methods.add_method("disable", |_, made, ()| Ok(made.switch(|_| false)));
         methods.add_method("toggle", |_, made, ()| Ok(made.switch(|on| !on)));
         methods.add_method("enabled", |_, made, ()| Ok(made.switch(|on| on)));
-        // An action that is a switch, ticked or not: whether it is one.
+        // An action that is a switch, ticked or not: what it is now; nil
+        // for one that is no switch.
         methods.add_method("check", |_, made, on: bool| {
             let state = &mut *made.state.borrow_mut();
             let tool = (state.map_actions.iter_mut())
                 .find(|tool| tool.id == made.id && tool.checked.is_some());
             let Some(tool) = tool else {
-                return Ok(false);
+                return Ok(None);
             };
             tool.checked = Some(on);
             state.actions.push(Action::MapActions);
-            Ok(true)
+            Ok(Some(on))
         });
         methods.add_method("remove", |_, made, ()| {
             Ok(made.state.borrow_mut().remove(made.id))

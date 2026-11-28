@@ -131,9 +131,12 @@ fn choose(state: &Rc<RefCell<State>>, name: &str, value: Value) -> mlua::Result<
         }
         None => None,
     };
-    state.shortcuts.retain(|(_, known, _)| known != name);
+    // Its own keys for it, over another script's, which stay under them.
+    let owner = state.owner.clone();
+    state
+        .shortcuts
+        .retain(|(by, known, _)| known != name || *by != owner);
     if let Some(keys) = keys {
-        let owner = state.owner.clone();
         state.shortcuts.push((owner, name.to_owned(), keys));
     }
     state.shortcuts_changed += 1;

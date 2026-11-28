@@ -20,7 +20,7 @@ type Made = {
     enabled: (self: Made) -> boolean,
     remove: (self: Made) -> boolean,
     left: (self: Made) -> number?,
-    check: (self: Made, on: boolean) -> boolean,
+    check: (self: Made, on: boolean) -> boolean?,
 }
 
 -- The groups of a pattern: by number, from 0, the whole match, and by name.
@@ -86,14 +86,13 @@ declare function lines(options: Lines): () -> Line?
 
 -- Listening. A name, where it takes one; the function; and the options, which
 -- are those of a gauge, or where it is switched. The function is given:
---   gmcp, msdp, var, emit    the data and the name
+--   gmcp, msdp, var, emit,
+--   setting, channel         the data and the name
 --   gauge                    a Gauge and a Change
---   channel                  a Message
 --   send                     the text; what it returns is sent instead
 --   room                     the Room the player is now in, and the id before
 --   the others               their data, and what they are
 type Change = { was: Gauge, came: { Effect }, gone: { Effect } }
-type Message = { channel: string, text: string }
 type Listened = "gmcp" | "msdp" | "var" | "emit" | "setting" | "gauge" | "channel" | "send" | "room" | "connect" | "disconnect" | "focus" | "reader" | "panel" | "mxp"
 type Handler = (...any) -> ...any
 type Listening = { under: number?, over: number?, place: string?, tags: (string | { string })? }
@@ -229,7 +228,7 @@ type Session = {
     read profile: string?,
     read reader: boolean,
     read focused: boolean,
-    separator: string | false,
+    separator: (string | false)?,
     input: string?,
     game_aloud: boolean?,
     completions: (name: string, words: { string }?) -> (),
@@ -316,7 +315,7 @@ type MapTable = {
     mark: (name: string, room: RoomRef?) -> boolean,
     areas: () -> { string },
     id: (room: RoomRef) -> number?,
-    tidy: (area: string?) -> (number, { now: Drawing, ["then"]: Drawing }?),
+    tidy: (area: string?) -> (number, { now: Drawing, tidied: Drawing }?),
     undo: () -> boolean,
     show_area: (area: string) -> (),
 }

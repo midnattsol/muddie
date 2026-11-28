@@ -332,7 +332,7 @@ fn install_tidying(lua: &Lua, map: &Rc<RefCell<Map>>, api: &Table) -> mlua::Resu
                 muddie_mapper::Tidied::Kept { now, then } => {
                     let kept = lua.create_table()?;
                     kept.set("now", drawing(now)?)?;
-                    kept.set("then", drawing(then)?)?;
+                    kept.set("tidied", drawing(then)?)?;
                     (0, Some(kept))
                 }
             })

@@ -141,3 +141,20 @@ fn keys_given_wrong_leave_those_chosen_before() {
     );
     assert_eq!(chosen[0].2, ["f9"]);
 }
+
+/// One script giving a shortcut no keys of its own leaves the keys another
+/// gave it.
+#[test]
+fn a_script_takes_away_only_its_own_keys() {
+    let mut engine = with_shortcuts();
+    engine.exec("a.luau", r#"shortcuts.explore = "F9""#);
+    engine.exec(
+        "b.luau",
+        r#"shortcuts.explore = "F10" shortcuts.explore = nil"#,
+    );
+    let (_, chosen) = engine.shortcuts();
+    let kept: Vec<(&str, &str)> = (chosen.iter())
+        .map(|(by, name, _)| (by.as_str(), name.as_str()))
+        .collect();
+    assert_eq!(kept, [("a.luau", "explore")]);
+}

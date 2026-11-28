@@ -262,6 +262,8 @@ Several functions do similar jobs. These tables help you pick.
 |---|---|
 | While the script is loaded (lost when it runs again) | A `local` variable in the script |
 | For good, saved with the profile | [`vars`](#vars) |
+| For good, a plugin's own, apart from the player's | [`store`](#what-a-plugin-keeps-store) |
+| What the player chooses of a plugin | [`settings`](#what-a-plugin-lets-choose-settings) |
 
 A script's `local` variables last while it is loaded:
 
@@ -1646,7 +1648,7 @@ Each returns the thing it made, which you can keep in a variable:
 | `made:enabled()` | Whether it is on |
 | `made:remove()` | Removes it; returns whether it was there |
 | `made:left()` | For a timer, the seconds it has left |
-| `made:check(on)` | For an action that is a switch, ticks it or not; returns whether it is one |
+| `made:check(on)` | For an action that is a switch, ticks it or not; returns what it is now, `nil` for one that is no switch |
 
 ### `triggers`, `aliases`, `macros`, `timers`, `gauges`, `scripts`
 
@@ -1689,16 +1691,18 @@ Declares a setting, while the script is loaded.
 **Parameters:** `spec` is a table:
 
 - `kind`: `"switch"` (true or false), `"choice"` (one of `choices`),
-  `"number"` (from `min` to `max`, in steps of `step`) or `"text"`.
+  `"number"` (from `min` to `max`, both needed, in steps of `step`, 1 if
+  not given) or `"text"`.
 - `label`: what the player reads, a text or texts by language; `about`,
   more of it, if it needs saying.
-- `default`: what it is until the player chooses.
+- `default`: what it is until the player chooses; needed.
 - `choices`: for a choice, each as `{value = "xp", label = "Experience"}`.
 
 **Returns:** what it is now: as the player chose, else `default`.
 
 After it, `settings.<name>` reads it, and setting it changes it as the
-player would, checked: one it may not be is a mistake.
+player would, checked: one it may not be is a mistake, and `nil` puts it
+back as it is until chosen.
 
 **Example:**
 
@@ -1741,7 +1745,9 @@ alias("^flee$", function() send("flee") end, {place = script.folder .. "/Combat/
 When a script is turned off, removed or run again, everything it made goes
 with it:
 
-- its triggers, aliases, keys, timers, listeners and actions;
+- its triggers, aliases, keys, timers, listeners and actions, the settings
+  it declared (what was chosen of them is kept), and the keys it gave
+  Muddie's shortcuts;
 - its gauges, the panels it wrote to and the channels it opened, unless
   another script also did;
 - its sounds, which stop;
@@ -1896,7 +1902,7 @@ is.
 #### `map.add{name, exits, came}`
 
 For servers that do not say which room you are in. Use it when the player
-went through `came` to a place where the map has no room. It looks for the
+went through `came` to somewhere the map has no room. It looks for the
 room among those the map has, or makes a new one. The player can undo the
 rooms added this way.
 
@@ -2054,7 +2060,7 @@ or changes where one leads.
 - `blocked`: true to go another way.
 - `command`: what is sent to go through, such as `"open door;n"`.
 
-**Returns:** whether the room and the exit existed.
+**Returns:** whether the room existed, and the exit, unless `to` made it.
 
 #### `map.remove_exit(from, direction)`, `map.remove_room(room)`
 
@@ -2074,8 +2080,9 @@ Redraws an area from scratch, if that draws it better; without `area`, the
 player's area.
 
 **Returns:** how many rooms moved. If it moved none, it left the area as it
-was, and returns as a second value
-`{now = {wrong_exits, stacked}, ["then"] = {wrong_exits, stacked}}`.
+was, as tidying it would not draw it better, and returns as a second value
+how it is drawn now and how it would be, tidied:
+`{now = {wrong_exits, stacked}, tidied = {wrong_exits, stacked}}`.
 
 #### `map.undo()`
 
@@ -2170,9 +2177,10 @@ These limits are on purpose. Scripts cannot:
 
 - Make their own windows, labels or bars. Use a text panel or a gauge
   instead: they are heard as well as seen.
-- Read or write files, start programs, or download whatever they like. A
-  script from someone else must not be able to do harm. Use `vars` to keep
-  data.
+- Read or write files, start programs, or download what they like: only a
+  map, with `map.import`, and the sounds they play. A script from someone else
+  must not be able to do harm. Use `vars` to keep data, and `store` for a
+  plugin's own.
 - Order triggers by priority. Triggers run in the order they were made, and
   `wait` follows things that span several lines.
 - Store their own data on each room of the map.

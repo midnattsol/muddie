@@ -264,6 +264,8 @@ Varias funciones hacen trabajos parecidos. Estas tablas te ayudan a elegir.
 |---|---|
 | Mientras el script está cargado (se pierde al volver a ejecutarlo) | Una variable `local` del script |
 | Para siempre, guardado con el perfil | [`vars`](#vars) |
+| Para siempre, de un plugin, aparte de lo del jugador | [`store`](#lo-que-guarda-un-plugin-store) |
+| Lo que el jugador elige de un plugin | [`settings`](#lo-que-un-plugin-deja-elegir-settings) |
 
 Las variables `local` de un script duran mientras está cargado:
 
@@ -1663,7 +1665,7 @@ Cada una devuelve lo que ha creado, y puedes guardarlo en una variable:
 | `made:enabled()` | Si está encendido |
 | `made:remove()` | Lo quita; devuelve si estaba |
 | `made:left()` | De un temporizador, los segundos que le quedan |
-| `made:check(on)` | De una acción que es un interruptor, la marca o no; devuelve si lo es |
+| `made:check(on)` | De una acción que es un interruptor, la marca o no; devuelve cómo queda, `nil` si no es un interruptor |
 
 ### `triggers`, `aliases`, `macros`, `timers`, `gauges`, `scripts`
 
@@ -1707,10 +1709,11 @@ Declara un ajuste, mientras el script está cargado.
 **Parámetros:** `spec` es una tabla:
 
 - `kind`: `"switch"` (verdadero o falso), `"choice"` (uno de `choices`),
-  `"number"` (de `min` a `max`, de `step` en `step`) o `"text"`.
+  `"number"` (de `min` a `max`, los dos necesarios, de `step` en `step`, 1 si
+  no se da) o `"text"`.
 - `label`: lo que lee el jugador, un texto o textos por idioma; `about`, algo
   más, si hace falta decirlo.
-- `default`: lo que vale hasta que el jugador elija.
+- `default`: lo que vale hasta que el jugador elija; necesario.
 - `choices`: para una elección, cada una como
   `{value = "xp", label = "Experience"}`.
 
@@ -1718,7 +1721,8 @@ Declara un ajuste, mientras el script está cargado.
 `default`.
 
 Después, `settings.<name>` lo lee, y darle valor lo cambia como lo haría el
-jugador, comprobado: uno que no puede ser es un error.
+jugador, comprobado: uno que no puede ser es un error, y `nil` lo devuelve a
+como está hasta que se elija.
 
 **Ejemplo:**
 
@@ -1761,7 +1765,9 @@ alias("^flee$", function() send("flee") end, {place = script.folder .. "/Combat/
 Cuando un script se apaga, se quita o se vuelve a ejecutar, todo lo que creó
 se va con él:
 
-- sus disparadores, alias, teclas, temporizadores, escuchas y acciones;
+- sus disparadores, alias, teclas, temporizadores, escuchas y acciones, los
+  ajustes que declaró (lo elegido de ellos se guarda) y las teclas que dio a
+  los atajos de Muddie;
 - sus indicadores, los paneles en los que escribió y los canales que abrió,
   salvo que otro script también lo hiciera;
 - sus sonidos, que se paran;
@@ -1919,7 +1925,7 @@ cuál es.
 #### `map.add{name, exits, came}`
 
 Para servidores que no dicen en qué sala estás. Úsalo cuando el jugador ha
-ido por `came` a un sitio donde el mapa no tiene sala. Busca la sala entre
+ido por `came` a una sala que el mapa no tiene. Busca la sala entre
 las que tiene el mapa, o crea una nueva. El jugador puede deshacer las salas
 añadidas así.
 
@@ -2077,7 +2083,7 @@ jugador, o cambia a dónde lleva una.
 - `blocked`: verdadero para ir por otro lado.
 - `command`: lo que se manda para pasar, como `"open door;n"`.
 
-**Devuelve:** si existían la sala y la salida.
+**Devuelve:** si existía la sala, y la salida, salvo que la haya creado `to`.
 
 #### `map.remove_exit(from, direction)`, `map.remove_room(room)`
 
@@ -2097,8 +2103,9 @@ Vuelve a dibujar un área desde cero, si así queda mejor; sin `area`, la del
 jugador.
 
 **Devuelve:** cuántas salas se han movido. Si no ha movido ninguna, ha
-dejado el área como estaba, y devuelve como segundo valor
-`{now = {wrong_exits, stacked}, ["then"] = {wrong_exits, stacked}}`.
+dejado el área como estaba, porque ordenarla no la dibujaría mejor, y
+devuelve como segundo valor cómo se dibuja ahora y cómo quedaría ordenada:
+`{now = {wrong_exits, stacked}, tidied = {wrong_exits, stacked}}`.
 
 #### `map.undo()`
 
@@ -2195,9 +2202,10 @@ Estos límites son a propósito. Los scripts no pueden:
 
 - Crear sus propias ventanas, etiquetas o barras. Usa un panel de texto o un
   indicador: se oyen además de verse.
-- Leer ni escribir archivos, arrancar programas ni descargar lo que quieran.
-  Un script de otra persona no debe poder hacer daño. Usa `vars` para guardar
-  datos.
+- Leer ni escribir archivos, arrancar programas ni descargar lo que quieran:
+  solo un mapa, con `map.import`, y los sonidos que tocan. Un script de otra
+  persona no debe poder hacer daño. Usa `vars` para guardar datos, y `store`
+  para lo propio de un plugin.
 - Ordenar los disparadores por prioridad. Se ejecutan en el orden en que se
   crearon, y `wait` sigue lo que llega en varias líneas.
 - Guardar datos propios en cada sala del mapa.
