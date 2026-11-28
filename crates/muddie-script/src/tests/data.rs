@@ -93,6 +93,33 @@ fn variables_are_followed_when_they_change() {
     assert_eq!(engine.take_actions(), [Action::Echo("hp 1".into())]);
 }
 
+/// Set to what it already was, a variable has not changed: its handlers
+/// are not told, so one that puts its own variable right runs once more,
+/// not over and over.
+#[test]
+fn a_variable_set_to_what_it_was_has_not_changed() {
+    let mut engine = engine(
+        r#"on("var", "y", function(value) echo(`y {value}`) end)
+        on("var", "x", function(value)
+            echo(`x {value}`)
+            vars.x = math.clamp(value, 0, 1)
+        end)"#,
+    );
+    engine.exec("t", "vars.y = 1");
+    engine.exec("t", "vars.y = 1");
+    engine
+        .set_variable("y", Some(serde_json::json!(1)))
+        .unwrap();
+    assert_eq!(engine.take_actions(), [Action::Echo("y 1".into())]);
+    engine.exec("t", "vars.x = 0.5");
+    assert_eq!(engine.take_actions(), [Action::Echo("x 0.5".into())]);
+    engine.exec("t", "vars.x = 5");
+    assert_eq!(
+        engine.take_actions(),
+        [Action::Echo("x 5".into()), Action::Echo("x 1".into())]
+    );
+}
+
 /// A gauge of effects is given them as a script or a MUD writes them: a
 /// list in its order, or a table by name in the order of the names, each
 /// a name or a table; one that is false is not on.

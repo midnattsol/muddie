@@ -1106,7 +1106,10 @@ item of a list.
 ### `on("var", name, fn)`
 
 Calls `fn(value, name)` when the variable changes, whether a script, a
-trigger or the editor changed it.
+trigger, the editor or the player's AI changed it. Set to the value it
+already had, it has not changed, and `fn` is not called: a handler may put
+its own variable right, as `vars.x = math.clamp(value, 0, 1)`, and it is
+called once more, not over and over.
 
 **Returns:** what it made, as [`on`](#onwhat-name-fn-options).
 

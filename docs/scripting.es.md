@@ -1115,7 +1115,10 @@ pasa a ser el valor de esa variable, `$name.key` un campo de una tabla y
 ### `on("var", name, fn)`
 
 Llama a `fn(value, name)` cuando cambia la variable, la cambie un script, un
-disparador o el editor.
+disparador, el editor o la IA del jugador. Si se le da el valor que ya
+tenía, no ha cambiado, y no se llama a `fn`: un manejador puede corregir su
+propia variable, como `vars.x = math.clamp(value, 0, 1)`, y se le llama una
+vez más, no sin parar.
 
 **Devuelve:** lo que ha creado, como [`on`](#onwhat-name-fn-options).
 

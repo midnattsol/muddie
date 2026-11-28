@@ -82,8 +82,12 @@ if vars[KEPT] == nil then
 end
 local shown = current()
 apply(shown)
-on("var", KEPT, function()
-    local mode = current()
+on("var", KEPT, function(mode)
+    -- What is not a mode, as one being typed in the editor, changes
+    -- nothing, and nothing is said.
+    if type(mode) ~= "string" or not NAMES[mode] then
+        return
+    end
     apply(mode)
     if mode ~= shown then
         shown = mode

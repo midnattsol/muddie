@@ -5,10 +5,11 @@
 -- sounds/RL folder in the profile's sounds folder, and those are played.
 --
 -- On by default with a screen reader, off without: switched with the alias
--- "sonidos" or from the palette, and remembered. Each group of sounds has
--- its own volume, from 0 to 100, remembered: "volumen alertas 40"; with no
--- figure, it is said. It is kept, from 0 to 1, in vars.reinos_volume_alerts
--- and the like, and heard at once whoever changes it.
+-- "sonidos" or from the palette, and remembered in vars.reinos_sounds,
+-- followed whoever changes it. Each group of sounds has its own volume,
+-- from 0 to 100, remembered: "volumen alertas 40"; with no figure, it is
+-- said. It is kept, from 0 to 1, in vars.reinos_volume_alerts and the like,
+-- and heard at once whoever changes it.
 --
 --   alerts      life under 50, 30 and 10 %, again and again until it
 --               comes back up
@@ -152,14 +153,25 @@ local function offer()
     action(ACTION, switch, { checked = on_now })
 end
 
+-- Switched by keeping the choice: put in place as the variable changes,
+-- below.
 function switch(now: boolean)
     vars[KEPT] = now
-    set_on(now)
-    speak(if now
-        then { en = "Sounds on.", es = "Sonidos activados." }
-        else { en = "Sounds off.", es = "Sonidos desactivados." })
-    offer()
 end
+
+-- Whoever changes the choice, the alias, the palette or the player's AI,
+-- the sounds follow it, and it is said; forgotten, they follow the screen
+-- reader again.
+on("var", KEPT, function()
+    local now = wanted()
+    if now ~= on_now then
+        set_on(now)
+        speak(if now
+            then { en = "Sounds on.", es = "Sonidos activados." }
+            else { en = "Sounds off.", es = "Sonidos desactivados." })
+    end
+    offer()
+end)
 
 offer()
 

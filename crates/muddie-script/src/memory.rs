@@ -49,19 +49,7 @@ impl Engine {
         name: &str,
         value: Option<serde_json::Value>,
     ) -> Result<(), String> {
-        let saved = {
-            let mut state = self.state.borrow_mut();
-            match value {
-                Some(value) => {
-                    state.memory.insert(name.to_owned(), value);
-                }
-                None => {
-                    state.memory.remove(name);
-                }
-            }
-            state.var_changed(name);
-            state.save_memory()
-        };
+        let saved = self.state.borrow_mut().set_var(name, value);
         self.tell_changes();
         saved
     }

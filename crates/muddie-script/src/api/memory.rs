@@ -26,16 +26,11 @@ pub(crate) fn install(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()>
     meta.set(
         "__newindex",
         lua.create_function(move |_, (_, key, value): (Table, String, Value)| {
-            let mut state = shared.borrow_mut();
-            match value {
-                Value::Nil => drop(state.memory.remove(&key)),
-                value => {
-                    let json = serde_json::to_value(&value).map_err(mlua::Error::runtime)?;
-                    state.memory.insert(key.clone(), json);
-                }
-            }
-            state.var_changed(&key);
-            state.save_memory().map_err(mlua::Error::runtime)
+            let json = match value {
+                Value::Nil => None,
+                value => Some(serde_json::to_value(&value).map_err(mlua::Error::runtime)?),
+            };
+            (shared.borrow_mut().set_var(&key, json)).map_err(mlua::Error::runtime)
         })?,
     )?;
     let shared = Rc::clone(state);

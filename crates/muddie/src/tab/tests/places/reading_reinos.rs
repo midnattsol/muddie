@@ -144,6 +144,23 @@ fn the_plugins_choices_follow_their_variables_whoever_changes_them() {
         .unwrap();
     let said = app.voice.said.join(" | ");
     assert!(said.contains("Original."), "{said}");
+    // Typed in the editor letter by letter, what is not a mode yet says
+    // nothing and changes nothing.
+    app.voice.said.clear();
+    app.voice.cut.clear();
+    app.put_variable("reinos_mode", serde_json::json!("x"))
+        .unwrap();
+    assert!(app.voice.cut.is_empty(), "{:?}", app.voice.cut);
+    assert!(app.scripts.switches().tags.contains("reinos-brief"));
+    app.put_variable("reinos_mode", serde_json::json!("xp"))
+        .unwrap();
+    assert!(
+        app.voice.cut.join(" ").contains("Experience."),
+        "{:?}",
+        app.voice.cut
+    );
+    app.put_variable("reinos_mode", serde_json::json!("original"))
+        .unwrap();
     // Original reads all: what is read short is switched off.
     assert!(app.scripts.switches().tags.contains("reinos-brief"));
     app.put_variable("reinos_volume_combat", serde_json::json!(0.4))
@@ -168,4 +185,21 @@ fn the_plugins_choices_follow_their_variables_whoever_changes_them() {
         )
         .unwrap();
     assert_eq!(heard, "0.7 70");
+    // The sounds switched as the variable says, whoever sets it.
+    app.voice.said.clear();
+    // Off at first, without a screen reader.
+    app.put_variable("reinos_sounds", serde_json::json!(true))
+        .unwrap();
+    assert!(
+        app.voice.said.join(" ").contains("Sounds on."),
+        "{:?}",
+        app.voice.said
+    );
+    app.put_variable("reinos_sounds", serde_json::json!(false))
+        .unwrap();
+    assert!(
+        app.voice.said.join(" ").contains("Sounds off."),
+        "{:?}",
+        app.voice.said
+    );
 }
