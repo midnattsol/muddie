@@ -81,6 +81,10 @@ impl Tab {
         if self.plugin_offer.as_ref() == Some(plugin) {
             self.plugin_offer = None;
         }
+        // One made for another API is not run: it is said why.
+        if let (true, Err(why)) = (on, crate::plugins::api_fits(plugin.manifest.api)) {
+            return self.refuse(&trf("{0} cannot run: {1}", &[&plugin.shown_name(), &why]));
+        }
         if self.own_scripts_dir().is_some() {
             if on && !self.plugins_installed.contains_key(&plugin.id) {
                 self.install_plugin_files(plugin, false);

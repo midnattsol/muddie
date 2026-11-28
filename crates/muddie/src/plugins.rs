@@ -86,6 +86,24 @@ pub fn named(manifest: &str, id: &str) -> String {
     }
 }
 
+/// Whether a plugin made for the API `api` can run here: what is wrong if
+/// not.
+pub fn api_fits(api: u32) -> Result<(), String> {
+    let here = muddie_script::API;
+    match api {
+        0 => Err(format!(
+            "its plugin.toml says no api: it must say api = {here}"
+        )),
+        api if api == here => Ok(()),
+        api if api > here => Err(format!(
+            "it is made for the API {api}, newer than this Muddie's: bring Muddie up to date"
+        )),
+        api => Err(format!(
+            "it is made for the API {api}, which this Muddie no longer has"
+        )),
+    }
+}
+
 fn valid_folder(name: &str) -> bool {
     let wrong = |ch: char| {
         ch.is_control() || matches!(ch, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
@@ -117,6 +135,9 @@ pub struct Manifest {
     /// The least version of Muddie it is made for, as `0.4.0`. One that
     /// needs a newer Muddie than this is kept, and not updated.
     pub muddie: Option<String>,
+    /// The API of scripts it is made for (see [`muddie_script::API`]): 0
+    /// if it says none.
+    pub api: u32,
     /// The folder of the web its sounds are in, an `https` address: they
     /// are not part of it, but fetched as they are needed, and kept.
     pub sounds: Option<String>,

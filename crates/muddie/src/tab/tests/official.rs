@@ -19,7 +19,7 @@ fn pack(code: &str) -> Files {
     Files::from([
         (
             "plugin.toml".to_owned(),
-            b"name = \"Pack\"\ndefault_on = true\n".to_vec(),
+            b"name = \"Pack\"\ndefault_on = true\napi = 1\n".to_vec(),
         ),
         ("Pack.luau".to_owned(), code.as_bytes().to_vec()),
     ])
@@ -105,7 +105,7 @@ fn a_plugin_that_arrives_while_playing_is_offered() {
     let mut files = pack("-- one");
     files.insert(
         "plugin.toml".into(),
-        b"name = \"Pack\"\nhosts = [\"pack.example\"]\n".to_vec(),
+        b"name = \"Pack\"\nhosts = [\"pack.example\"]\napi = 1\n".to_vec(),
     );
     keep(&profiles, "pack", &files);
     app.official_changed();
@@ -327,7 +327,7 @@ fn a_plugin_from_git_updated_keeps_the_scripts_the_player_edited() {
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(
         folder.join("plugin.toml"),
-        "name = \"Pack\"\ndefault_on = true\n",
+        "name = \"Pack\"\ndefault_on = true\napi = 1\n",
     )
     .unwrap();
     std::fs::write(folder.join("Pack.luau"), "-- one").unwrap();
@@ -506,7 +506,7 @@ fn a_plugin_from_git_updated_runs_as_it_now_is() {
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(
         folder.join("plugin.toml"),
-        "name = \"Pack\"\ndefault_on = true\n",
+        "name = \"Pack\"\ndefault_on = true\napi = 1\n",
     )
     .unwrap();
     std::fs::write(folder.join("old.luau"), "").unwrap();

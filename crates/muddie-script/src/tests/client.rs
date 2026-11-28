@@ -337,3 +337,19 @@ fn what_another_script_set_is_back_when_the_last_goes() {
         "{after:?}"
     );
 }
+
+/// A script reads the API and the Muddie it runs under, and cannot change
+/// them.
+#[test]
+fn a_script_knows_its_api_and_muddie() {
+    let mut engine = engine("");
+    engine.exec("t", "echo(`{muddie.api} {muddie.version}`)");
+    let version = env!("CARGO_PKG_VERSION");
+    assert_eq!(
+        engine.take_actions(),
+        [Action::Echo(format!("1 {version}").into())]
+    );
+    engine.exec("t", "muddie.api = 2");
+    let actions = engine.take_actions();
+    assert!(error_text(&actions).contains("readonly"), "{actions:?}");
+}

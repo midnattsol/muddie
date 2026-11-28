@@ -27,6 +27,7 @@ siguiente línea.
    - [Dónde van los scripts](#dónde-van-los-scripts)
    - [Volver a ejecutar un script](#volver-a-ejecutar-un-script)
    - [Un primer script](#un-primer-script)
+   - [Scripts que siguen funcionando](#scripts-que-siguen-funcionando)
 2. [¿Cuál uso?](#cuál-uso)
    - [Para mostrar o decir algo](#para-mostrar-o-decir-algo)
    - [Para reaccionar a algo](#para-reaccionar-a-algo)
@@ -208,6 +209,25 @@ end)
 ```
 
 [first-scripts.es.md](first-scripts.es.md) sigue desde aquí, paso a paso.
+
+### Scripts que siguen funcionando
+
+Lo que describe este manual es la API 1. Dentro de ella no se quita ni se
+cambia nada: Muddie solo añade, así que un script escrito hoy sigue
+funcionando con todos los Muddie de la API 1. Un plugin dice para qué API
+está hecho en su `plugin.toml`, como `api = 1`, y un Muddie de otra lo
+rechaza, diciendo por qué, en vez de ejecutarlo mal.
+
+Un script puede saber con cuál funciona:
+
+| Campo | Qué es |
+|---|---|
+| `muddie.api` | La API, como `1` |
+| `muddie.version` | La versión de Muddie, como `"0.8.0"` |
+
+Lo que se añadió después de escribir un script no está en un Muddie más
+antiguo de la misma API: pídelo con `pcall`, o pide ese Muddie en el plugin,
+como `muddie = "0.9.0"`.
 
 ## ¿Cuál uso?
 

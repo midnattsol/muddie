@@ -26,6 +26,7 @@ does not hold up the game again with the next line.
    - [Where scripts go](#where-scripts-go)
    - [Running a script again](#running-a-script-again)
    - [A first script](#a-first-script)
+   - [Scripts that keep working](#scripts-that-keep-working)
 2. [Which one do I use?](#which-one-do-i-use)
    - [To show or say something](#to-show-or-say-something)
    - [To react to something](#to-react-to-something)
@@ -206,6 +207,25 @@ end)
 ```
 
 [first-scripts.md](first-scripts.md) goes on from here, step by step.
+
+### Scripts that keep working
+
+What this manual describes is the API 1. Within it, nothing is taken away
+or changed: Muddie only adds to it, so a script written today keeps working
+with every Muddie of the API 1. A plugin says the API it is made for in its
+`plugin.toml`, as `api = 1`, and a Muddie of another refuses it, saying
+why, rather than running it wrong.
+
+A script can read which it runs under:
+
+| Field | What it is |
+|---|---|
+| `muddie.api` | The API, as `1` |
+| `muddie.version` | The version of Muddie, as `"0.8.0"` |
+
+Something added after a script was written is not there in an older
+Muddie of the same API: ask for it with `pcall`, or ask for that Muddie in
+the plugin, as `muddie = "0.9.0"`.
 
 ## Which one do I use?
 

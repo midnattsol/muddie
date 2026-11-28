@@ -4,7 +4,7 @@ use std::net::TcpListener;
 use super::*;
 use crate::zipread::make::{Item, items, zip};
 
-const MANIFEST: &str = "name = \"Pack\"\ndefault_on = true\n";
+const MANIFEST: &str = "name = \"Pack\"\ndefault_on = true\napi = 1\n";
 
 fn temp(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("muddie-official-{name}-{}", std::process::id()));
@@ -156,6 +156,14 @@ fn a_plugin_that_is_not_right_leaves_the_one_kept() {
         ("unknown_field = 1\n", "", "-- two", "plugin.toml"),
         (MANIFEST, "gauges = [", "-- two", "rules.toml"),
         (MANIFEST, "", "", "no .luau script"),
+        // Made for no API, or for one this Muddie does not know.
+        ("name = \"Pack\"\n", "", "-- two", "says no api"),
+        (
+            "name = \"Pack\"\napi = 2\n",
+            "",
+            "-- two",
+            "newer than this Muddie's",
+        ),
     ] {
         let report = taken(&dir, &etags, wrong(manifest, rules, script));
         assert!(report.changed.is_empty(), "{why}");
@@ -167,6 +175,7 @@ fn a_plugin_that_is_not_right_leaves_the_one_kept() {
         Item::file("pack/plugin.toml", b"name = ["),
         Item::file("pack/Pack.luau", b"-- two"),
         Item::file("good/Good.luau", b"-- good"),
+        Item::file("good/plugin.toml", b"api = 1\n"),
     ]);
     let report = taken(&dir, &etags, mixed);
     assert_eq!(report.changed.len(), 1);

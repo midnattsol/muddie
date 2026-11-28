@@ -27,6 +27,13 @@ mod wait;
 
 /// Defines the global functions scripts call.
 pub(crate) fn install_api(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<Stopped> {
+    // Which Muddie, and which API: what it gives is never taken away
+    // within the same API.
+    let muddie = lua.create_table()?;
+    muddie.set("api", crate::API)?;
+    muddie.set("version", env!("CARGO_PKG_VERSION"))?;
+    muddie.set_readonly(true);
+    lua.globals().set("muddie", muddie)?;
     output::install(lua, state)?;
     language::install(lua)?;
     rules::install(lua, state)?;

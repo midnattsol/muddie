@@ -178,6 +178,7 @@ about = "What it does, in a sentence."          # the same
 hosts = ["mud.example.org"]   # part of the address of the MUDs it is for
 names = ["example"]           # or the names they give themselves (MSSP)
 default_on = false            # on in every profile until switched off
+api = 1                       # the API of scripts it is made for
 muddie = "0.5.0"              # the oldest Muddie it works with
 sounds = "https://sounds.example.org/example"   # where its sounds are
 ```
@@ -192,6 +193,10 @@ sounds = "https://sounds.example.org/example"   # where its sounds are
 - **`default_on`** switches the plugin on in every profile until the player
   switches it off. For a plugin for one MUD, leave it off. Muddie offers it
   anyway when the player connects to that MUD.
+- **`api`** is the API of scripts the plugin is made for, and every plugin
+  says it. Within one API nothing is taken away, so the plugin keeps
+  working; a Muddie of another API refuses it, saying why (see
+  [Scripts that keep working](scripting.md#scripts-that-keep-working)).
 - **`muddie`** is the oldest Muddie the plugin works with. An older Muddie
   keeps the version of the plugin it already has.
 - **`sounds`** is the folder of the web the plugin's sounds are in, an

@@ -48,6 +48,7 @@ fn look(files: &Files) -> Result<Verdict, String> {
     }
     let read =
         toml::from_str::<Manifest>(&manifest).map_err(|error| format!("plugin.toml: {error}"))?;
+    super::api_fits(read.api)?;
     // Its name is the folder it is installed in.
     let name = read.name.english();
     if !name.is_empty() && !super::valid_folder(&name) {

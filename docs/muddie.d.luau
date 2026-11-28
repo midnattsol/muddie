@@ -306,3 +306,6 @@ type MapTable = {
     show_area: (area: string) -> (),
 }
 declare map: MapTable
+
+-- Which Muddie, and which API: within one, nothing is taken away.
+declare muddie: { read api: number, read version: string }

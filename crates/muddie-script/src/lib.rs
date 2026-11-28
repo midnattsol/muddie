@@ -29,6 +29,11 @@ mod convert;
 mod events;
 mod explain;
 mod gauges;
+
+/// The API scripts are written against. Within one, what is given is never
+/// taken away nor changed: it is only added to. A plugin says the one it
+/// is made for in its plugin.toml, as `api = 1`.
+pub const API: u32 = 1;
 mod layers;
 mod line;
 mod made;

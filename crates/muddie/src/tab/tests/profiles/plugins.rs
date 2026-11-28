@@ -378,7 +378,7 @@ fn a_plugin_downloaded_is_installed_and_removed_as_any_other() {
     std::fs::write(source.join("main.luau"), "gmcp.support(\"Combat 1\")").unwrap();
     std::fs::write(
         source.join("plugin.toml"),
-        "about = { en = \"Fights.\", es = \"Peleas.\" }\nhosts = [\"combat.example.org\"]\n",
+        "about = { en = \"Fights.\", es = \"Peleas.\" }\nhosts = [\"combat.example.org\"]\napi = 1\n",
     )
     .unwrap();
     std::fs::write(
@@ -532,7 +532,10 @@ fn removing_a_named_git_plugin_removes_its_own_download() {
     let profiles = Profiles::at(dir.clone());
     profiles.save("Main", &Profile::default()).unwrap();
     let downloads = profiles.plugins_dir();
-    for (id, manifest) in [("pack", "name = \"other\"\n"), ("other", "")] {
+    for (id, manifest) in [
+        ("pack", "name = \"other\"\napi = 1\n"),
+        ("other", "api = 1\n"),
+    ] {
         std::fs::create_dir_all(downloads.join(id)).unwrap();
         std::fs::write(downloads.join(id).join(format!("{id}.luau")), "-- x").unwrap();
         std::fs::write(downloads.join(id).join("plugin.toml"), manifest).unwrap();
@@ -570,7 +573,7 @@ fn removing_a_plugin_keeps_the_players_own_folder() {
     let download = profiles.plugins_dir().join("pack");
     std::fs::create_dir_all(&download).unwrap();
     std::fs::write(download.join("pack.luau"), "-- x").unwrap();
-    std::fs::write(download.join("plugin.toml"), "name = \"Combat\"\n").unwrap();
+    std::fs::write(download.join("plugin.toml"), "name = \"Combat\"\napi = 1\n").unwrap();
     let mut harness = window(Some(profiles.clone()));
     let app = harness.state_mut().tab_mut();
     assert!(app.select_profile(Some("Main".into())));

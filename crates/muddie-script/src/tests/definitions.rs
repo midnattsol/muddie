@@ -4,6 +4,9 @@
 use super::*;
 use std::collections::{BTreeMap, BTreeSet};
 
+/// The tables whose fields never change, kept in them as they are.
+const FIXED: [&str; 1] = ["muddie"];
+
 const DEFINITIONS: &str = include_str!("../../../../docs/muddie.d.luau");
 const MANUALS: [&str; 2] = [
     include_str!("../../../../docs/scripting.md"),
@@ -139,8 +142,9 @@ fn the_definitions_say_what_there_is() {
     for (name, what) in declared() {
         if let Some(what) = &what {
             for (member, (function, _)) in members_of(&types, what) {
-                // A field that changes is not in the table itself.
-                if function {
+                // A field that changes is not in the table itself; one that
+                // never does is.
+                if function || FIXED.contains(&name.as_str()) {
                     said.insert(format!("{name}.{member}"));
                 }
             }
@@ -168,9 +172,10 @@ fn the_fields_that_change_are_those_the_definitions_say() {
             .map(|(field, _)| field)
             .collect();
         let changing = CHANGING.contains(&name.as_str());
+        let fixed = FIXED.contains(&name.as_str());
         assert_eq!(
             changing,
-            !fields.is_empty() || name == "vars" || name == "shortcuts",
+            (!fields.is_empty() && !fixed) || name == "vars" || name == "shortcuts",
             "{name}: {fields:?}"
         );
         for field in fields {
