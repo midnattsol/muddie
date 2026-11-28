@@ -181,6 +181,8 @@ names = ["example"]           # or the names they give themselves (MSSP)
 default_on = false            # on in every profile until switched off
 api = 1                       # the API of scripts it is made for
 muddie = "0.8.0"              # the oldest Muddie it works with
+version = "1.0.0"             # its own version, shown with it
+depends = ["example-maps"]    # plugins it needs on
 sounds = "https://sounds.example.org/example"   # where its sounds are
 ```
 
@@ -194,6 +196,13 @@ sounds = "https://sounds.example.org/example"   # where its sounds are
 - **`default_on`** switches the plugin on in every profile until the player
   switches it off. For a plugin for one MUD, leave it off. Muddie offers it
   anyway when the player connects to that MUD.
+- **`version`** is the plugin's own, shown beside it in the **Plugins** tab.
+  Muddie does not compare it: an official plugin is updated with the others,
+  one from git with its repository.
+- **`depends`** names other plugins it needs, by their folder or their English
+  name. Switching it on switches them on first; switching one of them off
+  switches it off too. Each is said. If one is not installed, it is not
+  switched on, and the player is told which it needs.
 - **`api`** is the API of scripts the plugin is made for, and every plugin
   says it. Within one API nothing is taken away, so the plugin keeps
   working; a Muddie of another API refuses it, saying why (see

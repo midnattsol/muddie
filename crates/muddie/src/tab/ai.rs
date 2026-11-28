@@ -77,7 +77,11 @@ impl Tab {
         let listed: Vec<String> = (self.plugins().iter())
             .map(|plugin| {
                 let on = if self.plugin_on(plugin) { "on" } else { "off" };
-                format!("{} ({on}): {}", plugin.shown_name(), plugin.about())
+                format!(
+                    "{} ({on}): {}",
+                    plugin.shown_name(),
+                    plugin.about_and_version()
+                )
             })
             .collect();
         match listed.is_empty() {
@@ -96,7 +100,7 @@ impl Tab {
         let mut lines = vec![format!(
             "{} ({on}): {}",
             plugin.shown_name(),
-            plugin.about()
+            plugin.about_and_version()
         )];
         let settings: Vec<muddie_script::SettingShown> = (self.plugin_settings().into_iter())
             .filter(|setting| setting.group == plugin.folder())

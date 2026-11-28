@@ -3409,3 +3409,19 @@ msgstr "{0}: {1} (elegido)"
 #, python-brace-format
 msgid "An AI changed {0} of {1}."
 msgstr "Una IA ha cambiado {0} de {1}."
+
+#, python-brace-format
+msgid "{0} is on too: {1} needs it."
+msgstr "{0} también está activado: {1} lo necesita."
+
+#, python-brace-format
+msgid "{0} is off too: it needs {1}."
+msgstr "{0} también está desactivado: necesita {1}."
+
+#, python-brace-format
+msgid "it needs the plugin {0}, which is not installed"
+msgstr "necesita el plugin {0}, que no está instalado"
+
+#, python-brace-format
+msgid "{0} Version {1}."
+msgstr "{0} Versión {1}."

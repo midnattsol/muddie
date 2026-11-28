@@ -33,6 +33,7 @@ mod asking;
 mod channels;
 mod connection;
 mod data;
+mod depends;
 mod editor;
 mod input;
 mod journeys;

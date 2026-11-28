@@ -38,7 +38,36 @@ impl Tab {
     /// Switches a plugin on or off, at once and without running the other
     /// scripts again, and keeps that with the profile if there is one;
     /// without one, it is run as it comes, for the session.
+    /// With it, those it needs, or that need it, as [`plugins::switched_with`]
+    /// says, each said; refused, said why, if it needs one there is not.
     pub(super) fn set_plugin(&mut self, plugin: &Plugin, on: bool) {
+        let all = self.plugins().to_vec();
+        let switched = plugins::switched_with(&all, plugin, on, |other| self.plugin_on(other));
+        let switched = match switched {
+            Ok(switched) => switched,
+            Err(why) => {
+                return self.refuse(&trf("{0} cannot run: {1}", &[&plugin.shown_name(), &why]));
+            }
+        };
+        for other in switched.iter().filter(|other| other.id != plugin.id) {
+            self.set_one_plugin(other, on);
+            let said = match on {
+                true => trf(
+                    "{0} is on too: {1} needs it.",
+                    &[&other.shown_name(), &plugin.shown_name()],
+                ),
+                false => trf(
+                    "{0} is off too: it needs {1}.",
+                    &[&other.shown_name(), &plugin.shown_name()],
+                ),
+            };
+            self.note(&said);
+        }
+        self.set_one_plugin(plugin, on);
+    }
+
+    /// Switches one plugin on or off, as [`Tab::set_plugin`] does.
+    fn set_one_plugin(&mut self, plugin: &Plugin, on: bool) {
         plugin.switch(&mut self.plugins_on, &mut self.plugins_off, on);
         // Switched off, it is not switched on again by itself on
         // connecting to its MUD.
@@ -70,8 +99,17 @@ impl Tab {
         if self.plugin_on(&plugin) || self.plugins_declined.contains(&plugin.id) {
             return;
         }
-        plugin.switch(&mut self.plugins_on, &mut self.plugins_off, true);
-        self.run_plugin(&plugin, true);
+        // With what it needs, before it.
+        let all = self.plugins().to_vec();
+        let Ok(switched) =
+            plugins::switched_with(&all, &plugin, true, |other| self.plugin_on(other))
+        else {
+            return;
+        };
+        for one in &switched {
+            one.switch(&mut self.plugins_on, &mut self.plugins_off, true);
+            self.run_plugin(one, true);
+        }
         self.keep_plugins();
         self.note(&trf(
             "{0} is on, made for this MUD: {1} It can be switched off in the profile's plugins.",

@@ -1363,15 +1363,23 @@ msgid "The map's"
 msgstr ""
 
 #, python-brace-format
+msgid "{0} cannot run: {1}"
+msgstr ""
+
+#, python-brace-format
+msgid "{0} is on too: {1} needs it."
+msgstr ""
+
+#, python-brace-format
+msgid "{0} is off too: it needs {1}."
+msgstr ""
+
+#, python-brace-format
 msgid "{0} is on. For the MUD to send what it sends on logging in, such as where you are and your gauges, reconnect: {1}."
 msgstr ""
 
 #, python-brace-format
 msgid "{0} is on, made for this MUD: {1} It can be switched off in the profile's plugins."
-msgstr ""
-
-#, python-brace-format
-msgid "{0} cannot run: {1}"
 msgstr ""
 
 #, python-brace-format
@@ -3011,7 +3019,15 @@ msgstr ""
 msgid ", "
 msgstr ""
 
+#, python-brace-format
+msgid "it needs the plugin {0}, which is not installed"
+msgstr ""
+
 msgid "Downloaded from a git repository."
+msgstr ""
+
+#, python-brace-format
+msgid "{0} Version {1}."
 msgstr ""
 
 msgid "Those are not keys Muddie knows."

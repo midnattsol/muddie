@@ -12,14 +12,21 @@ enum PluginAsk {
     Update,
     /// Take one downloaded out of the profile.
     Remove,
+    /// It cannot be switched on: why, to be said.
+    Refused(String),
 }
 
 /// A plugin: its switch in the profile, what it does, and its menu: for
 /// one installed, installing it again; for one from git, updating and
 /// removing it.
-fn plugin_row(ui: &mut Ui, plugin: &Plugin, draft: &mut Profile) -> Option<PluginAsk> {
+fn plugin_row(
+    ui: &mut Ui,
+    plugin: &Plugin,
+    all: &[Plugin],
+    draft: &mut Profile,
+) -> Option<PluginAsk> {
     let mut on = plugin.is_on(&draft.plugins_on, &draft.plugins_off);
-    let (name, about) = (plugin.shown_name(), plugin.about());
+    let (name, about) = (plugin.shown_name(), plugin.about_and_version());
     let installed = draft.plugins_installed.contains_key(&plugin.id);
     let git = plugin.is_git();
     let mut asked = None;
@@ -67,12 +74,27 @@ fn plugin_row(ui: &mut Ui, plugin: &Plugin, draft: &mut Profile) -> Option<Plugi
     };
     (ui.ctx()).accesskit_node_builder(switch.id, |node| node.set_description(said));
     if switch.changed() {
-        plugin.switch(&mut draft.plugins_on, &mut draft.plugins_off, on);
-        // Switched off, it is not switched on again by itself on
-        // connecting to its MUD.
-        draft.plugins_declined.retain(|id| *id != plugin.id);
-        if !on {
-            draft.plugins_declined.push(plugin.id.clone());
+        // With those it needs, or that need it.
+        let switched = crate::plugins::switched_with(all, plugin, on, |other| {
+            other.is_on(&draft.plugins_on, &draft.plugins_off)
+        });
+        let switched = match switched {
+            Ok(switched) => switched,
+            Err(why) => {
+                return Some(PluginAsk::Refused(trf(
+                    "{0} cannot run: {1}",
+                    &[&name, &why],
+                )));
+            }
+        };
+        for one in switched {
+            one.switch(&mut draft.plugins_on, &mut draft.plugins_off, on);
+            // Switched off, it is not switched on again by itself on
+            // connecting to its MUD.
+            draft.plugins_declined.retain(|id| *id != one.id);
+            if !on {
+                draft.plugins_declined.push(one.id.clone());
+            }
         }
     }
     asked
@@ -100,10 +122,11 @@ impl App {
         let Some(edit) = self.editing.as_mut() else {
             return;
         };
-        let (mut again, mut removing) = (None, None);
+        let (mut again, mut removing, mut refused) = (None, None, None);
         widgets::group(ui, |ui| {
             for plugin in &plugins {
-                match plugin_row(ui, plugin, &mut edit.draft) {
+                match plugin_row(ui, plugin, &plugins, &mut edit.draft) {
+                    Some(PluginAsk::Refused(why)) => refused = Some(why),
                     Some(PluginAsk::Again) => again = Some(plugin.clone()),
                     Some(PluginAsk::Update) => updating.push(plugin.name.clone()),
                     Some(PluginAsk::Remove) => removing = Some(plugin.name.clone()),
@@ -135,6 +158,9 @@ impl App {
         );
         if check {
             self.look_for_plugin_updates();
+        }
+        if let Some(why) = refused {
+            self.tabs[self.active].say_again(&why, true);
         }
         self.change_plugin_settings(&name, changed);
         if let Some(plugin) = again {
