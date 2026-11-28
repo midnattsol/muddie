@@ -3348,3 +3348,7 @@ msgstr "Preparando Muddie {0}…"
 
 msgid "Bring up to date"
 msgstr "Actualizar"
+
+#, python-brace-format
+msgid "{0}, {1} of {2}"
+msgstr "{0}, {1} de {2}"

@@ -358,3 +358,18 @@ fn a_newer_muddie_is_offered_got_ready_and_said() {
         "{said}"
     );
 }
+
+/// The command line is told to a screen reader by its name alone: the hint
+/// seen in it while it is empty is not read, as NVDA reads it again each
+/// time the line empties or changes, over and over in a game.
+#[test]
+fn the_command_line_has_no_hint_to_read() {
+    let mut harness = connected_demo_window();
+    for typed in ["", "look"] {
+        harness.state_mut().tab_mut().input = typed.into();
+        harness.state_mut().tab_mut().keys_to_the_line();
+        harness.run_steps(3);
+        let line = harness.get_by_label("Command");
+        assert_eq!(line.accesskit_node().placeholder(), None, "{typed:?}");
+    }
+}

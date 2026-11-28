@@ -2938,6 +2938,10 @@ msgstr ""
 msgid "{0} found"
 msgstr ""
 
+#, python-brace-format
+msgid "{0}, {1} of {2}"
+msgstr ""
+
 msgid "Click a room to see it, double-click to walk there, right-click for more, Shift+drag to move it."
 msgstr ""
 

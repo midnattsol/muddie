@@ -87,8 +87,12 @@ impl Tab {
         self.place_cursor(ui, id, &mut output, completing);
         let response = output.response;
         self.panels.zone_line = Some(response.id);
-        ui.ctx()
-            .accesskit_node_builder(response.id, |node| node.set_label(tr("Command")));
+        // Told by its name alone: the hint seen while it is empty is not
+        // read, as some screen readers read it each time it empties.
+        ui.ctx().accesskit_node_builder(response.id, |node| {
+            node.set_label(tr("Command"));
+            node.clear_placeholder();
+        });
         if response.has_focus() {
             self.line_keys(ui);
         }
