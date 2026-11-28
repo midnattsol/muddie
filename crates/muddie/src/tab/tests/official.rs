@@ -564,15 +564,15 @@ fn each_update_keeps_its_own_copy_of_what_the_player_changed() {
     let kept = |name: &str| std::fs::read_to_string(dir.join(name)).ok();
     assert!(crate::tab::plugin_sync::keep_aside(
         &script,
-        "echo('mine, first')"
+        b"echo('mine, first')"
     ));
     assert!(crate::tab::plugin_sync::keep_aside(
         &script,
-        "echo('mine, then')"
+        b"echo('mine, then')"
     ));
     assert!(crate::tab::plugin_sync::keep_aside(
         &script,
-        "echo('mine, then')"
+        b"echo('mine, then')"
     ));
     assert_eq!(
         kept("main.luau.before-update").as_deref(),

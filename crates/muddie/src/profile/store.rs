@@ -4,6 +4,10 @@ use super::*;
 
 impl Profiles {
     pub fn load(&self, name: &str) -> Result<Profile, String> {
+        // Of a name a profile can have: never a path to elsewhere.
+        if !super::valid_name(name) {
+            return Err(format!("{name} is not the name of a profile"));
+        }
         let path = self.profile_dir(name).join("profile.toml");
         let text = std::fs::read_to_string(&path)
             .map_err(|error| format!("cannot read {}: {error}", path.display()))?;

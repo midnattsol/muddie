@@ -20,8 +20,13 @@ impl Tab {
     /// The plugin of this id or name, if there is one.
     pub(crate) fn plugin(&self, id: &str) -> Option<Plugin> {
         let id = id.trim();
+        // By its id, its folder, or the name it is shown by now.
         (self.plugins.iter())
-            .find(|plugin| plugin.id == id || plugin.name.eq_ignore_ascii_case(id))
+            .find(|plugin| {
+                plugin.id == id
+                    || plugin.name.eq_ignore_ascii_case(id)
+                    || plugin.shown_name().to_lowercase() == id.to_lowercase()
+            })
             .cloned()
     }
 

@@ -173,6 +173,9 @@ pub enum AppRequest {
     Play(String),
     /// Looks for newer official plugins now.
     UpdatePlugins,
+    /// Puts a setting a plugin declared, by whose and which, to a value as
+    /// JSON, in every session of the profile.
+    PluginSetting(String, String, String),
 }
 
 /// What a command said: a line of text, and for a thing that can be

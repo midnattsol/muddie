@@ -60,7 +60,6 @@ pub struct SessionPrefs {
     pub log_format: crate::logger::LogFormat,
     pub media_downloads: bool,
     /// The MUD's channels not read aloud, by name.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub quiet_channels: Vec<String>,
 }
 
@@ -319,8 +318,7 @@ impl Profiles {
 /// is loaded by `require` alone, never run as a script.
 pub fn is_module(path: &Path) -> bool {
     path.parent()
-        .and_then(Path::file_name)
-        .is_some_and(|folder| folder == "lib")
+        .is_some_and(|folder| folder.components().any(|part| part.as_os_str() == "lib"))
 }
 
 pub(crate) fn walk(dir: &Path, found: &mut impl FnMut(&Path)) {

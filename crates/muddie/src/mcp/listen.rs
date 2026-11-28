@@ -3,7 +3,7 @@
 //! the user can read it. What is asked is handed to the window, which does
 //! it between frames, shown or not, and answers.
 
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -19,8 +19,8 @@ const MOST_ASKED: u64 = 4 * 1024 * 1024;
 /// How many may be asking at once; more wait to be let in.
 const MOST_ASKING: usize = 8;
 
-/// How long one may take to say what it asks.
-const SAYING: Duration = Duration::from_secs(10);
+/// How long one may take to say what it asks, all of it.
+const SAYING: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 10 });
 
 /// How long the window may take to answer.
 const ANSWERING: Duration = Duration::from_secs(60);
@@ -112,22 +112,41 @@ impl Drop for Listening {
 }
 
 /// Reads what one asks, no more than it may weigh, and answers it.
-fn answer(stream: TcpStream, key: &str, tell: &Sender<Asked>, wake: &dyn Fn()) {
-    let _ = stream.set_read_timeout(Some(SAYING));
-    let Ok(writing) = stream.try_clone() else {
+fn answer(mut stream: TcpStream, key: &str, tell: &Sender<Asked>, wake: &dyn Fn()) {
+    let Some(line) = said_in_time(&mut stream) else {
         return;
     };
-    let mut reader = BufReader::new(stream.take(MOST_ASKED));
-    let mut line = String::new();
-    if reader.read_line(&mut line).is_err() || !line.ends_with('\n') {
-        return;
-    }
     let said = match take(&line, key, tell, wake) {
         Ok(text) => json!({"ok": true, "text": text}),
         Err(why) => json!({"ok": false, "text": why}),
     };
-    let mut writing = writing;
-    let _ = writeln!(writing, "{said}");
+    let _ = writeln!(stream, "{said}");
+}
+
+/// The line one says, if all of it comes within the time one has to say it,
+/// and weighs no more than a request may: else none, and it is let go.
+fn said_in_time(stream: &mut TcpStream) -> Option<String> {
+    let started = std::time::Instant::now();
+    let mut said = Vec::new();
+    let mut chunk = [0u8; 4096];
+    loop {
+        let left = SAYING.checked_sub(started.elapsed())?;
+        stream
+            .set_read_timeout(Some(left.max(Duration::from_millis(1))))
+            .ok()?;
+        let read = stream.read(&mut chunk).ok()?;
+        if read == 0 {
+            return None;
+        }
+        said.extend_from_slice(&chunk[..read]);
+        if let Some(end) = said.iter().position(|byte| *byte == b'\n') {
+            said.truncate(end + 1);
+            return String::from_utf8(said).ok();
+        }
+        if said.len() as u64 > MOST_ASKED {
+            return None;
+        }
+    }
 }
 
 /// What one line asked comes to: refused without the key, else what the

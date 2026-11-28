@@ -112,7 +112,7 @@ impl Tab {
                 .is_some_and(|mark| *mark == mark_of(&path));
             match std::fs::read_to_string(&path) {
                 Ok(now) if !as_it_was && now != *code => {
-                    kept |= keep_aside(&path, &now);
+                    kept |= keep_aside(&path, now.as_bytes());
                 }
                 _ => {}
             }
@@ -209,14 +209,14 @@ fn mark_of(path: &Path) -> String {
 /// before the plugin's takes its place: by a name that is no script's,
 /// and none kept before, so that each update keeps its own. Whether it
 /// was kept, or already was.
-pub(in crate::tab) fn keep_aside(path: &Path, now: &str) -> bool {
+pub(in crate::tab) fn keep_aside(path: &Path, now: &[u8]) -> bool {
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     let aside = (1..1000).map(|number| match number {
         1 => path.with_file_name(format!("{name}.before-update")),
         _ => path.with_file_name(format!("{name}.before-update-{number}")),
     });
     for place in aside {
-        match std::fs::read_to_string(&place) {
+        match std::fs::read(&place) {
             Ok(kept) if kept == now => return true,
             Ok(_) => {}
             Err(_) if place.exists() => {}
@@ -229,7 +229,7 @@ pub(in crate::tab) fn keep_aside(path: &Path, now: &str) -> bool {
 /// Takes a script of a plugin away from where it runs, kept as
 /// [`keep_aside`] keeps it.
 fn move_aside(path: &Path) -> std::io::Result<()> {
-    let now = std::fs::read_to_string(path)?;
+    let now = std::fs::read(path)?;
     match keep_aside(path, &now) {
         true => std::fs::remove_file(path),
         false => Err(std::io::Error::other("no name was free to keep it by")),
@@ -265,6 +265,8 @@ impl Tab {
                 false => move_aside(&path),
             };
         }
+        // Its modules' folder, if it is left empty, and then its own.
+        let _ = std::fs::remove_dir(folder.join("lib"));
         let _ = std::fs::remove_dir(folder);
     }
 }

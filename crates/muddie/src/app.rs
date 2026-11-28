@@ -308,6 +308,15 @@ impl App {
             }
             AppRequest::UpdatePlugins => self.look_for_plugin_updates(),
             AppRequest::Play(name) => self.play(&name, ctx),
+            AppRequest::PluginSetting(group, name, value) => {
+                let value = serde_json::from_str(&value).unwrap_or_default();
+                let profile = self.tabs[self.active].profile_name().map(str::to_owned);
+                let changed = profile
+                    .map(|profile| self.change_plugin_setting(&profile, &group, &name, value));
+                if let Some(Err(why)) = changed {
+                    self.tabs[self.active].say_again(&why, true);
+                }
+            }
             AppRequest::Shortcuts => self.show_shortcuts = true,
             AppRequest::About => self.show_about = true,
             AppRequest::Profile(action, name) => self.profile_action(action, &name),
@@ -512,6 +521,9 @@ impl eframe::App for App {
         for tab in &mut self.tabs {
             tab.close_automation();
         }
+        // What was changed and not saved yet, as by an AI with the window
+        // hidden, which saves it only as it is drawn.
+        self.save_settings();
         self.upgrade_on_leaving();
     }
 

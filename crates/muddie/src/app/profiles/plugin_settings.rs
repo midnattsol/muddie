@@ -28,22 +28,36 @@ pub(in crate::app) fn setting_rows(ui: &mut Ui, settings: &[&SettingShown]) -> V
             }
             "number" => {
                 let (least, most, step) = setting.range.unwrap_or((0.0, 100.0, 1.0));
-                let mut number = setting.value.as_f64().unwrap_or(least);
-                let steps = (0..=200)
-                    .map(|at| least + step * f64::from(at))
-                    .take_while(|step| *step <= most + f64::EPSILON);
-                let choices: Vec<(f64, String)> = steps.map(|step| (step, shown(step))).collect();
-                let row = widgets::setting_row(ui, &setting.label, about, &mut |ui| {
-                    widgets::choose(ui, &id, &mut number, &choices, shown)
-                });
-                row.changed().then(|| serde_json::json!(number))
+                let count = ((most - least) / step + 1e-9).floor() as usize + 1;
+                let number = setting.value.as_f64().unwrap_or(least);
+                match count <= 101 {
+                    // Each step to choose; each as the step it is, not as
+                    // adding up a step at a time would leave it.
+                    true => {
+                        let at = |index: usize| ((least + step * index as f64) * 1e9).round() / 1e9;
+                        let choices: Vec<(f64, String)> = (0..count)
+                            .map(|index| (at(index), shown(at(index))))
+                            .collect();
+                        let mut chosen = (choices.iter())
+                            .map(|(step, _)| *step)
+                            .min_by(|one, other| {
+                                (one - number).abs().total_cmp(&(other - number).abs())
+                            })
+                            .unwrap_or(number);
+                        let row = widgets::setting_row(ui, &setting.label, about, &mut |ui| {
+                            widgets::choose(ui, &id, &mut chosen, &choices, shown)
+                        });
+                        row.changed().then(|| serde_json::json!(chosen))
+                    }
+                    // Too many to list: typed, and taken on leaving it.
+                    false => typed(ui, &id, &setting.label, about, &shown(number))
+                        .and_then(|text| text.trim().replace(',', ".").parse::<f64>().ok())
+                        .map(|number| serde_json::json!(number)),
+                }
             }
             _ => {
-                let mut text = setting.value.as_str().unwrap_or_default().to_owned();
-                let row = widgets::setting_row(ui, &setting.label, about, &mut |ui| {
-                    widgets::field(ui, &setting.label, &mut text, "")
-                });
-                row.changed().then(|| serde_json::json!(text))
+                let text = setting.value.as_str().unwrap_or_default();
+                typed(ui, &id, &setting.label, about, text).map(|text| serde_json::json!(text))
             }
         };
         if let Some(value) = value {
@@ -51,6 +65,36 @@ pub(in crate::app) fn setting_rows(ui: &mut Ui, settings: &[&SettingShown]) -> V
         }
     }
     changed
+}
+
+/// A field of a row, typed into and taken on leaving it, not at each key:
+/// what was typed, then. What is being typed is kept between frames.
+fn typed(ui: &mut Ui, id: &str, label: &str, about: Option<&str>, now: &str) -> Option<String> {
+    let kept = ui.make_persistent_id(("plugin setting typed", id));
+    let mut text = ui
+        .data(|data| data.get_temp::<String>(kept))
+        .unwrap_or_else(|| now.to_owned());
+    let (mut left, mut typing) = (false, false);
+    widgets::setting_row(ui, label, about, &mut |ui| {
+        let field = widgets::row_field(ui, &mut text, "", 200.0);
+        (left, typing) = (field.lost_focus(), field.has_focus());
+        field
+    });
+    // Kept only while it is being typed: else it shows what it is.
+    match (left, typing) {
+        (true, _) => {
+            ui.data_mut(|data| data.remove::<String>(kept));
+            (text != now).then_some(text)
+        }
+        (false, true) => {
+            ui.data_mut(|data| data.insert_temp(kept, text));
+            None
+        }
+        (false, false) => {
+            ui.data_mut(|data| data.remove::<String>(kept));
+            None
+        }
+    }
 }
 
 /// A number as it is read: with no decimals when it has none.

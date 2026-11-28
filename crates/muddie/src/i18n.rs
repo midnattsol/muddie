@@ -125,7 +125,8 @@ fn system_language() -> String {
 /// The first of `locales` Muddie has a catalogue for, or English: none
 /// for English.
 fn first_known(locales: impl IntoIterator<Item = String>) -> String {
-    let english = |code: &str| code == "en" || code.starts_with("en_");
+    // C and POSIX, which say no language, are English too.
+    let english = |code: &str| code.is_empty() || code == "en" || code.starts_with("en_");
     (locales.into_iter())
         .map(|locale| language_of(&locale))
         .find(|code| english(code) || found_for(code.clone()).is_some())
@@ -337,6 +338,8 @@ mod tests {
         assert_eq!(first(&["ja-JP", "es-ES"]), "es_ES");
         assert_eq!(first(&["en-US", "es-ES"]), "");
         assert_eq!(first(&["ja-JP"]), "");
+        // C, which says none, is English, not the next one said.
+        assert_eq!(first(&["C", "es-ES"]), "");
     }
 
     #[test]

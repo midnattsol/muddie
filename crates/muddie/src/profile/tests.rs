@@ -127,3 +127,22 @@ fn own_scripts_are_in_order() {
     assert!(profiles.init_script().is_some());
     std::fs::remove_dir_all(&profiles.dir).unwrap();
 }
+
+/// A profile is read by a name a profile can have, never by a path to
+/// elsewhere; every key of its session is there to be changed, empty ones
+/// too; and what is in any folder called lib is a module.
+#[test]
+fn profiles_are_read_by_their_names_alone() {
+    let profiles = scratch("names");
+    assert!(
+        profiles
+            .load("../elsewhere")
+            .unwrap_err()
+            .contains("not the name of a profile")
+    );
+    let session = toml::Table::try_from(SessionPrefs::default()).unwrap();
+    assert!(session.contains_key("quiet_channels"));
+    assert!(crate::profile::is_module(Path::new("Pack/lib/m.luau")));
+    assert!(crate::profile::is_module(Path::new("Pack/lib/more/m.luau")));
+    assert!(!crate::profile::is_module(Path::new("Pack/main.luau")));
+}

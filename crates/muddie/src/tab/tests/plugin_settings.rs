@@ -92,3 +92,67 @@ fn what_a_plugin_lets_choose_is_in_its_tab_the_palette_and_for_the_ai() {
     assert!(harness.query_all_by_label("Mode").count() > 0);
     std::fs::remove_dir_all(profiles.official_dir().parent().unwrap()).unwrap();
 }
+
+/// A number of too many steps to list, and a text, are typed in the
+/// plugin's tab, and taken on leaving the field, not at each key.
+#[test]
+fn many_steps_and_texts_are_typed_and_taken_on_leaving() {
+    let profiles = temp("typed");
+    let script = r#"
+settings.define("most", {kind = "number", default = 500, min = 0, max = 1000, label = "Most"})
+settings.define("greeting", {kind = "text", default = "", label = "Greeting"})
+on("setting", "greeting", function(text) echo("greeting " .. text) end)
+"#;
+    let files = Files::from([
+        (
+            "plugin.toml".to_owned(),
+            b"name = \"Pack\"\ndefault_on = true\napi = 1\n".to_vec(),
+        ),
+        ("Pack.luau".to_owned(), script.as_bytes().to_vec()),
+    ]);
+    store::put(&profiles.official_dir(), "pack", &files).unwrap();
+    profiles.save("P", &Profile::default()).unwrap();
+    let mut harness = window(Some(profiles.clone()));
+    assert!(
+        harness
+            .state_mut()
+            .tab_mut()
+            .select_profile(Some("P".into()))
+    );
+    harness.state_mut().edit_profile("P");
+    harness
+        .state_mut()
+        .show_profile_tab(crate::app::ProfileTab::Plugins);
+    harness.run_steps(4);
+    for (label, text) in [("Most", "750"), ("Greeting", "hola")] {
+        let field = harness.get_by_role_and_label(egui::accesskit::Role::TextInput, label);
+        field.focus();
+        harness.run_steps(1);
+        // What is there, taken away first, as a player would.
+        for _ in 0..3 {
+            harness.key_press(egui::Key::Backspace);
+        }
+        harness.run_steps(1);
+        harness
+            .get_by_role_and_label(egui::accesskit::Role::TextInput, label)
+            .type_text(text);
+        harness.run_steps(1);
+        harness.key_press(egui::Key::Tab);
+        harness.run_steps(2);
+    }
+    let told = harness.state().tab().plugin_text("Pack").unwrap();
+    assert!(
+        told.contains("most: Most = 750.0") || told.contains("most: Most = 750"),
+        "{told}"
+    );
+    assert!(told.contains("greeting: Greeting = \"hola\""), "{told}");
+    let said = output_lines(harness.state_mut().tab_mut());
+    assert_eq!(
+        said.iter()
+            .filter(|line| line.starts_with("greeting"))
+            .count(),
+        1,
+        "{said:?}"
+    );
+    std::fs::remove_dir_all(profiles.official_dir().parent().unwrap()).unwrap();
+}

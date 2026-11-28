@@ -1,4 +1,5 @@
 use super::*;
+use std::io::{BufRead, BufReader};
 
 fn door(name: &str) -> PathBuf {
     let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/listen-tests");
@@ -56,4 +57,25 @@ fn closing_one_muddie_leaves_the_door_of_another() {
     // Stopped, it no longer listens.
     std::thread::sleep(Duration::from_millis(100));
     assert!(TcpStream::connect(("127.0.0.1", port)).is_err());
+}
+
+/// One that says what it asks a byte at a time, never done in time, is
+/// let go: it does not hold its place for ever.
+#[test]
+fn one_that_says_too_slowly_is_let_go() {
+    let door = door("slow");
+    let _listening = Listening::start(door.clone(), || {}).unwrap();
+    let mut slow = TcpStream::connect(("127.0.0.1", port_of(&door))).unwrap();
+    let started = std::time::Instant::now();
+    let mut answered = String::new();
+    for byte in b"{\"key\": \"" {
+        if slow.write_all(&[*byte]).is_err() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(300));
+    }
+    slow.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    let _ = BufReader::new(slow).read_line(&mut answered);
+    assert!(answered.is_empty(), "{answered}");
+    assert!(started.elapsed() < Duration::from_secs(5));
 }

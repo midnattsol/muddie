@@ -305,12 +305,17 @@ impl Tab {
             }
             Act::Chose(_) => {}
             Act::MapAction(label) => self.use_map_action(&label),
-            Act::Setting(group, name, value) => {
-                let value = serde_json::from_str(&value).unwrap_or_default();
-                if let Err(why) = self.change_plugin_setting(&group, &name, value) {
-                    self.refuse(&why);
+            // In every session of the profile, as its tab and an AI do; with
+            // none, in this one.
+            Act::Setting(group, name, value) => match self.profile.is_some() {
+                true => self.app_request = Some(AppRequest::PluginSetting(group, name, value)),
+                false => {
+                    let value = serde_json::from_str(&value).unwrap_or_default();
+                    if let Err(why) = self.change_plugin_setting(&group, &name, value) {
+                        self.refuse(&why);
+                    }
                 }
-            }
+            },
             Act::CopyOutput => {
                 self.output.copy_all(ctx);
                 self.say(tr("Copied."), false);
