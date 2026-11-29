@@ -60,7 +60,7 @@ const USAGE: &str =
        muddie --help
 
   --mcp    the server, over MCP, through which an AI sets up the Muddie that is
-           open, once Settings, General, lets it.
+           open, once Settings, AI, lets it.
 
   --check  reads scripts, folders of them, plugins' folders, translations
            (.po) and languages' words (.toml in a folder languages) as Muddie

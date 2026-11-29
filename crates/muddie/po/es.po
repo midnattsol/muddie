@@ -3444,3 +3444,83 @@ msgstr "Que solo mire"
 
 msgid "The AI reads your settings, rules, scripts and plugins, and changes nothing."
 msgstr "La IA lee tus ajustes, reglas, scripts y plugins, y no cambia nada."
+
+#, python-brace-format
+msgid "An AI wrote {0}, of the plugin {1}."
+msgstr "Una IA ha escrito {0}, del plugin {1}."
+
+#, python-brace-format
+msgid "Muddie {0} is the newest."
+msgstr "Muddie {0} es la versión más nueva."
+
+#, python-brace-format
+msgid "Could not look for a new version: {0}"
+msgstr "No se ha podido buscar una versión nueva: {0}"
+
+msgid "AI"
+msgstr "IA"
+
+msgid "Updates"
+msgstr "Actualizaciones"
+
+#, python-brace-format
+msgid "{0} Made in this Muddie: on, it sets itself up when you connect."
+msgstr "{0} Hecho en este Muddie: encendido, se configura solo al conectar."
+
+msgid "Let an AI set up Muddie first."
+msgstr "Antes, deja que una IA configure Muddie."
+
+msgid "The AI can make plugins of its own, in plugins/ among the scripts. It never changes the official ones, nor those you installed."
+msgstr "La IA puede hacer plugins propios, en plugins/ entre los scripts. Nunca cambia los oficiales ni los que instalaste."
+
+msgid "Let it write plugins"
+msgstr "Dejar que escriba plugins"
+
+msgid "Tell your AI application of Muddie"
+msgstr "Presentarle Muddie a tu aplicación de IA"
+
+msgid "Copy the command for Claude Code"
+msgstr "Copiar el comando para Claude Code"
+
+msgid "Copy the server for Claude Desktop and others"
+msgstr "Copiar el servidor para Claude Desktop y otras"
+
+msgid "Muddie among the MCP servers of their settings file, as JSON."
+msgstr "Muddie entre los servidores MCP de su archivo de ajustes, en JSON."
+
+msgid "What it did"
+msgstr "Lo que ha hecho"
+
+msgid "Each thing an AI asked: when, what, and whether it was done. Never what it gave."
+msgstr "Cada cosa que pidió una IA: cuándo, qué, y si se hizo. Nunca lo que dio."
+
+msgid "Open what an AI asked"
+msgstr "Abrir lo que pidió una IA"
+
+msgid "Open"
+msgstr "Abrir"
+
+msgid "Leaves out whoever had the old one. Your AI application needs nothing: Muddie's helper reads it each time."
+msgstr "Deja fuera a quien tuviera la anterior. Tu aplicación de IA no tiene que hacer nada: el ayudante de Muddie la lee cada vez."
+
+msgid "Change the key"
+msgstr "Cambiar la llave"
+
+msgid "Change"
+msgstr "Cambiar"
+
+msgid "A new key: the old one no longer lets an AI in."
+msgstr "Llave nueva: la anterior ya no deja entrar a ninguna IA."
+
+#, python-brace-format
+msgid "This is Muddie {0}."
+msgstr "Este es Muddie {0}."
+
+msgid "It was not installed from a release, so it is not brought up to date."
+msgstr "No se instaló desde una versión publicada, así que no se actualiza."
+
+msgid "Look for a new version now"
+msgstr "Buscar una versión nueva ahora"
+
+msgid "Look now"
+msgstr "Buscar ahora"

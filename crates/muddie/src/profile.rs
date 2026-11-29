@@ -210,6 +210,12 @@ impl Profiles {
         self.dir.join("plugins")
     }
 
+    /// Where the plugins made in this Muddie are, by the player or by an
+    /// AI they let.
+    pub fn own_plugins_dir(&self) -> PathBuf {
+        self.dir.join("own-plugins")
+    }
+
     fn profile_dir(&self, name: &str) -> PathBuf {
         self.dir.join("profiles").join(name)
     }

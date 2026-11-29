@@ -18,23 +18,34 @@ Model Context Protocol: Claude Desktop, Claude Code y muchas otras.
 1. [Activarlo](#activarlo)
 2. [Presentarle Muddie a tu aplicación de IA](#presentarle-muddie-a-tu-aplicación-de-ia)
 3. [Qué puede hacer la IA](#qué-puede-hacer-la-ia)
+   - [Plugins propios](#plugins-propios)
 4. [Qué lo hace seguro](#qué-lo-hace-seguro)
 5. [Cómo pedírselo bien](#cómo-pedírselo-bien)
 
 ## Activarlo
 
 Está apagado hasta que lo enciendas. En Muddie, abre **Ajustes** (Ctrl+coma,
-Cmd+coma en Mac), ve a **General** y activa **Dejar que una IA configure
-Muddie**. Apágalo igual cuando quieras. Debajo, **Que solo mire** deja que la
-IA lea tus ajustes, reglas, scripts y plugins, sin cambiar nada.
+Cmd+coma en Mac), ve a **IA** y activa **Dejar que una IA configure
+Muddie**. Apágalo igual cuando quieras. Debajo:
+
+- **Que solo mire** deja que la IA lea tus ajustes, reglas, scripts y
+  plugins, sin cambiar nada.
+- **Dejar que escriba plugins** le deja hacer plugins propios (mira
+  [Plugins propios](#plugins-propios)). Está apagado hasta que lo enciendas.
 
 Muddie solo escucha mientras está abierto y el interruptor encendido.
 
 ## Presentarle Muddie a tu aplicación de IA
 
 Tu aplicación de IA arranca un pequeño ayudante, `muddie --mcp`, que le pasa
-al Muddie que tienes abierto lo que pide la IA. Añade Muddie a los servidores
-MCP de la aplicación, con la ruta de Muddie en tu sistema:
+al Muddie que tienes abierto lo que pide la IA. Lo más fácil para
+presentárselo está en esa misma página **IA**: **Copiar el comando para
+Claude Code** copia el comando que pegar en una terminal, y **Copiar el
+servidor para Claude Desktop y otras** lo que va en su archivo de ajustes,
+los dos con la ruta de este mismo Muddie.
+
+A mano, añade Muddie a los servidores MCP de la aplicación, con la ruta de
+Muddie en tu sistema:
 
 | Sistema | Ruta de Muddie |
 |---|---|
@@ -89,6 +100,26 @@ poniéndola a `null`; los scripts y los perfiles solo los quitas tú.
 Las reglas, los scripts, las variables, los plugins y los sonidos son los de
 la sesión que tienes en pantalla, en su perfil.
 
+### Plugins propios
+
+Un plugin es una carpeta de scripts con un `plugin.toml` al lado, que dice
+cómo se llama y qué necesita (mira [Cómo hacer un plugin](plugins.es.md)). Con
+**Dejar que escriba plugins** encendido, la IA escribe uno con el mismo
+`script_set`, bajo `plugins/` y el nombre del plugin:
+
+- `plugins/Mi plugin/plugin.toml`, lo que dice de sí mismo;
+- `plugins/Mi plugin/Mi plugin.luau`, y cualquier otro script que ejecute;
+- `plugins/Mi plugin/lib/nombre.luau`, sus módulos;
+- `plugins/Mi plugin/rules.toml`, sus reglas, si tiene.
+
+Cada archivo se comprueba como Muddie comprueba los de un plugin oficial, y
+los scripts vuelven a ejecutarse, así que un cambio se prueba al momento.
+Luego la IA lo enciende con `plugin_set`, como cualquier otro. Nunca escribe
+en los plugins oficiales ni en los que instalaste desde git, y uno suyo no
+puede llamarse como uno de esos. Sus plugins se guardan en la carpeta
+`own-plugins`, junto a los ajustes de Muddie, listos para subirlos a un
+repositorio git y compartirlos.
+
 ## Qué lo hace seguro
 
 - **Apagado hasta que lo enciendas.** Y solo mientras Muddie está abierto.
@@ -101,7 +132,8 @@ la sesión que tienes en pantalla, en su perfil.
 - **Dicho en voz alta.** Cada cambio te lo dice, como "Una IA ha cambiado las
   reglas: macro Sur.", y queda entre los mensajes de la campana. Todo lo que
   pide la IA, hecho o rechazado, queda apuntado en `ai.log`, junto a los
-  ajustes de Muddie: cuándo y qué herramienta, nunca lo que dio.
+  ajustes de Muddie: cuándo y qué herramienta, nunca lo que dio. **Abrir lo
+  que pidió una IA**, en la página **IA**, lo abre.
 - **En la sesión que quieres.** Lo que es de una sesión se hace en la que
   está en pantalla, o en la del perfil que nombre la IA; cada respuesta dice
   de cuál es.
@@ -110,10 +142,16 @@ la sesión que tienes en pantalla, en su perfil.
   que es adonde va su contraseña.
 - **La llave lo es todo.** Muddie deja una llave en tu carpeta de
   configuración para el ayudante; quien la tenga puede hacer todo lo que hace
-  la IA. Que esa carpeta sea solo tuya.
+  la IA. Que esa carpeta sea solo tuya. **Cambiar la llave**, en la página
+  **IA**, deja fuera a quien tuviera la anterior; tu aplicación de IA no
+  tiene que hacer nada, porque el ayudante la lee cada vez.
 - **Solo tú le das paso.** La IA no puede encenderse a sí misma, ni ver tus
   contraseñas, que guarda el sistema, ni los secretos que te pide un plugin,
   como un token: solo sabe si diste uno, y no puede cambiarlo.
+- **Nunca tus secretos en un script.** Muddie le dice a la IA, al empezar,
+  que nunca escriba una contraseña, un token o una clave en un script, una
+  regla, una variable o un plugin: un plugin que necesite una te la pide en
+  sus preferencias.
 - **Los scripts se quedan en tu carpeta de scripts,** y el Luau que corre la
   IA está encerrado, como todos los scripts: no llega a tus archivos. Pero
   puede hacer lo que hace un script: mandar al juego, cambiar el mapa, poner

@@ -9,15 +9,19 @@ pub enum Section {
     Text,
     Speech,
     Keys,
+    Ai,
+    Updates,
 }
 
 impl Section {
-    pub const ALL: [Section; 5] = [
+    pub const ALL: [Section; 7] = [
         Section::General,
         Section::Appearance,
         Section::Text,
         Section::Speech,
         Section::Keys,
+        Section::Ai,
+        Section::Updates,
     ];
 
     pub fn name(self) -> &'static str {
@@ -27,6 +31,8 @@ impl Section {
             Section::Text => tr("Text"),
             Section::Speech => tr("Speech"),
             Section::Keys => tr("Keys"),
+            Section::Ai => tr("AI"),
+            Section::Updates => tr("Updates"),
         }
     }
 }
@@ -101,6 +107,8 @@ impl App {
                 speech_settings(ui, &mut self.settings, through.as_deref());
             }
             Section::Keys => self.keys_settings(ui),
+            Section::Ai => self.ai_settings(ui),
+            Section::Updates => self.updates_settings(ui),
         }
     }
 }
@@ -129,40 +137,6 @@ fn general_settings(ui: &mut Ui, settings: &mut Settings, languages: &[(String, 
             }
             response
         });
-        widgets::switch_setting(
-            ui,
-            &mut settings.update_plugins,
-            tr("Update plugins automatically"),
-            Some(tr(
-                "Muddie looks for newer official plugins each time it starts.",
-            )),
-        );
-        widgets::switch_setting(
-            ui,
-            &mut settings.ai_setup,
-            tr("Let an AI set up Muddie"),
-            Some(tr(
-                "An AI can change the settings, keys, rules, scripts and plugins through muddie --mcp, from this computer only. Each change is said.",
-            )),
-        );
-        if settings.ai_setup {
-            widgets::switch_setting(
-                ui,
-                &mut settings.ai_only_looks,
-                tr("Only let it look"),
-                Some(tr(
-                    "The AI reads your settings, rules, scripts and plugins, and changes nothing.",
-                )),
-            );
-        }
-        widgets::switch_setting(
-            ui,
-            &mut settings.update_muddie,
-            tr("Look for new versions of Muddie"),
-            Some(tr(
-                "Muddie looks for a newer version each time it starts, and asks before bringing itself up to date when you leave.",
-            )),
-        );
     });
 }
 

@@ -611,6 +611,13 @@ solos.
 
 ## Escribir un plugin con una IA
 
+Si tu aplicación de IA está conectada a Muddie (mira [Configurar Muddie con
+una IA](ai.es.md)) y enciendes **Dejar que escriba plugins**, en la página
+**IA** de los ajustes, escribe el plugin directamente en Muddie, lee esta guía
+y la referencia por sí misma, y prueba cada cambio sobre la marcha (mira
+[Plugins propios](ai.es.md#plugins-propios)). Lo que más necesita sigue siendo
+el registro del paso 3.
+
 Una IA puede escribir un buen plugin si le das el material adecuado. Sigue
 estos pasos:
 

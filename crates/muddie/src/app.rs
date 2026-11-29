@@ -22,6 +22,7 @@ mod mcp_tools;
 mod plugin_updates;
 mod profiles;
 mod sessions;
+mod settings_more;
 mod settings_page;
 mod toasts;
 pub(crate) mod upgrades;

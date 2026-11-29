@@ -213,7 +213,7 @@ fn of_session() -> Vec<Value> {
     vec![
         tool(
             "scripts_list",
-            "The Luau scripts of the session's profile, by their paths inside its scripts folder.",
+            "The Luau scripts of the session's profile, by their paths inside its scripts folder; then the files of the plugins made in this Muddie, as plugins/Name/file.",
             json!({}),
             &[],
         ),
@@ -225,8 +225,8 @@ fn of_session() -> Vec<Value> {
         ),
         tool(
             "script_set",
-            "Writes a script, new or not, and runs the scripts again. Its code is checked first; one that does not compile is not written.",
-            json!({"path": text("a path inside the scripts folder, ending in .luau"), "code": text("its Luau code")}),
+            "Writes a script, new or not, and runs the scripts again. Its code is checked first; one that does not compile is not written. Under plugins/Name/ it writes a plugin made in this Muddie, if the player lets the AI write plugins: its plugin.toml, rules.toml, scripts, and modules in lib/, each checked as Muddie checks a plugin's; never one installed. A plugin is switched on with plugin_set.",
+            json!({"path": text("a path inside the scripts folder, ending in .luau; or plugins/Name/file"), "code": text("its Luau code, or the TOML of plugin.toml or rules.toml")}),
             &["path", "code"],
         ),
         tool(
@@ -359,7 +359,7 @@ pub fn door(config: &Path) -> PathBuf {
 /// where it is: what came of it, or why not.
 fn ask(door: &Path, tool: &str, arguments: &Value) -> Result<String, String> {
     let closed = || {
-        "Muddie is not open, or does not let an AI change it: open it, and in Settings, General, switch on Let an AI set up Muddie.".to_owned()
+        "Muddie is not open, or does not let an AI change it: open it, and in Settings, AI, switch on Let an AI set up Muddie.".to_owned()
     };
     let text = std::fs::read_to_string(door).map_err(|_| closed())?;
     let open: Value = serde_json::from_str(&text).map_err(|_| closed())?;
@@ -386,6 +386,15 @@ fn ask(door: &Path, tool: &str, arguments: &Value) -> Result<String, String> {
     }
 }
 
+/// What the AI is told of Muddie as it starts, before any tool.
+const INSTRUCTIONS: &str = "Muddie is an accessible MUD client, much used by blind players. These tools change it while it is open, as its player would: each change is checked as Muddie checks the player's, and said to the player.
+
+- Read reference_get before writing rules, scripts or plugins: scripting for the API, types for its definitions, plugins for how one is made.
+- Read what there is before changing it, and tell the player what you changed.
+- Never put a password, token or key in a script, a rule, a variable or a plugin.toml. If a plugin needs one, declare a setting of kind \"secret\" and ask the player to type it in Muddie, in the plugin's settings.
+- What a tool of a session does is done in the session on screen, or in that of the profile named; each answer says whose.
+- A plugin made here is written with script_set under plugins/Name/, if the player lets the AI write plugins, and switched on with plugin_set.";
+
 /// The answer to one message of MCP, if it asks for one.
 pub fn answer(message: &Value, door: &Path) -> Option<Value> {
     let id = message.get("id")?.clone();
@@ -399,7 +408,7 @@ pub fn answer(message: &Value, door: &Path) -> Option<Value> {
                 "protocolVersion": version,
                 "capabilities": {"tools": {}},
                 "serverInfo": {"name": "muddie", "version": crate::plugins::version::CURRENT},
-                "instructions": "Muddie is an accessible MUD client, much used by blind players. These tools change it while it is open, as its player would: each change is checked as Muddie checks the player's, and said to the player. Read reference_get before writing rules or scripts, and read what there is before changing it.",
+                "instructions": INSTRUCTIONS,
             })
         }
         "ping" => json!({}),

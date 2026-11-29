@@ -107,7 +107,7 @@ pub fn api_fits(api: u32) -> Result<(), String> {
     }
 }
 
-fn valid_folder(name: &str) -> bool {
+pub(crate) fn valid_folder(name: &str) -> bool {
     let wrong = |ch: char| {
         ch.is_control() || matches!(ch, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
     };
@@ -182,6 +182,9 @@ pub enum Origin {
     Official,
     /// Downloaded by the player from a git repository.
     Git,
+    /// Made in this Muddie, by the player or an AI they let: never
+    /// brought up to date from anywhere.
+    Own,
 }
 
 /// A plugin, from wherever it comes: what it is known by, which is the
@@ -402,8 +405,8 @@ fn scan(folder: &Path, origin: Origin) -> Vec<Plugin> {
 }
 
 /// Every plugin there is: those that come with Muddie, then the official
-/// ones, then those the player downloaded from git, each in the order of
-/// their names. Of two with the same id, the one that comes with Muddie
+/// ones, then those the player downloaded from git, then those made here,
+/// each in the order of their names. Of two with the same id, the one that comes with Muddie
 /// wins, and then the one from git.
 pub fn all(profiles: Option<&Profiles>) -> Vec<Plugin> {
     let mut plugins: Vec<Plugin> = INCLUDED.iter().map(Plugin::from).collect();
@@ -419,6 +422,16 @@ pub fn all(profiles: Option<&Profiles>) -> Vec<Plugin> {
     official.retain(|plugin| !git.iter().any(|other| other.id == plugin.id));
     for plugin in official.into_iter().chain(git) {
         if !plugins.iter().any(|known| known.id == plugin.id) {
+            plugins.push(plugin);
+        }
+    }
+    // One's own never takes the name of another: it would run as it, and
+    // read what it keeps.
+    for plugin in scan(&profiles.own_plugins_dir(), Origin::Own) {
+        if !plugins
+            .iter()
+            .any(|known| known.is_named(&plugin.id) || known.is_named(&plugin.name))
+        {
             plugins.push(plugin);
         }
     }
@@ -555,5 +568,27 @@ mod tests {
             !read.iter().any(|code| code.contains("PRIVATE KEY")),
             "read through a link: {read:?}"
         );
+    }
+
+    /// One made here never takes the name of another, which it would run
+    /// as, reading what that one keeps.
+    #[test]
+    fn ones_own_never_takes_anothers_name() {
+        let dir = std::env::temp_dir().join(format!("muddie-own-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let profiles = Profiles::at(dir.clone());
+        for (folder, name) in [("Mine", "Mine"), ("other", "Reinos de Leyenda")] {
+            let plugin = profiles.own_plugins_dir().join(folder);
+            std::fs::create_dir_all(&plugin).unwrap();
+            let manifest = format!("name = \"{name}\"\napi = 1\n");
+            std::fs::write(plugin.join("plugin.toml"), manifest).unwrap();
+            std::fs::write(plugin.join("a.luau"), "-- x").unwrap();
+        }
+        let own: Vec<String> = (all(Some(&profiles)).into_iter())
+            .filter(|plugin| plugin.origin == Origin::Own)
+            .map(|plugin| plugin.name)
+            .collect();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(own, ["Mine"]);
     }
 }

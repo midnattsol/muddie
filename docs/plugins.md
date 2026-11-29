@@ -602,6 +602,13 @@ up by itself.
 
 ## Writing a plugin with an AI
 
+If your AI app is connected to Muddie (see [Setting Muddie up with an
+AI](ai.md)) and you switch on **Let it write plugins**, on the **AI** page of
+the settings, it writes the plugin straight into Muddie, reads this guide and
+the reference by itself, and tries each change as it goes (see [Plugins of
+its own](ai.md#plugins-of-its-own)). The log of step 3 is still what it needs
+most.
+
 An AI can write a good plugin if you give it the right material. Follow these
 steps:
 

@@ -487,7 +487,7 @@ scripts and among the gauges: switched off, the plugin switches those folders
 off, and what you switched off in them stays so when it is on again.
 
 **Official plugins** are looked for each time Muddie starts, unless **Update
-plugins automatically** is off in the General settings, and on demand with
+plugins automatically** is off in the Updates settings, and on demand with
 **Check for plugin updates**, in the palette and in the profile's plugins,
 which says how it went. Nothing is touched unless what arrives is whole and
 right: offline, an error, a damaged zip or a plugin that does not read leave
@@ -871,9 +871,7 @@ its pages; each profile's are in the Profiles window. A row says what it
 is at the left, with what it does under it when that needs saying, and has
 its control at the right.
 
-- **General**: the language, the interface scale, whether official
-  plugins are updated automatically, and whether an AI may set Muddie up,
-  or only look (see [Setting Muddie up with an AI](ai.md)).
+- **General**: the language and the interface scale.
 - **Appearance**: the theme (Dark, Graphite, Mocha, Dusk, Tokyo Night, Nord,
   Light, High contrast), and for the text of the MUD its colours, its font
   (MesloLGS NF unless another is chosen: JetBrains Mono, which also comes
@@ -894,6 +892,16 @@ its control at the right.
   any keys goes before them, and so do the keys a script chooses with
   `shortcuts` (see [scripting](scripting.md#change-muddies-own-keys-shortcuts)),
   which the row says.
+- **AI**: whether an AI may set Muddie up, only look, or write plugins of
+  its own; the command that tells Claude Code of this Muddie, and what
+  Claude Desktop and other applications take, each to copy; what an AI
+  asked, to open; and a new key, which leaves out whoever had the old one
+  (see [Setting Muddie up with an AI](ai.md)).
+- **Updates**: whether Muddie looks for a newer version each time it
+  starts, and whether the official plugins are brought up to date; which
+  Muddie this is, and **Look for a new version now**, which says what it
+  found. A newer one is offered, never put in place without asking, and
+  only for a Muddie installed from a release.
 
 A session without a profile connects, keeps its connection and logs as a new
 profile would; the plugins that come with Muddie run in it as they come,

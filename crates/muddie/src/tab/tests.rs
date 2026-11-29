@@ -45,6 +45,7 @@ mod places;
 mod plugin_settings;
 mod profiles;
 mod screenshots;
+mod settings_pages;
 mod stops;
 mod window;
 

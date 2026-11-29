@@ -38,6 +38,7 @@ impl Tab {
     /// The scripts of the profile, by their paths inside its folder.
     pub(crate) fn scripts_listed(&self) -> Result<String, String> {
         let folder = self.scripts_folder()?;
+        let own = self.own_plugin_files();
         // Its modules too, in lib, which are code to read and write.
         let files = match (&self.profiles, &self.profile) {
             (Some(profiles), Some(name)) => profiles.own_scripts(name),
@@ -50,6 +51,7 @@ impl Tab {
             })
             .collect();
         listed.sort();
+        listed.extend(own);
         Ok(match listed.is_empty() {
             true => "There are no scripts yet.".to_owned(),
             false => listed.join("\n"),
@@ -57,11 +59,17 @@ impl Tab {
     }
 
     pub(crate) fn script_text(&self, path: &str) -> Result<String, String> {
+        if path.trim().starts_with(own_plugins::OWN) {
+            return self.own_plugin_text(path);
+        }
         std::fs::read_to_string(self.script_path(path)?).map_err(|error| error.to_string())
     }
 
     /// Writes a script, if its code compiles, and runs the scripts again.
     pub(crate) fn write_script(&mut self, path: &str, code: &str) -> Result<String, String> {
+        if path.trim().starts_with(own_plugins::OWN) {
+            return self.write_own_plugin(path, code);
+        }
         let file = self.script_path(path)?;
         // A plugin's folder is the plugin's: a script there would run as
         // it, reading what it keeps secret.

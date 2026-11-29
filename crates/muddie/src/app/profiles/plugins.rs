@@ -71,6 +71,10 @@ fn plugin_row(
             "{0} Downloaded from git: on, it sets itself up when you connect.",
             &[&about],
         ),
+        Origin::Own => trf(
+            "{0} Made in this Muddie: on, it sets itself up when you connect.",
+            &[&about],
+        ),
     };
     (ui.ctx()).accesskit_node_builder(switch.id, |node| node.set_description(said));
     if switch.changed() {

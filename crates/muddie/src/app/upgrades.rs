@@ -35,6 +35,9 @@ pub(crate) struct Upgrades {
     pub work: Option<PathBuf>,
     pub source: Source,
     looking: Option<Receiver<Result<Option<String>, String>>>,
+    /// Looked for because the player asked, who is told what came of it
+    /// even when there is nothing newer.
+    asked: bool,
     /// The newer one out, offered until it is answered.
     pub offered: Option<String>,
     getting: Option<Receiver<Result<Ready, String>>>,
@@ -55,6 +58,17 @@ impl Upgrades {
             upgrades.look(ctx);
         }
         upgrades
+    }
+
+    /// Whether it is looking for a newer one now.
+    pub(super) fn is_looking(&self) -> bool {
+        self.looking.is_some()
+    }
+
+    /// Looks for a newer one because the player asked.
+    pub(super) fn look_now(&mut self, ctx: &egui::Context) {
+        self.asked = true;
+        self.look(ctx);
     }
 
     pub(super) fn look(&mut self, ctx: &egui::Context) {
@@ -89,9 +103,23 @@ impl App {
                 Err(TryRecvError::Empty) => {}
                 found => {
                     self.upgrades.looking = None;
-                    // Offline, say, is no reason to bother anyone.
-                    if let Ok(Ok(Some(version))) = found {
-                        self.offer_upgrade(version);
+                    let asked = std::mem::take(&mut self.upgrades.asked);
+                    // Offline, say, is no reason to bother anyone who did
+                    // not ask.
+                    match found {
+                        Ok(Ok(Some(version))) => self.offer_upgrade(version),
+                        Ok(Ok(None)) if asked => {
+                            let said = trf(
+                                "Muddie {0} is the newest.",
+                                &[crate::plugins::version::CURRENT],
+                            );
+                            self.tabs[self.active].say_again(&said, false);
+                        }
+                        Ok(Err(error)) if asked => {
+                            let said = trf("Could not look for a new version: {0}", &[&error]);
+                            self.tabs[self.active].say_again(&said, true);
+                        }
+                        _ => {}
                     }
                 }
             }

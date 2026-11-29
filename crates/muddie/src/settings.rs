@@ -109,6 +109,8 @@ pub struct Settings {
     pub ai_setup: bool,
     /// The AI let in may only look: read what there is, change nothing.
     pub ai_only_looks: bool,
+    /// The AI let in may write plugins of its own, never one installed.
+    pub ai_writes_plugins: bool,
     /// The widths of the automation view's first two panes.
     pub automation_panes: [f32; 2],
     /// How tall the editors of commands and of scripts were made, in
@@ -147,6 +149,7 @@ impl Default for Settings {
             update_muddie: true,
             ai_setup: false,
             ai_only_looks: false,
+            ai_writes_plugins: false,
             automation_panes: [190.0, 320.0],
             code_heights: [0.0; 2],
             open_folders: Default::default(),

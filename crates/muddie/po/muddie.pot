@@ -659,6 +659,10 @@ msgid "Logging stopped; the log is {0}"
 msgstr ""
 
 #, python-brace-format
+msgid "An AI wrote {0}, of the plugin {1}."
+msgstr ""
+
+#, python-brace-format
 msgid "Could not load the profile: {0}"
 msgstr ""
 
@@ -2269,6 +2273,14 @@ msgid "Muddie brought up to date: {0}."
 msgstr ""
 
 #, python-brace-format
+msgid "Muddie {0} is the newest."
+msgstr ""
+
+#, python-brace-format
+msgid "Could not look for a new version: {0}"
+msgstr ""
+
+#, python-brace-format
 msgid "Muddie {0} is ready: it is put in place when you leave."
 msgstr ""
 
@@ -2307,6 +2319,12 @@ msgstr ""
 msgid "Keys"
 msgstr ""
 
+msgid "AI"
+msgstr ""
+
+msgid "Updates"
+msgstr ""
+
 msgid "Language"
 msgstr ""
 
@@ -2314,30 +2332,6 @@ msgid "Same as the system"
 msgstr ""
 
 msgid "Interface scale"
-msgstr ""
-
-msgid "Update plugins automatically"
-msgstr ""
-
-msgid "Muddie looks for newer official plugins each time it starts."
-msgstr ""
-
-msgid "Let an AI set up Muddie"
-msgstr ""
-
-msgid "An AI can change the settings, keys, rules, scripts and plugins through muddie --mcp, from this computer only. Each change is said."
-msgstr ""
-
-msgid "Only let it look"
-msgstr ""
-
-msgid "The AI reads your settings, rules, scripts and plugins, and changes nothing."
-msgstr ""
-
-msgid "Look for new versions of Muddie"
-msgstr ""
-
-msgid "Muddie looks for a newer version each time it starts, and asks before bringing itself up to date when you leave."
 msgstr ""
 
 msgid "Interface"
@@ -2701,6 +2695,10 @@ msgstr ""
 msgid "{0} Downloaded from git: on, it sets itself up when you connect."
 msgstr ""
 
+#, python-brace-format
+msgid "{0} Made in this Muddie: on, it sets itself up when you connect."
+msgstr ""
+
 msgid "Switch a plugin on to use it: there is nothing else to install."
 msgstr ""
 
@@ -2711,6 +2709,88 @@ msgid "Official plugins are kept up to date by Muddie. For plugins others make, 
 msgstr ""
 
 msgid "Profiles need a configuration folder, and none was found."
+msgstr ""
+
+msgid "Let an AI set up Muddie"
+msgstr ""
+
+msgid "An AI can change the settings, keys, rules, scripts and plugins through muddie --mcp, from this computer only. Each change is said."
+msgstr ""
+
+msgid "Let an AI set up Muddie first."
+msgstr ""
+
+msgid "The AI reads your settings, rules, scripts and plugins, and changes nothing."
+msgstr ""
+
+msgid "Only let it look"
+msgstr ""
+
+msgid "The AI can make plugins of its own, in plugins/ among the scripts. It never changes the official ones, nor those you installed."
+msgstr ""
+
+msgid "Let it write plugins"
+msgstr ""
+
+msgid "Tell your AI application of Muddie"
+msgstr ""
+
+msgid "Copy the command for Claude Code"
+msgstr ""
+
+msgid "Copy the server for Claude Desktop and others"
+msgstr ""
+
+msgid "Muddie among the MCP servers of their settings file, as JSON."
+msgstr ""
+
+msgid "What it did"
+msgstr ""
+
+msgid "Each thing an AI asked: when, what, and whether it was done. Never what it gave."
+msgstr ""
+
+msgid "Open what an AI asked"
+msgstr ""
+
+msgid "Open"
+msgstr ""
+
+msgid "Leaves out whoever had the old one. Your AI application needs nothing: Muddie's helper reads it each time."
+msgstr ""
+
+msgid "Change the key"
+msgstr ""
+
+msgid "Change"
+msgstr ""
+
+msgid "A new key: the old one no longer lets an AI in."
+msgstr ""
+
+msgid "Look for new versions of Muddie"
+msgstr ""
+
+msgid "Muddie looks for a newer version each time it starts, and asks before bringing itself up to date when you leave."
+msgstr ""
+
+msgid "Update plugins automatically"
+msgstr ""
+
+msgid "Muddie looks for newer official plugins each time it starts."
+msgstr ""
+
+#, python-brace-format
+msgid "This is Muddie {0}."
+msgstr ""
+
+msgid "It was not installed from a release, so it is not brought up to date."
+msgstr ""
+
+msgid "Look for a new version now"
+msgstr ""
+
+msgid "Look now"
 msgstr ""
 
 msgid "Bring up to date"

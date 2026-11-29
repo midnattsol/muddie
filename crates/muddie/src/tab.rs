@@ -46,6 +46,7 @@ mod look;
 mod media;
 mod messages;
 mod mxp;
+mod own_plugins;
 mod panel_sizes;
 mod places;
 mod plugin_needs;

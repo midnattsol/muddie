@@ -291,3 +291,96 @@ fn sessions_are_named_looking_is_not_changing_and_all_is_logged() {
     );
     assert!(!log.contains("secret-value"), "{log}");
 }
+
+/// A plugin is written by the AI only if the player lets it, checked as
+/// Muddie checks one, never in the place of one installed; and runs once
+/// switched on.
+#[test]
+fn plugins_are_written_only_when_let_and_never_as_another() {
+    let (mut harness, door) = let_in("own-plugin");
+    let manifest = "name = \"Mine\"\napi = 1\n";
+    let (ok, said) = call(
+        &mut harness,
+        &door,
+        "script_set",
+        json!({"path": "plugins/Mine/plugin.toml", "code": manifest}),
+    );
+    assert!(
+        !ok && said.contains("does not let the AI write plugins"),
+        "{said}"
+    );
+    let (ok, said) = call(
+        &mut harness,
+        &door,
+        "settings_set",
+        json!({"changes": "ai_writes_plugins = true"}),
+    );
+    assert!(!ok && said.contains("Only the player"), "{said}");
+    harness.state_mut().settings_mut().ai_writes_plugins = true;
+    harness.run_steps(2);
+    for (path, code, why) in [
+        ("plugins/Mine/plugin.toml", "name = \"Mine\"\n", "api"),
+        (
+            "plugins/Mine/plugin.toml",
+            "name = \"Pack\"\napi = 1\n",
+            "installed",
+        ),
+        ("plugins/pack/a.luau", "echo(1)", "installed"),
+        ("plugins/Mine/rules.toml", "[[nonsense", "rules.toml"),
+        ("plugins/Mine/Mine.luau", "if", "line 1"),
+        (
+            "plugins/Mine/deep/x.luau",
+            "echo(1)",
+            "not a file of a plugin",
+        ),
+        ("plugins/Mine/notes.txt", "x", "not a file of a plugin"),
+    ] {
+        let (ok, said) = call(
+            &mut harness,
+            &door,
+            "script_set",
+            json!({"path": path, "code": code}),
+        );
+        assert!(!ok && said.contains(why), "{path}: {said}");
+    }
+    for (path, code) in [
+        ("plugins/Mine/plugin.toml", manifest),
+        ("plugins/Mine/lib/greet.luau", "return {word = \"hi\"}"),
+        (
+            "plugins/Mine/Mine.luau",
+            "vars.greeted = require(\"lib/greet\").word",
+        ),
+    ] {
+        let (ok, said) = call(
+            &mut harness,
+            &door,
+            "script_set",
+            json!({"path": path, "code": code}),
+        );
+        assert!(ok, "{path}: {said}");
+    }
+    let (_, listed) = call(&mut harness, &door, "scripts_list", json!({}));
+    assert!(
+        listed.contains("plugins/Mine/Mine.luau") && listed.contains("plugins/Mine/plugin.toml"),
+        "{listed}"
+    );
+    let (_, read) = call(
+        &mut harness,
+        &door,
+        "script_get",
+        json!({"path": "plugins/Mine/plugin.toml"}),
+    );
+    assert_eq!(read, manifest);
+    let (ok, said) = call(
+        &mut harness,
+        &door,
+        "plugin_set",
+        json!({"name": "Mine", "on": true}),
+    );
+    assert!(ok, "{said}");
+    let (_, variables) = call(&mut harness, &door, "variables_list", json!({}));
+    assert!(
+        variables.contains("greeted") && variables.contains("hi"),
+        "{variables}"
+    );
+}

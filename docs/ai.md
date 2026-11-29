@@ -17,24 +17,35 @@ Protocol: Claude Desktop, Claude Code, and many others.
 1. [Switching it on](#switching-it-on)
 2. [Telling your AI app about Muddie](#telling-your-ai-app-about-muddie)
 3. [What the AI can do](#what-the-ai-can-do)
+   - [Plugins of its own](#plugins-of-its-own)
 4. [What keeps it safe](#what-keeps-it-safe)
 5. [Asking well](#asking-well)
 
 ## Switching it on
 
 It is off until you switch it on. In Muddie, open **Settings** (Ctrl+comma,
-Cmd+comma on a Mac), go to **General**, and switch on **Let an AI set up
-Muddie**. Switch it off the same way whenever you like. Under it, **Only let
-it look** lets the AI read your settings, rules, scripts and plugins, and
-change nothing.
+Cmd+comma on a Mac), go to **AI**, and switch on **Let an AI set up
+Muddie**. Switch it off the same way whenever you like. Under it:
+
+- **Only let it look** lets the AI read your settings, rules, scripts and
+  plugins, and change nothing.
+- **Let it write plugins** lets it make plugins of its own (see
+  [Plugins of its own](#plugins-of-its-own)). It is off until you switch it
+  on.
 
 Muddie only listens while it is open and the switch is on.
 
 ## Telling your AI app about Muddie
 
 Your AI app starts a small helper, `muddie --mcp`, which passes what the AI
-asks on to the Muddie you have open. Add Muddie to the app's MCP servers,
-with the path to Muddie on your system:
+asks on to the Muddie you have open. The easiest way to tell it of Muddie
+is on that same **AI** page: **Copy the command for Claude Code** copies
+the command to paste in a terminal, and **Copy the server for Claude
+Desktop and others** what goes in their settings file, both with the path
+to this very Muddie.
+
+By hand, add Muddie to the app's MCP servers, with the path to Muddie on
+your system:
 
 | System | Path to Muddie |
 |---|---|
@@ -89,6 +100,25 @@ Rules are taken away with `rule_remove`, and a variable by setting it to
 Rules, scripts, variables, plugins and sounds are those of the session on
 screen, in its profile.
 
+### Plugins of its own
+
+A plugin is a folder of scripts with a `plugin.toml` beside them, which says
+what it is called and what it needs (see [Making a plugin](plugins.md)). With
+**Let it write plugins** on, the AI writes one with the same `script_set`,
+under `plugins/` and the plugin's name:
+
+- `plugins/My plugin/plugin.toml`, what it says of itself;
+- `plugins/My plugin/My plugin.luau`, and any other script it runs;
+- `plugins/My plugin/lib/name.luau`, its modules;
+- `plugins/My plugin/rules.toml`, its rules, if it has any.
+
+Each file is checked as Muddie checks an official plugin's, and the scripts
+run again, so a change is tried at once. Then the AI switches it on with
+`plugin_set`, as any other. It never writes in the official plugins, nor in
+those you installed from git, and one of its own cannot take the name of
+one of those. Its plugins are kept in the folder `own-plugins`, beside
+Muddie's settings, ready to put in a git repository and share.
+
 ## What keeps it safe
 
 - **Off until you switch it on.** And only while Muddie is open.
@@ -101,16 +131,22 @@ screen, in its profile.
 - **Said aloud.** Each change is told to you, as "An AI changed the rules:
   macro Sur.", and kept among the messages under the bell. All the AI asks,
   done or refused, is written down in `ai.log`, beside Muddie's settings:
-  when and which tool, never what it gave.
+  when and which tool, never what it gave. **Open what an AI asked**, on the
+  **AI** page, opens it.
 - **In the session you mean.** What is of a session is done in the one on
   screen, or in that of the profile the AI names; each answer says whose.
 - **Where a profile connects stays yours.** The AI cannot change the server,
   port or encryption of a profile you have, where its password goes.
 - **The key is all of it.** Muddie leaves a key in your configuration folder
   for the helper; who has it can do all the AI can. Keep that folder yours.
+  **Change the key**, on the **AI** page, leaves out whoever had the old
+  one; your AI app needs nothing, as the helper reads it each time.
 - **You alone let it in.** The AI cannot switch itself on, nor see your
   passwords, which the system keeps, nor the secrets a plugin asks you for,
   such as a token: it only knows whether you gave one, and cannot change it.
+- **Never your secrets in a script.** Muddie tells the AI, as it starts,
+  never to write a password, token or key into a script, a rule, a variable
+  or a plugin: a plugin that needs one asks you for it in its settings.
 - **Scripts stay in your scripts folder,** and Luau the AI runs is closed in,
   as every script is: it cannot reach your files. But it can do what a script
   does: send to the game, change the map, set your variables. Each time, you

@@ -12,10 +12,14 @@ use crate::mcp::listen::{Asked, Listening};
 /// Settings an AI neither sees nor sets: the keys of shortcuts, which have
 /// tools of their own; whether an AI may set Muddie up, which the player
 /// alone decides; and how the window was left.
-const NOT_SETTINGS: [(&str, &str); 6] = [
+const NOT_SETTINGS: [(&str, &str); 7] = [
     (
         "ai_only_looks",
         "Only the player chooses whether an AI may only look.",
+    ),
+    (
+        "ai_writes_plugins",
+        "Only the player chooses whether an AI may write plugins.",
     ),
     (
         "shortcuts",
@@ -84,7 +88,7 @@ impl App {
         }
     }
 
-    fn start_ai(&mut self) {
+    pub(super) fn start_ai(&mut self) {
         let Some(profiles) = &self.profiles else {
             return;
         };
@@ -105,7 +109,12 @@ impl App {
         crate::mcp::check(tool, arguments)?;
         let reads = tool.ends_with("_list") || tool.ends_with("_get");
         if self.settings.ai_only_looks && !reads {
-            return Err("Muddie lets the AI only look, not change anything: the player chooses that in Settings, General.".to_owned());
+            return Err("Muddie lets the AI only look, not change anything: the player chooses that in Settings, AI.".to_owned());
+        }
+        let plugin =
+            (arguments["path"].as_str()).is_some_and(|path| path.trim().starts_with("plugins/"));
+        if tool == "script_set" && plugin && !self.settings.ai_writes_plugins {
+            return Err("Muddie does not let the AI write plugins: the player chooses that in Settings, AI. Scripts can be written outside plugins/.".to_owned());
         }
         let text = |name: &str| -> Result<String, String> {
             (arguments[name].as_str())
