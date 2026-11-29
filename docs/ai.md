@@ -39,10 +39,12 @@ Muddie only listens while it is open and the switch is on.
 
 Your AI app starts a small helper, `muddie --mcp`, which passes what the AI
 asks on to the Muddie you have open. The easiest way to tell it of Muddie
-is on that same **AI** page: **Copy the command for Claude Code** copies
-the command to paste in a terminal, and **Copy the server for Claude
-Desktop and others** what goes in their settings file, both with the path
-to this very Muddie.
+is on that same **AI** page: choose your app in **Your AI application**
+(Claude Code, Codex, opencode, Claude Desktop, Cursor, Antigravity, Pi,
+or Another), and **Copy what it needs** copies just what that app takes,
+with the path to this very Muddie. Its description says where it goes: a
+command to paste in a terminal, or a few lines for the app's settings
+file.
 
 By hand, add Muddie to the app's MCP servers, with the path to Muddie on
 your system:
@@ -67,10 +69,32 @@ on Linux for example:
 }
 ```
 
-In **Claude Code**, in a terminal:
+**Cursor** and **Antigravity** take the same lines, in their own files:
+`~/.cursor/mcp.json`, and Antigravity's `mcp_config.json` (in the agent's
+panel: MCP Servers, Manage MCP Servers, View raw config). **Pi** has no MCP
+of its own: with an extension for it, such as pi-mcp-adapter, they go in
+`~/.pi/agent/mcp.json`.
+
+In **Claude Code** or **Codex**, in a terminal:
 
 ```
 claude mcp add muddie -- ~/.local/bin/muddie --mcp
+codex mcp add muddie -- ~/.local/bin/muddie --mcp
+```
+
+In **opencode**, in `~/.config/opencode/opencode.json`:
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "muddie": {
+      "type": "local",
+      "command": ["/home/you/.local/bin/muddie", "--mcp"],
+      "enabled": true
+    }
+  }
+}
 ```
 
 Other apps ask for the same two things: the command, the path to Muddie,
@@ -80,8 +104,9 @@ and its argument, `--mcp`.
 
 There is one way to do each thing, and the tools are named alike: `_list`
 to see what there is, `_get` to read one, and `_set` to change or make one.
-Rules are taken away with `rule_remove`, and a variable by setting it to
-`null`; scripts and profiles are only taken away by you.
+Things are taken away with `_remove`: a rule with `rule_remove`, a script
+with `script_remove`; a variable, by setting it to `null`. Profiles are
+only taken away by you.
 
 | It can | With the tools |
 |---|---|
@@ -90,7 +115,8 @@ Rules are taken away with `rule_remove`, and a variable by setting it to
 | See every shortcut and give one other keys | `shortcuts_list`, `shortcut_set` |
 | See, change and make profiles: server, port, character, encoding, reconnecting, logs… | `profiles_list`, `profile_get`, `profile_set` |
 | See, change, add and take away rules, one at a time: triggers, aliases, macros, timers, gauges | `rules_list`, `rule_get`, `rule_set`, `rule_remove` |
-| See, read and write your scripts, and so make modules of your own | `scripts_list`, `script_get`, `script_set` |
+| See, read, write and take away your scripts, and so make modules of your own | `scripts_list`, `script_get`, `script_set`, `script_remove` |
+| Read the last lines on screen, to write triggers that match what really comes | `output_get` |
 | See and change your variables | `variables_list`, `variable_set` |
 | See the plugins and switch them on or off | `plugins_list`, `plugin_set` |
 | See what a plugin lets you choose, and change it: a mode, the volume of a group of sounds… | `plugin_get`, `plugin_setting_set` |
@@ -114,7 +140,8 @@ under `plugins/` and the plugin's name:
 
 Each file is checked as Muddie checks an official plugin's, and the scripts
 run again, so a change is tried at once. Then the AI switches it on with
-`plugin_set`, as any other. It never writes in the official plugins, nor in
+`plugin_set`, as any other. `script_remove` takes away one of its files,
+and its `plugin.toml` the whole plugin. It never writes in the official plugins, nor in
 those you installed from git, and one of its own cannot take the name of
 one of those. Its plugins are kept in the folder `own-plugins`, beside
 Muddie's settings, ready to put in a git repository and share.

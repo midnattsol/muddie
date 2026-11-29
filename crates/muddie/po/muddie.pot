@@ -663,6 +663,14 @@ msgid "An AI wrote {0}, of the plugin {1}."
 msgstr ""
 
 #, python-brace-format
+msgid "An AI removed the plugin {0}."
+msgstr ""
+
+#, python-brace-format
+msgid "An AI removed {0}, of the plugin {1}."
+msgstr ""
+
+#, python-brace-format
 msgid "Could not load the profile: {0}"
 msgstr ""
 
@@ -2190,6 +2198,10 @@ msgid "An AI wrote the script {0}."
 msgstr ""
 
 #, python-brace-format
+msgid "An AI removed the script {0}."
+msgstr ""
+
+#, python-brace-format
 msgid "An AI changed the rules: {0}."
 msgstr ""
 
@@ -2726,15 +2738,6 @@ msgstr ""
 msgid "Tell your AI application of Muddie"
 msgstr ""
 
-msgid "Copy the command for Claude Code"
-msgstr ""
-
-msgid "Copy the server for Claude Desktop and others"
-msgstr ""
-
-msgid "Muddie among the MCP servers of their settings file, as JSON."
-msgstr ""
-
 msgid "What it did"
 msgstr ""
 
@@ -2782,6 +2785,36 @@ msgid "Look for a new version now"
 msgstr ""
 
 msgid "Look now"
+msgstr ""
+
+msgid "Another"
+msgstr ""
+
+msgid "Your AI application"
+msgstr ""
+
+msgid "Copy what it needs"
+msgstr ""
+
+msgid "A command, to paste in a terminal."
+msgstr ""
+
+msgid "It goes in opencode.json, in the folder .config/opencode of your home, beside what it has."
+msgstr ""
+
+msgid "It goes in claude_desktop_config.json: in Claude Desktop, Settings, Developer, Edit Config."
+msgstr ""
+
+msgid "It goes in mcp.json, in the folder .cursor of your home, beside what it has."
+msgstr ""
+
+msgid "It goes in mcp_config.json: in the agent's panel, MCP Servers, Manage MCP Servers, View raw config."
+msgstr ""
+
+msgid "Pi needs an extension for MCP first, such as pi-mcp-adapter; then this goes in mcp.json, in the folder .pi/agent of your home."
+msgstr ""
+
+msgid "Most take this among the MCP servers of their settings file."
 msgstr ""
 
 msgid "Bring up to date"

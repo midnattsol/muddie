@@ -98,12 +98,9 @@ fn the_ais_page_lets_in_tells_how_and_changes_the_key() {
             .accesskit_node()
             .is_disabled()
     );
-    // Two ways to tell an application of it, each to copy.
-    harness.get_by_role_and_label(Role::Button, "Copy the command for Claude Code");
-    harness.get_by_role_and_label(
-        Role::Button,
-        "Copy the server for Claude Desktop and others",
-    );
+    // The application chosen, and one thing to copy for it.
+    harness.get_by_role_and_label(Role::ComboBox, "Your AI application");
+    harness.get_by_role_and_label(Role::Button, "Copy what it needs");
     harness
         .get_by_role_and_label(Role::Switch, "Let an AI set up Muddie")
         .click();

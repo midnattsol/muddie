@@ -39,28 +39,7 @@ impl App {
                 );
             });
         });
-        widgets::section(ui, tr("Tell your AI application of Muddie"), |ui| {
-            let muddie = std::env::current_exe()
-                .map(|path| path.display().to_string())
-                .unwrap_or_else(|_| "muddie".to_owned());
-            let code = format!("claude mcp add muddie -- \"{muddie}\" --mcp");
-            widgets::setting_row(
-                ui,
-                tr("Copy the command for Claude Code"),
-                Some(&code),
-                &mut |ui| widgets::copy_button_with(ui, &code),
-            );
-            let server = serde_json::json!({"mcpServers": {"muddie": {"command": muddie, "args": ["--mcp"]}}});
-            let desktop = serde_json::to_string_pretty(&server).unwrap_or_default();
-            widgets::setting_row(
-                ui,
-                tr("Copy the server for Claude Desktop and others"),
-                Some(tr(
-                    "Muddie among the MCP servers of their settings file, as JSON.",
-                )),
-                &mut |ui| widgets::copy_button_with(ui, &desktop),
-            );
-        });
+        widgets::section(ui, tr("Tell your AI application of Muddie"), told_of_muddie);
         self.ai_kept(ui);
     }
 
@@ -151,6 +130,137 @@ impl App {
         });
         if look {
             self.upgrades.look_now(ui.ctx());
+        }
+    }
+}
+
+/// The AI applications Muddie knows how to be told of.
+#[derive(Clone, Copy, PartialEq)]
+enum Application {
+    ClaudeCode,
+    Codex,
+    Opencode,
+    ClaudeDesktop,
+    Cursor,
+    Antigravity,
+    Pi,
+    Other,
+}
+
+/// The application chosen, and what to copy for it: where it goes, and
+/// what it is, with the path of this same Muddie.
+fn told_of_muddie(ui: &mut Ui) {
+    let kept = ui.make_persistent_id("ai application");
+    let mut chosen = (ui.data(|data| data.get_temp(kept))).unwrap_or(Application::ClaudeCode);
+    let choices: Vec<(Application, String)> = [
+        (Application::ClaudeCode, "Claude Code"),
+        (Application::Codex, "Codex"),
+        (Application::Opencode, "opencode"),
+        (Application::ClaudeDesktop, "Claude Desktop"),
+        (Application::Cursor, "Cursor"),
+        (Application::Antigravity, "Antigravity"),
+        (Application::Pi, "Pi"),
+    ]
+    .into_iter()
+    .map(|(application, name)| (application, name.to_owned()))
+    .chain([(Application::Other, tr("Another").to_owned())])
+    .collect();
+    widgets::setting_row(ui, tr("Your AI application"), None, &mut |ui| {
+        widgets::choose(ui, "ai application", &mut chosen, &choices, |_| {
+            String::new()
+        })
+    });
+    ui.data_mut(|data| data.insert_temp(kept, chosen));
+    let muddie = std::env::current_exe()
+        .map(|path| path.display().to_string())
+        .unwrap_or_else(|_| "muddie".to_owned());
+    let (where_, text) = what_it_takes(chosen, &muddie);
+    widgets::setting_row(
+        ui,
+        tr("Copy what it needs"),
+        Some(&format!("{where_}\n{text}")),
+        &mut |ui| widgets::copy_button_with(ui, &text),
+    );
+}
+
+/// Where what an application needs goes, and what it is.
+fn what_it_takes(application: Application, muddie: &str) -> (&'static str, String) {
+    let servers =
+        serde_json::json!({"mcpServers": {"muddie": {"command": muddie, "args": ["--mcp"]}}});
+    let servers = serde_json::to_string_pretty(&servers).unwrap_or_default();
+    match application {
+        Application::ClaudeCode => (
+            tr("A command, to paste in a terminal."),
+            format!("claude mcp add muddie -- \"{muddie}\" --mcp"),
+        ),
+        Application::Codex => (
+            tr("A command, to paste in a terminal."),
+            format!("codex mcp add muddie -- \"{muddie}\" --mcp"),
+        ),
+        Application::Opencode => {
+            let config = serde_json::json!({
+                "$schema": "https://opencode.ai/config.json",
+                "mcp": {"muddie": {"type": "local", "command": [muddie, "--mcp"], "enabled": true}},
+            });
+            (
+                tr(
+                    "It goes in opencode.json, in the folder .config/opencode of your home, beside what it has.",
+                ),
+                serde_json::to_string_pretty(&config).unwrap_or_default(),
+            )
+        }
+        Application::ClaudeDesktop => (
+            tr(
+                "It goes in claude_desktop_config.json: in Claude Desktop, Settings, Developer, Edit Config.",
+            ),
+            servers,
+        ),
+        Application::Cursor => (
+            tr("It goes in mcp.json, in the folder .cursor of your home, beside what it has."),
+            servers,
+        ),
+        Application::Antigravity => (
+            tr(
+                "It goes in mcp_config.json: in the agent's panel, MCP Servers, Manage MCP Servers, View raw config.",
+            ),
+            servers,
+        ),
+        Application::Pi => (
+            tr(
+                "Pi needs an extension for MCP first, such as pi-mcp-adapter; then this goes in mcp.json, in the folder .pi/agent of your home.",
+            ),
+            servers,
+        ),
+        Application::Other => (
+            tr("Most take this among the MCP servers of their settings file."),
+            servers,
+        ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Each application is told of this Muddie as it takes a server.
+    #[test]
+    fn each_application_is_told_as_it_takes_a_server() {
+        let muddie = "/home/me/.local/bin/muddie";
+        let (_, code) = what_it_takes(Application::ClaudeCode, muddie);
+        assert_eq!(code, format!("claude mcp add muddie -- \"{muddie}\" --mcp"));
+        let (_, code) = what_it_takes(Application::Codex, muddie);
+        assert!(code.starts_with("codex mcp add muddie -- "), "{code}");
+        let (_, config) = what_it_takes(Application::Opencode, muddie);
+        let config: serde_json::Value = serde_json::from_str(&config).unwrap();
+        assert_eq!(config["mcp"]["muddie"]["command"][1], "--mcp");
+        for application in [
+            Application::Cursor,
+            Application::Antigravity,
+            Application::Pi,
+        ] {
+            let (_, servers) = what_it_takes(application, muddie);
+            let servers: serde_json::Value = serde_json::from_str(&servers).unwrap();
+            assert_eq!(servers["mcpServers"]["muddie"]["command"], muddie);
         }
     }
 }

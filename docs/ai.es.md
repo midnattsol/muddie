@@ -39,10 +39,12 @@ Muddie solo escucha mientras está abierto y el interruptor encendido.
 
 Tu aplicación de IA arranca un pequeño ayudante, `muddie --mcp`, que le pasa
 al Muddie que tienes abierto lo que pide la IA. Lo más fácil para
-presentárselo está en esa misma página **IA**: **Copiar el comando para
-Claude Code** copia el comando que pegar en una terminal, y **Copiar el
-servidor para Claude Desktop y otras** lo que va en su archivo de ajustes,
-los dos con la ruta de este mismo Muddie.
+presentárselo está en esa misma página **IA**: elige tu aplicación en **Tu
+aplicación de IA** (Claude Code, Codex, opencode, Claude Desktop, Cursor,
+Antigravity, Pi u Otra), y **Copiar lo que necesita** copia justo lo que
+esa aplicación pide, con la ruta de este mismo Muddie. Su descripción te
+dice dónde va: un comando que pegar en una terminal, o unas líneas para el
+archivo de ajustes de la aplicación.
 
 A mano, añade Muddie a los servidores MCP de la aplicación, con la ruta de
 Muddie en tu sistema:
@@ -67,10 +69,32 @@ en Linux por ejemplo:
 }
 ```
 
-En **Claude Code**, en una terminal:
+**Cursor** y **Antigravity** admiten esas mismas líneas, cada uno en su
+archivo: `~/.cursor/mcp.json`, y el `mcp_config.json` de Antigravity (en el
+panel del agente: MCP Servers, Manage MCP Servers, View raw config). **Pi**
+no trae MCP de serie: con una extensión para ello, como pi-mcp-adapter, van
+en `~/.pi/agent/mcp.json`.
+
+En **Claude Code** o **Codex**, en una terminal:
 
 ```
 claude mcp add muddie -- ~/.local/bin/muddie --mcp
+codex mcp add muddie -- ~/.local/bin/muddie --mcp
+```
+
+En **opencode**, en `~/.config/opencode/opencode.json`:
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "muddie": {
+      "type": "local",
+      "command": ["/home/tu-usuario/.local/bin/muddie", "--mcp"],
+      "enabled": true
+    }
+  }
+}
 ```
 
 Otras aplicaciones piden lo mismo: el comando, que es la ruta de Muddie, y su
@@ -80,8 +104,9 @@ argumento, `--mcp`.
 
 Cada cosa se hace de una sola forma, y las herramientas se llaman igual:
 `_list` para ver lo que hay, `_get` para leer una cosa, y `_set` para
-cambiarla o crearla. Las reglas se quitan con `rule_remove`, y una variable
-poniéndola a `null`; los scripts y los perfiles solo los quitas tú.
+cambiarla o crearla. Las cosas se quitan con `_remove`: una regla con `rule_remove`, un script
+con `script_remove`; una variable, poniéndola a `null`. Los perfiles solo
+los quitas tú.
 
 | Puede | Con las herramientas |
 |---|---|
@@ -90,7 +115,8 @@ poniéndola a `null`; los scripts y los perfiles solo los quitas tú.
 | Ver todos los atajos y ponerle otras teclas a uno | `shortcuts_list`, `shortcut_set` |
 | Ver, cambiar y crear perfiles: servidor, puerto, personaje, codificación, reconexión, registros… | `profiles_list`, `profile_get`, `profile_set` |
 | Ver, cambiar, añadir y quitar reglas, de una en una: triggers, alias, macros, temporizadores, indicadores | `rules_list`, `rule_get`, `rule_set`, `rule_remove` |
-| Ver, leer y escribir tus scripts, y así montar tus propios módulos | `scripts_list`, `script_get`, `script_set` |
+| Ver, leer, escribir y quitar tus scripts, y así montar tus propios módulos | `scripts_list`, `script_get`, `script_set`, `script_remove` |
+| Leer las últimas líneas de la pantalla, para escribir triggers que coincidan con lo que llega de verdad | `output_get` |
 | Ver y cambiar tus variables | `variables_list`, `variable_set` |
 | Ver los plugins y encenderlos o apagarlos | `plugins_list`, `plugin_set` |
 | Ver lo que un plugin te deja elegir, y cambiarlo: un modo, el volumen de un grupo de sonidos… | `plugin_get`, `plugin_setting_set` |
@@ -114,7 +140,9 @@ cómo se llama y qué necesita (mira [Cómo hacer un plugin](plugins.es.md)). Co
 
 Cada archivo se comprueba como Muddie comprueba los de un plugin oficial, y
 los scripts vuelven a ejecutarse, así que un cambio se prueba al momento.
-Luego la IA lo enciende con `plugin_set`, como cualquier otro. Nunca escribe
+Luego la IA lo enciende con `plugin_set`, como cualquier otro. Con
+`script_remove` quita uno de sus archivos, y con su `plugin.toml` el plugin
+entero. Nunca escribe
 en los plugins oficiales ni en los que instalaste desde git, y uno suyo no
 puede llamarse como uno de esos. Sus plugins se guardan en la carpeta
 `own-plugins`, junto a los ajustes de Muddie, listos para subirlos a un
