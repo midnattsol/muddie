@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.1](https://github.com/midnattsol/muddie/compare/v0.9.0...v0.9.1) - 2026-11-29
+
+### Fixed
+
+- *(ai)* run a plugin made here from where it is
+- *(script)* drop settings a plugin keeps secret
+
 ## [0.9.0](https://github.com/midnattsol/muddie/compare/v0.8.0...v0.9.0) - 2026-11-29
 
 ### Added
