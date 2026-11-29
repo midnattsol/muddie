@@ -22,7 +22,7 @@ eframe = { version = "0.37.0", default-features = false, features = [
 ] }
 flate2 = "1.1.11"
 fontdb = "0.24.0"
-getrandom = "0.3.4"
+getrandom = "0.4.3"
 sys-locale = "0.3.2"
 jiff = "1.0.1"
 keyring = "4.2.0"
