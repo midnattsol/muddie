@@ -93,6 +93,45 @@ impl Tab {
         Ok(format!("{path} is written, and the scripts run again."))
     }
 
+    /// Takes a script away, and runs the scripts again: never one of a
+    /// plugin's folder, which is the plugin's.
+    pub(crate) fn remove_script(&mut self, path: &str) -> Result<String, String> {
+        if path.trim().starts_with(own_plugins::OWN) {
+            return self.remove_own_plugin(path);
+        }
+        let file = self.script_path(path)?;
+        let first = path.trim().split('/').next().unwrap_or_default();
+        if path.trim().contains('/')
+            && (self.plugins().iter()).any(|plugin| plugin.folder().eq_ignore_ascii_case(first))
+        {
+            return Err(format!(
+                "{first} is a plugin's folder: its scripts are its own."
+            ));
+        }
+        if !file.is_file() {
+            return Err(format!("There is no script {path}."));
+        }
+        std::fs::remove_file(&file).map_err(|error| error.to_string())?;
+        self.load_scripts();
+        self.note(&trf("An AI removed the script {0}.", &[path]));
+        Ok(format!(
+            "{path} is removed, and the scripts run again: what they kept only in memory, not in variables, starts afresh."
+        ))
+    }
+
+    /// The last `count` lines of the output, as they are on screen: what
+    /// the game sent, and what Muddie and the scripts said.
+    pub(crate) fn output_lines(&self, count: usize) -> String {
+        let total = self.output.len();
+        let lines: Vec<&str> = ((total.saturating_sub(count))..total)
+            .map(|index| self.output.text(index))
+            .collect();
+        match lines.is_empty() {
+            true => "Nothing has been shown yet.".to_owned(),
+            false => lines.join("\n"),
+        }
+    }
+
     /// The plugins there are, and which are on.
     pub(crate) fn plugins_listed(&self) -> String {
         let listed: Vec<String> = (self.plugins().iter())

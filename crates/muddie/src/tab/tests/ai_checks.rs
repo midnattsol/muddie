@@ -397,3 +397,92 @@ fn plugins_are_written_only_when_let_and_never_as_another() {
     let (_, listed) = call(&mut harness, &door, "plugins_list", json!({}));
     assert!(listed.contains("Renamed (on)"), "{listed}");
 }
+
+/// A script is taken away as it is written: never one of a plugin's
+/// folder; a plugin made here only if the player lets the AI write them,
+/// a file of it or, with its plugin.toml, all of it.
+#[test]
+fn scripts_and_plugins_made_here_are_removed_as_they_are_written() {
+    let (mut harness, door) = let_in("remove");
+    let ask = |harness: &mut Harness<'_, App>, tool: &str, arguments: Value| {
+        call(harness, &door, tool, arguments)
+    };
+    let (ok, said) = ask(
+        &mut harness,
+        "script_set",
+        json!({"path": "hi.luau", "code": "echo(1)"}),
+    );
+    assert!(ok, "{said}");
+    let (ok, said) = ask(&mut harness, "script_remove", json!({"path": "hi.luau"}));
+    assert!(ok, "{said}");
+    let (_, listed) = ask(&mut harness, "scripts_list", json!({}));
+    assert!(!listed.contains("hi.luau"), "{listed}");
+    let (ok, said) = ask(&mut harness, "script_remove", json!({"path": "hi.luau"}));
+    assert!(!ok && said.contains("no script"), "{said}");
+    let (ok, said) = ask(
+        &mut harness,
+        "script_remove",
+        json!({"path": "Pack/Pack.luau"}),
+    );
+    assert!(!ok && said.contains("plugin's folder"), "{said}");
+    let (ok, said) = ask(
+        &mut harness,
+        "script_remove",
+        json!({"path": "plugins/Mine/plugin.toml"}),
+    );
+    assert!(
+        !ok && said.contains("does not let the AI write plugins"),
+        "{said}"
+    );
+    harness.state_mut().settings_mut().ai_writes_plugins = true;
+    for (path, code) in [
+        ("plugins/Mine/plugin.toml", "name = \"Mine\"\napi = 1\n"),
+        ("plugins/Mine/Mine.luau", "echo(1)"),
+        ("plugins/Mine/Other.luau", "echo(2)"),
+    ] {
+        let (ok, said) = ask(
+            &mut harness,
+            "script_set",
+            json!({"path": path, "code": code}),
+        );
+        assert!(ok, "{path}: {said}");
+    }
+    let (ok, said) = ask(
+        &mut harness,
+        "script_remove",
+        json!({"path": "plugins/Mine/Other.luau"}),
+    );
+    assert!(ok, "{said}");
+    let (_, listed) = ask(&mut harness, "scripts_list", json!({}));
+    assert!(
+        listed.contains("plugins/Mine/Mine.luau") && !listed.contains("Other.luau"),
+        "{listed}"
+    );
+    let (ok, said) = ask(
+        &mut harness,
+        "script_remove",
+        json!({"path": "plugins/Mine/plugin.toml"}),
+    );
+    assert!(ok, "{said}");
+    let (_, plugins) = ask(&mut harness, "plugins_list", json!({}));
+    assert!(!plugins.contains("Mine"), "{plugins}");
+    harness.state_mut().settings_mut().ai_only_looks = true;
+    let (ok, said) = ask(&mut harness, "script_remove", json!({"path": "x.luau"}));
+    assert!(!ok && said.contains("only look"), "{said}");
+}
+
+/// The last lines on screen are read, as many as asked, even only looking.
+#[test]
+fn the_output_is_read_as_it_is_on_screen() {
+    let (mut harness, door) = let_in("output");
+    harness.state_mut().settings_mut().ai_only_looks = true;
+    for line in ["one", "two", "three"] {
+        harness.state_mut().tab_mut().output.push_local(line);
+    }
+    let (ok, said) = call(&mut harness, &door, "output_get", json!({"lines": 2}));
+    assert!(ok, "{said}");
+    assert!(
+        said.ends_with("two\nthree") && !said.contains("one"),
+        "{said}"
+    );
+}

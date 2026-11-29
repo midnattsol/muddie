@@ -113,7 +113,8 @@ impl App {
         }
         let plugin =
             (arguments["path"].as_str()).is_some_and(|path| path.trim().starts_with("plugins/"));
-        if tool == "script_set" && plugin && !self.settings.ai_writes_plugins {
+        let writes = ["script_set", "script_remove"].contains(&tool);
+        if writes && plugin && !self.settings.ai_writes_plugins {
             return Err("Muddie does not let the AI write plugins: the player chooses that in Settings, AI. Scripts can be written outside plugins/.".to_owned());
         }
         let text = |name: &str| -> Result<String, String> {
@@ -204,6 +205,11 @@ impl App {
             "scripts_list" => tab.scripts_listed(),
             "script_get" => tab.script_text(&text("path")?),
             "script_set" => tab.write_script(&text("path")?, &text("code")?),
+            "script_remove" => tab.remove_script(&text("path")?),
+            "output_get" => {
+                let lines = arguments["lines"].as_u64().unwrap_or(100).clamp(1, 1000);
+                Ok(tab.output_lines(lines as usize))
+            }
             "variables_list" => Ok(tab.variables_listed()),
             "variable_set" => tab.put_variable(&text("name")?, arguments["value"].clone()),
             "plugins_list" => Ok(tab.plugins_listed()),

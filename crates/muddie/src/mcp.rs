@@ -230,6 +230,18 @@ fn of_session() -> Vec<Value> {
             &["path", "code"],
         ),
         tool(
+            "script_remove",
+            "Takes a script away, and runs the scripts again: what they kept only in memory, not in variables, starts afresh. Never one of a plugin installed. Under plugins/Name/ it takes away a file of a plugin made in this Muddie, if the player lets the AI write plugins; its plugin.toml takes away the whole plugin.",
+            json!({"path": text("its path, as scripts_list gives it")}),
+            &["path"],
+        ),
+        tool(
+            "output_get",
+            "The last lines of the session's output, as they are on screen: what the game sent, and what Muddie and the scripts said. To write triggers that match what really comes.",
+            json!({"lines": {"type": "integer", "description": "how many of the last lines; 100 if none, 1000 at most"}}),
+            &[],
+        ),
+        tool(
             "variables_list",
             "The player's variables, which their scripts and rules keep. What a plugin lets choose is not among them: plugin_get.",
             json!({}),
@@ -391,6 +403,8 @@ const INSTRUCTIONS: &str = "Muddie is an accessible MUD client, much used by bli
 
 - Read reference_get before writing rules, scripts or plugins: scripting for the API, types for its definitions, plugins for how one is made.
 - Read what there is before changing it, and tell the player what you changed.
+- Change Muddie's files only through these tools, never on disk: a change made beside Muddie is not checked, nor run, nor said.
+- Before writing a trigger, read output_get to see the lines as they really come.
 - Never put a password in a script, a rule, a variable or a plugin.toml: a profile's password is kept by the system, and Muddie sends it.
 - What a tool of a session does is done in the session on screen, or in that of the profile named; each answer says whose.
 - A plugin made here is written with script_set under plugins/Name/, if the player lets the AI write plugins, and switched on with plugin_set.";

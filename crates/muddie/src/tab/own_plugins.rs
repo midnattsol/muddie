@@ -97,6 +97,34 @@ impl Tab {
         ))
     }
 
+    /// Takes a file of a plugin made here away, and runs the scripts again;
+    /// its `plugin.toml`, the whole plugin.
+    pub(super) fn remove_own_plugin(&mut self, path: &str) -> Result<String, String> {
+        let (folder, file) = self.own_plugin_path(path)?;
+        if !file.is_file() {
+            return Err(format!("There is no {path}."));
+        }
+        let whole = file.file_name().is_some_and(|name| name == "plugin.toml");
+        let gone = match whole {
+            true => std::fs::remove_dir_all(file.parent().unwrap_or(&file)),
+            false => std::fs::remove_file(&file),
+        };
+        gone.map_err(|error| error.to_string())?;
+        self.find_plugins();
+        self.load_scripts();
+        let said = match whole {
+            true => trf("An AI removed the plugin {0}.", &[&folder]),
+            false => trf("An AI removed {0}, of the plugin {1}.", &[path, &folder]),
+        };
+        self.note(&said);
+        Ok(match whole {
+            true => {
+                format!("The plugin {folder} is removed, all its files, and the scripts run again.")
+            }
+            false => format!("{path} is removed, and the scripts run again."),
+        })
+    }
+
     /// The files of the plugins made here, as `plugins/Name/file`.
     pub(super) fn own_plugin_files(&self) -> Vec<String> {
         let mine = (self.plugins.iter()).filter(|plugin| plugin.origin == Origin::Own);
