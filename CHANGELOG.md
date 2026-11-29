@@ -7,6 +7,87 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0](https://github.com/midnattsol/muddie/compare/v0.8.0...v0.9.0) - 2026-11-29
+
+### Added
+
+- *(ai)* plugins of its own, a page for the AI
+- *(script)* split a line after what a trigger matched
+- *(core)* replace a part of a line
+- *(script)* settings a plugin keeps secret
+- *(script)* split a line at a length, as a plugin knows its prompt
+- *(script)* declare what a plugin lets choose, keep its own apart
+- *(script)* [**breaking**] name what scripts say to one another who:what
+- *(plugins)* keep modules in lib, required, never run
+- *(script)* let a script read where it is
+- *(script)* version the API, and keep scripts working
+- *(script)* take texts by language wherever the player reads
+- *(plugins)* fetch a plugin's sounds from the web
+- *(scripts)* offer actions in the palette alone
+- *(sound)* mix sounds in muddie, on every system
+- *(map)* walk the map with the keys that walk
+- *(scripts)* lists, clipboard, rooms and quiet
+- *(keys)* choose every key, from scripts too
+- *(scripts)* say what a call to nothing called
+- *(scripts)* find a module beside who asks
+- *(scripts)* write definitions for editors
+- *(scripts)* add what scripts of others can do
+- *(scripts)* wait in the middle of a script
+- *(scripts)* [**breaking**] set what is set as a field
+- *(scripts)* listen to channels and what is sent
+- *(scripts)* ask for gauges and listen to them
+- *(scripts)* [**breaking**] ask a line for its text by name
+- *(scripts)* [**breaking**] say how things are heard one way
+- *(scripts)* [**breaking**] give triggers the line to change
+- *(scripts)* [**breaking**] say what is not understood
+- *(scripts)* [**breaking**] a table for each kind of thing
+- *(scripts)* [**breaking**] listen to everything with on
+- *(scripts)* [**breaking**] give what is made as an object
+- *(gauges)* say how each is read aloud
+- *(scripts)* say quietly on a channel
+- *(scripts)* tell scripts whether a screen reader reads
+
+### Documentation
+
+- guide plugins and order the reference
+
+### Fixed
+
+- *(map)* fetch maps over https only
+- *(script)* never split a line where it cannot be cut
+- *(core)* stop compressing when the server asks
+- *(core)* let a session stop while it connects
+- *(core)* read latin-1, long lines and cut codes
+- *(core)* stop servers crashing msdp and mxp
+- *(map)* take every room alike, and say what was done
+- *(map)* keep rooms a busy file did not take
+- what the third audit found, and what was left
+- what reviewing the new features found
+- *(cli)* take flags where they are meant
+- *(mcp)* refuse what the player could not do
+- what checking the audit's fixes found
+- *(script)* [**breaking**] answer as the rules say, and the manual with it
+- *(script)* keep what plugins keep, and their modules, up to date
+- *(script)* hold settings and kept values up at their edges
+- *(script)* refuse empty names and NaN, and say the truth
+- *(script)* give back what another script set
+- *(script)* say what is misspelt or of another kind
+- *(script)* lose no data kept, sent or handed round
+- *(script)* take only true or false for what is so
+- *(script)* say where a mistake is, what and why
+- *(script)* tell a variable's handlers only of changes
+- *(rules)* tell a rule from a folder named alike
+- *(script)* runaways, reruns and keys given wrong
+- *(script)* keep globals and timers current
+- *(gauges)* take how a session starts as no news
+- *(scripts)* read a variable as it is now
+- *(scripts)* let go of a session once closed
+- *(sound)* keep the mix soon and a stuck player
+- *(sound)* no number volumes and fade to the end
+- *(sound)* bound loops and wildcard names
+- *(sound)* build without warnings off linux
+- *(speech)* read a silenced prompt no more
+
 ## [0.8.0](https://github.com/midnattsol/muddie/compare/v0.7.4...v0.8.0) - 2026-11-29
 
 ### Added
