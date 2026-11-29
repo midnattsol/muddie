@@ -17,7 +17,8 @@ fn let_in<'a>(name: &str) -> (Harness<'a, App>, std::path::PathBuf) {
         ),
         (
             "Pack.luau".to_owned(),
-            b"settings.define(\"mode\", {kind = \"switch\", label = \"Mode\", default = false})".to_vec(),
+            b"settings.define(\"mode\", {kind = \"switch\", label = \"Mode\", default = false})"
+                .to_vec(),
         ),
     ]);
     crate::plugins::store::put(&profiles.official_dir(), "pack", &files).unwrap();
@@ -370,4 +371,29 @@ fn plugins_are_written_only_when_let_and_never_as_another() {
         variables.contains("greeted") && variables.contains("hi"),
         "{variables}"
     );
+    // It runs from where it is made, never copied among the scripts: renamed,
+    // nothing of it stays behind to run twice.
+    let renamed = "name = \"Renamed\"\napi = 1\n";
+    let (ok, said) = call(
+        &mut harness,
+        &door,
+        "script_set",
+        json!({"path": "plugins/Mine/plugin.toml", "code": renamed}),
+    );
+    assert!(ok, "{said}");
+    let scripts = harness.state().tab().own_scripts_dir().unwrap();
+    let copied: Vec<_> = std::fs::read_dir(&scripts)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.file_name())
+        .collect();
+    assert!(
+        !copied
+            .iter()
+            .any(|name| name == "Mine" || name == "Renamed"),
+        "{copied:?}"
+    );
+    let (_, listed) = call(&mut harness, &door, "plugins_list", json!({}));
+    assert!(listed.contains("Renamed (on)"), "{listed}");
 }

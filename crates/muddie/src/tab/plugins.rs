@@ -138,7 +138,9 @@ impl Tab {
         if let (true, Err(why)) = (on, fits) {
             return self.refuse(&trf("{0} cannot run: {1}", &[&plugin.shown_name(), &why]));
         }
-        if self.own_scripts_dir().is_some() {
+        // One made here runs from where it is made, as it is: it is never
+        // installed among the scripts, where what it leaves would stay.
+        if self.own_scripts_dir().is_some() && !plugin.is_own() {
             if on && !self.plugins_installed.contains_key(&plugin.id) {
                 self.install_plugin_files(plugin, false);
             }

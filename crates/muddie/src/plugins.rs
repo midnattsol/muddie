@@ -286,6 +286,11 @@ impl Plugin {
         self.origin == Origin::Git
     }
 
+    /// Whether it was made in this Muddie.
+    pub fn is_own(&self) -> bool {
+        self.origin == Origin::Own
+    }
+
     /// What it is called, as shown.
     pub fn shown_name(&self) -> String {
         match self.manifest.name.shown() {

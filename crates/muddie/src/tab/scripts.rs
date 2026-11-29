@@ -52,15 +52,17 @@ impl Tab {
         }
         self.scripts_synced = Some(switches);
         // With no profile to install them in, the plugins that come with
-        // Muddie are run as they come.
-        if self.own_scripts_dir().is_none() {
-            let on: Vec<_> = (self.plugins.iter())
-                .filter(|plugin| self.plugin_on(plugin))
-                .cloned()
-                .collect();
-            for plugin in &on {
-                self.run_as_it_comes(plugin);
-            }
+        // Muddie are run as they come; and those made here always are, what
+        // they need first.
+        let profiled = self.own_scripts_dir().is_some();
+        let levels = crate::plugins::levels(&self.plugins);
+        let mut on: Vec<_> = (self.plugins.iter())
+            .filter(|plugin| (!profiled || plugin.is_own()) && self.plugin_on(plugin))
+            .cloned()
+            .collect();
+        on.sort_by_key(|plugin| levels.get(&plugin.folder().to_lowercase()).copied());
+        for plugin in &on {
+            self.run_as_it_comes(plugin);
         }
         // The rules run last, as one more script.
         self.run_rules();

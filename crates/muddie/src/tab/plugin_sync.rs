@@ -60,7 +60,7 @@ impl Tab {
             return false;
         }
         let on: Vec<Plugin> = (self.plugins.iter())
-            .filter(|plugin| self.plugin_on(plugin))
+            .filter(|plugin| !plugin.is_own() && self.plugin_on(plugin))
             .cloned()
             .collect();
         let (mut installed, mut updated, mut kept) = (false, Vec::new(), false);
