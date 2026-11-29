@@ -55,6 +55,7 @@ fn version_of(source: &str) -> Result<Option<String>, String> {
     if !on_the_web(source) {
         return Ok(None);
     }
+    sealed(source)?;
     let said = |error: &dyn std::fmt::Display| format!("{source}: {error}");
     // Tests never reach a server: plugins they load offer real maps.
     if cfg!(test) {
@@ -74,6 +75,17 @@ const PATIENCE: Duration = Duration::from_secs(120);
 pub fn on_the_web(source: &str) -> bool {
     let lower = source.trim().to_lowercase();
     lower.starts_with("https://") || lower.starts_with("http://")
+}
+
+/// Refuses an address over plain HTTP: what comes by it can be changed on
+/// the way, as a plugin's sounds can, which are only fetched over HTTPS.
+fn sealed(source: &str) -> Result<(), String> {
+    match source.trim().to_lowercase().starts_with("http://") {
+        true => Err(format!(
+            "{source}: maps are fetched over https:// only, where they cannot be changed on the way"
+        )),
+        false => Ok(()),
+    }
 }
 
 /// Takes the map at `source`, a file or an address, away from the thread
@@ -96,6 +108,7 @@ pub fn import(source: String, known: Option<String>) -> Importing {
 /// if the web has no newer version than `known`.
 fn fetch(source: &str, known: Option<&str>) -> Result<Fetched, String> {
     let said = |error: &dyn std::fmt::Display| format!("{source}: {error}");
+    sealed(source)?;
     if !on_the_web(source) {
         let file = std::fs::File::open(source.trim()).map_err(|error| said(&error))?;
         let mut bytes = Vec::new();
@@ -164,5 +177,22 @@ mod tests {
         std::fs::remove_file(&path).unwrap();
         let missing = import("/no/such/map.dat".into(), None).recv().unwrap();
         assert!(missing.is_err());
+    }
+
+    #[test]
+    fn a_map_is_not_fetched_over_plain_http() {
+        for asked in [
+            import("HTTP://example.org/map.zip".into(), None)
+                .recv()
+                .unwrap()
+                .err(),
+            changed("http://example.org/map.zip".into(), None)
+                .recv()
+                .unwrap()
+                .err(),
+        ] {
+            let error = asked.expect("refused");
+            assert!(error.contains("https:// only"), "{error}");
+        }
     }
 }

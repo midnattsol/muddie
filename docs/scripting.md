@@ -2110,7 +2110,7 @@ Shows an area on the map, just to look at it, without walking there.
 #### `map.import(address)`
 
 Imports a map made with Mudlet from `address` (a `.dat` file, or a zip with
-one, on the web or on disk), replacing the current map. What the player set
+one, on the web, always `https://`, or on disk), replacing the current map. What the player set
 is kept: renamed rooms, notes, marks, rooms to avoid, their own exits, and
 the rooms the map added.
 

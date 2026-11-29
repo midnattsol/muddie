@@ -2133,7 +2133,7 @@ Muestra un área en el mapa, solo para mirarla, sin ir allí.
 #### `map.import(address)`
 
 Importa un mapa hecho con Mudlet desde `address` (un archivo `.dat`, o un
-zip con uno, en la web o en disco), en lugar del mapa actual. Lo que puso el
+zip con uno, en la web, siempre `https://`, o en disco), en lugar del mapa actual. Lo que puso el
 jugador se conserva: salas renombradas, notas, marcas, salas que evitar,
 salidas propias y las salas que añadió el mapa.
 
