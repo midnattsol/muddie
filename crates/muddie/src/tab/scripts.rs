@@ -72,12 +72,8 @@ impl Tab {
     /// they last as long as the session, and go with it into a profile if
     /// it is then saved as one.
     fn fresh_runtime(&mut self) {
-        let passing = std::mem::take(&mut self.variables_passing).then(|| {
-            (
-                self.scripts.variables(),
-                (self.scripts.plugin_data(), self.scripts.secrets()),
-            )
-        });
+        let passing = std::mem::take(&mut self.variables_passing)
+            .then(|| (self.scripts.variables(), self.scripts.plugin_data()));
         let (passing, plugins_passing) = match passing {
             Some((variables, plugins)) => (Some(variables), Some(plugins)),
             None => (None, None),
@@ -97,8 +93,6 @@ impl Tab {
                 );
                 self.scripts.use_memory_file(memory);
                 self.scripts.use_plugins_file(plugins);
-                self.scripts
-                    .use_secrets(Box::new(crate::secrets::PluginSecrets::of(profile)));
             }
             _ => self.variables_passing = true,
         }
@@ -113,9 +107,8 @@ impl Tab {
                 let _ = self.scripts.set_variable(&name, Some(value));
             }
         }
-        if let Some((plugins, secrets)) = plugins_passing {
+        if let Some(plugins) = plugins_passing {
             self.scripts.take_plugin_data(plugins);
-            self.scripts.take_secrets(secrets);
         }
     }
 

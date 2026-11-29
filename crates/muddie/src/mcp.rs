@@ -391,7 +391,7 @@ const INSTRUCTIONS: &str = "Muddie is an accessible MUD client, much used by bli
 
 - Read reference_get before writing rules, scripts or plugins: scripting for the API, types for its definitions, plugins for how one is made.
 - Read what there is before changing it, and tell the player what you changed.
-- Never put a password, token or key in a script, a rule, a variable or a plugin.toml. If a plugin needs one, declare a setting of kind \"secret\" and ask the player to type it in Muddie, in the plugin's settings.
+- Never put a password in a script, a rule, a variable or a plugin.toml: a profile's password is kept by the system, and Muddie sends it.
 - What a tool of a session does is done in the session on screen, or in that of the profile named; each answer says whose.
 - A plugin made here is written with script_set under plugins/Name/, if the player lets the AI write plugins, and switched on with plugin_set.";
 

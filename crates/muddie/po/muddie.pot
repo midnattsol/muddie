@@ -2665,15 +2665,6 @@ msgstr ""
 msgid "Download sounds"
 msgstr ""
 
-msgid "Set: type to change it"
-msgstr ""
-
-msgid "Not set"
-msgstr ""
-
-msgid "Forget"
-msgstr ""
-
 msgid "Install again"
 msgstr ""
 

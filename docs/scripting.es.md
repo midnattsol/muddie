@@ -1711,12 +1711,10 @@ Declara un ajuste, mientras el script está cargado.
 
 - `kind`: `"switch"` (verdadero o falso), `"choice"` (uno de `choices`),
   `"number"` (de `min` a `max`, los dos necesarios, de `step` en `step`, 1 si
-  no se da), `"text"`, o `"secret"`: un texto como un token, que solo
-  escribe el jugador.
+  no se da) o `"text"`.
 - `label`: lo que lee el jugador, un texto o textos por idioma; `about`, algo
   más, si hace falta decirlo.
-- `default`: lo que vale hasta que el jugador elija; necesario, salvo en un
-  secreto, que no tiene, y está vacío hasta que se dé.
+- `default`: lo que vale hasta que el jugador elija; necesario.
 - `choices`: para una elección, cada una como
   `{value = "xp", label = "Experience"}`.
 
@@ -1727,11 +1725,6 @@ Después, `settings.<name>` lo lee, y darle valor lo cambia como lo haría el
 jugador, comprobado: uno que no puede ser es un error, y `nil` lo devuelve a
 como está hasta que se elija.
 
-Un secreto se guarda donde Muddie guarda las contraseñas, con el perfil,
-nunca en un archivo. El jugador lo escribe con los caracteres ocultos; ni él
-ni su IA lo vuelven a ver, solo si está puesto, y una IA no puede cambiarlo.
-Una sesión sin perfil lo guarda solo mientras dura.
-
 **Ejemplo:**
 
 ```lua
@@ -1739,7 +1732,6 @@ settings.define("mode", {kind = "choice", default = "combat",
     label = {en = "Way of playing", es = "Modo de juego"},
     choices = {{value = "combat", label = "Combat"}, {value = "xp", label = "Experience"}}})
 on("setting", "mode", function(mode) echo("Mode: " .. mode) end)
-settings.define("token", {kind = "secret", label = {en = "Token of the web", es = "Token de la web"}})
 ```
 
 ### Lo que guarda un plugin: `store`

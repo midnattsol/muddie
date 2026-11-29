@@ -467,13 +467,6 @@ impl App {
             .ok_or_else(|| format!("There is no plugin {plugin}."))?;
         let profile = (tab.profile_name().map(str::to_owned))
             .ok_or("The session on screen has no profile.")?;
-        let secret = (tab.plugin_settings().iter())
-            .any(|shown| shown.group == group && shown.name == setting && shown.kind == "secret");
-        if secret {
-            return Err(format!(
-                "{setting} is a secret: only the player types it, in the plugin's settings."
-            ));
-        }
         self.change_plugin_setting(&profile, &group, setting, value.clone())?;
         let said = trf("An AI changed {0} of {1}.", &[setting, plugin]);
         self.tabs[self.active].say_again(&said, false);

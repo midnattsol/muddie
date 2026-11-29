@@ -9,7 +9,7 @@ fn let_in<'a>(name: &str) -> (Harness<'a, App>, std::path::PathBuf) {
         .join(format!("../../target/ai-checks-{name}"));
     let _ = std::fs::remove_dir_all(&dir);
     let profiles = Profiles::at(dir.clone());
-    // A plugin with a secret among what it lets choose.
+    // A plugin, among those there are.
     let files = crate::plugins::unpack::Files::from([
         (
             "plugin.toml".to_owned(),
@@ -17,7 +17,7 @@ fn let_in<'a>(name: &str) -> (Harness<'a, App>, std::path::PathBuf) {
         ),
         (
             "Pack.luau".to_owned(),
-            b"settings.define(\"token\", {kind = \"secret\", label = \"Token\"})".to_vec(),
+            b"settings.define(\"mode\", {kind = \"switch\", label = \"Mode\", default = false})".to_vec(),
         ),
     ]);
     crate::plugins::store::put(&profiles.official_dir(), "pack", &files).unwrap();
@@ -220,21 +220,8 @@ fn shortcuts_are_listed_as_they_are_pressed() {
     );
 }
 
-/// A secret is the player's to type: the AI is told so.
-#[test]
-fn secrets_are_not_the_ais_to_set() {
-    let (mut harness, door) = let_in("secret");
-    let (ok, said) = call(
-        &mut harness,
-        &door,
-        "plugin_setting_set",
-        json!({"name": "Pack", "setting": "token", "value": "x"}),
-    );
-    assert!(!ok && said.contains("only the player"), "{said}");
-}
-
 /// A script is not written in a plugin's folder, where it would run as the
-/// plugin and read what it keeps secret.
+/// plugin.
 #[test]
 fn scripts_are_not_written_in_a_plugins_folder() {
     let (mut harness, door) = let_in("plugin-folder");
@@ -242,7 +229,7 @@ fn scripts_are_not_written_in_a_plugins_folder() {
         &mut harness,
         &door,
         "script_set",
-        json!({"path": "Pack/leak.luau", "code": "vars.leak = settings.token"}),
+        json!({"path": "Pack/mine.luau", "code": "echo(1)"}),
     );
     assert!(!ok && said.contains("plugin's folder"), "{said}");
 }

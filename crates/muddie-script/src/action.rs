@@ -280,7 +280,7 @@ pub enum Action {
     },
     /// What the scripts offer to do with the map has changed.
     MapActions,
-    /// A script set a setting of its plugin, a secret too: for the other
+    /// A script set a setting of its plugin: for the other
     /// sessions of the profile to take it, as they would the player's.
     SettingSet {
         group: String,

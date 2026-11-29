@@ -183,108 +183,13 @@ fn a_session_with_no_profile_keeps_its_choices_out_of_another() {
     std::fs::remove_dir_all(profiles.official_dir().parent().unwrap()).unwrap();
 }
 
-/// A secret is typed in the plugin's tab, its characters hidden; the
-/// plugin has it, the AI sees only that it is set, and cannot change it.
-#[test]
-fn a_secret_is_typed_by_the_player_alone() {
-    let profiles = temp("secret");
-    let script = r#"
-settings.define("token", {kind = "secret", label = "Token"})
-on("setting", "token", function(token) echo("token has " .. #token) end)
-"#;
-    let files = Files::from([
-        (
-            "plugin.toml".to_owned(),
-            b"name = \"Pack\"\ndefault_on = true\napi = 1\n".to_vec(),
-        ),
-        ("Pack.luau".to_owned(), script.as_bytes().to_vec()),
-    ]);
-    store::put(&profiles.official_dir(), "pack", &files).unwrap();
-    profiles.save("P", &Profile::default()).unwrap();
-    let mut harness = window(Some(profiles.clone()));
-    assert!(
-        harness
-            .state_mut()
-            .tab_mut()
-            .select_profile(Some("P".into()))
-    );
-    harness.state_mut().edit_profile("P");
-    harness
-        .state_mut()
-        .show_profile_tab(crate::app::ProfileTab::Plugins);
-    harness.run_steps(4);
-    harness
-        .get_by_role_and_label(egui::accesskit::Role::PasswordInput, "Token")
-        .focus();
-    harness.run_steps(1);
-    harness
-        .get_by_role_and_label(egui::accesskit::Role::PasswordInput, "Token")
-        .type_text("abcd");
-    harness.run_steps(1);
-    harness.key_press(egui::Key::Tab);
-    harness.run_steps(2);
-    let said = output_lines(harness.state_mut().tab_mut());
-    assert!(said.iter().any(|line| line == "token has 4"), "{said:?}");
-    let told = harness.state().tab().plugin_text("Pack").unwrap();
-    assert!(
-        told.contains("token: Token = set;") && !told.contains("abcd"),
-        "{told}"
-    );
-    let kept = std::fs::read_to_string(profiles.plugins_data_path("P")).unwrap();
-    assert!(!kept.contains("abcd"), "{kept}");
-    std::fs::remove_dir_all(profiles.official_dir().parent().unwrap()).unwrap();
-}
-
-/// A secret given in a session with no profile lasts while it does, the
-/// scripts run again too, and goes with it into a profile it is saved as.
-#[test]
-fn a_secret_lasts_the_session_and_goes_into_its_profile() {
-    let profiles = temp("secret-session");
-    let script = r#"
-settings.define("token", {kind = "secret", label = "Token"})
-echo("token=" .. settings.token)
-"#;
-    let files = Files::from([
-        (
-            "plugin.toml".to_owned(),
-            b"name = \"Pack\"\ndefault_on = true\napi = 1\n".to_vec(),
-        ),
-        ("Pack.luau".to_owned(), script.as_bytes().to_vec()),
-    ]);
-    store::put(&profiles.official_dir(), "pack", &files).unwrap();
-    let mut harness = window(Some(profiles.clone()));
-    harness.run_steps(2);
-    let tab = harness.state_mut().tab_mut();
-    tab.change_plugin_setting("Pack", "token", serde_json::json!("abc"))
-        .unwrap();
-    tab.restart_scripts();
-    assert!(
-        output_lines(tab).iter().any(|line| line == "token=abc"),
-        "{:?}",
-        output_lines(tab)
-    );
-    tab.save_as_profile("Q");
-    harness.run_steps(2);
-    let tab = harness.state_mut().tab_mut();
-    tab.restart_scripts();
-    let said = output_lines(tab);
-    assert_eq!(
-        said.iter()
-            .rfind(|line| line.starts_with("token="))
-            .map(String::as_str),
-        Some("token=abc"),
-        "{said:?}"
-    );
-    std::fs::remove_dir_all(profiles.official_dir().parent().unwrap()).unwrap();
-}
-
-/// What a plugin's script sets of its settings, a secret too, the other
-/// sessions of the profile take.
+/// What a plugin's script sets of its settings the other sessions of the
+/// profile take.
 #[test]
 fn what_a_script_sets_reaches_every_session_of_the_profile() {
     let profiles = temp("shared");
     let script = r#"
-settings.define("token", {kind = "secret", label = "Token"})
+settings.define("token", {kind = "text", default = "", label = "Token"})
 settings.define("mode", {kind = "choice", default = "a", label = "Mode",
     choices = {{value = "a", label = "A"}, {value = "b", label = "B"}}})
 on("emit", "pack:set", function() settings.token = "abc"; settings.mode = "b" end)

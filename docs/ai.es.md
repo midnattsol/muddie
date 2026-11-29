@@ -146,12 +146,11 @@ repositorio git y compartirlos.
   **IA**, deja fuera a quien tuviera la anterior; tu aplicación de IA no
   tiene que hacer nada, porque el ayudante la lee cada vez.
 - **Solo tú le das paso.** La IA no puede encenderse a sí misma, ni ver tus
-  contraseñas, que guarda el sistema, ni los secretos que te pide un plugin,
-  como un token: solo sabe si diste uno, y no puede cambiarlo.
-- **Nunca tus secretos en un script.** Muddie le dice a la IA, al empezar,
-  que nunca escriba una contraseña, un token o una clave en un script, una
-  regla, una variable o un plugin: un plugin que necesite una te la pide en
-  sus preferencias.
+  contraseñas, que guarda el sistema.
+- **Nunca tu contraseña en un script.** Muddie le dice a la IA, al empezar,
+  que nunca escriba una contraseña en un script, una regla, una variable o
+  un plugin: la contraseña de un perfil la guarda el sistema y la manda
+  Muddie.
 - **Los scripts se quedan en tu carpeta de scripts,** y el Luau que corre la
   IA está encerrado, como todos los scripts: no llega a tus archivos. Pero
   puede hacer lo que hace un script: mandar al juego, cambiar el mapa, poner

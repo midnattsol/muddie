@@ -3426,14 +3426,8 @@ msgstr "necesita el plugin {0}, que no está instalado"
 msgid "{0} Version {1}."
 msgstr "{0} Versión {1}."
 
-msgid "Set: type to change it"
-msgstr "Puesto: escribe para cambiarlo"
 
-msgid "Not set"
-msgstr "Sin poner"
 
-msgid "Forget"
-msgstr "Olvidar"
 
 #, python-brace-format
 msgid "it needs {0}, which cannot run: {1}"

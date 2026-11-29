@@ -72,7 +72,7 @@ impl Tab {
         }
         let file = self.script_path(path)?;
         // A plugin's folder is the plugin's: a script there would run as
-        // it, reading what it keeps secret.
+        // it, and be lost when the plugin is brought up to date.
         let first = path.trim().split('/').next().unwrap_or_default();
         if path.trim().contains('/')
             && self
@@ -140,22 +140,15 @@ impl Tab {
                     let (least, most, step) = setting.range.unwrap_or_default();
                     format!("a number from {least} to {most}, in steps of {step}")
                 }
-                "secret" => "a secret, which only the player types".to_owned(),
                 _ => "a text".to_owned(),
             };
             let about = match setting.about.is_empty() {
                 true => String::new(),
                 false => format!(" — {}", setting.about),
             };
-            // Of a secret, only whether it is set.
-            let value = match (setting.kind.as_str(), setting.value.as_bool()) {
-                ("secret", Some(true)) => "set".to_owned(),
-                ("secret", _) => "not set".to_owned(),
-                _ => setting.value.to_string(),
-            };
             lines.push(format!(
-                "{}: {} = {value}; may be {may}{about}",
-                setting.name, setting.label
+                "{}: {} = {}; may be {may}{about}",
+                setting.name, setting.label, setting.value
             ));
         }
         Ok(lines.join("\n"))

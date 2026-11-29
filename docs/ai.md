@@ -142,11 +142,10 @@ Muddie's settings, ready to put in a git repository and share.
   **Change the key**, on the **AI** page, leaves out whoever had the old
   one; your AI app needs nothing, as the helper reads it each time.
 - **You alone let it in.** The AI cannot switch itself on, nor see your
-  passwords, which the system keeps, nor the secrets a plugin asks you for,
-  such as a token: it only knows whether you gave one, and cannot change it.
-- **Never your secrets in a script.** Muddie tells the AI, as it starts,
-  never to write a password, token or key into a script, a rule, a variable
-  or a plugin: a plugin that needs one asks you for it in its settings.
+  passwords, which the system keeps.
+- **Never your password in a script.** Muddie tells the AI, as it starts,
+  never to write a password into a script, a rule, a variable or a plugin:
+  a profile's password is kept by the system, and sent by Muddie.
 - **Scripts stay in your scripts folder,** and Luau the AI runs is closed in,
   as every script is: it cannot reach your files. But it can do what a script
   does: send to the game, change the map, set your variables. Each time, you
