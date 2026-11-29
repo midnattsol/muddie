@@ -13,7 +13,7 @@ sounds = "https://raw.githubusercontent.com/DPrenC/ScriptsRL/905b41d66ec05b7663b
 api = 1
 
 # The oldest Muddie that can install this plugin.
-muddie = "0.7.3"
+muddie = "0.8.0"
 
 # Its own version, which each release puts here.
 version = "0.2.2"
