@@ -436,10 +436,15 @@ fn an_ai_sets_up_muddie_while_it_is_let() {
     assert!(ok, "{said}");
     let (ok, said) = call("shortcut_set", json!({"name": "palette", "keys": ["p"]}));
     assert!(!ok, "{said}");
-    // As on the Keys page: none another shortcut has.
+    // As on the Keys page: none another shortcut has, as the settings'.
+    let settings = if cfg!(target_os = "macos") {
+        "cmd+comma"
+    } else {
+        "ctrl+comma"
+    };
     let (ok, said) = call(
         "shortcut_set",
-        json!({"name": "palette", "keys": ["ctrl+comma"]}),
+        json!({"name": "palette", "keys": [settings]}),
     );
     assert!(!ok && said.contains("already used"), "{said}");
     // Rules, one at a time: added, changed, refused if unreadable, taken.

@@ -66,6 +66,8 @@ fn one_that_says_too_slowly_is_let_go() {
     let door = door("slow");
     let _listening = Listening::start(door.clone(), || {}).unwrap();
     let mut slow = TcpStream::connect(("127.0.0.1", port_of(&door))).unwrap();
+    // Before it is let go: a Mac refuses it on a socket closed.
+    slow.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
     let started = std::time::Instant::now();
     let mut answered = String::new();
     for byte in b"{\"key\": \"" {
@@ -74,7 +76,6 @@ fn one_that_says_too_slowly_is_let_go() {
         }
         std::thread::sleep(Duration::from_millis(300));
     }
-    slow.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
     let _ = BufReader::new(slow).read_line(&mut answered);
     assert!(answered.is_empty(), "{answered}");
     assert!(started.elapsed() < Duration::from_secs(5));
