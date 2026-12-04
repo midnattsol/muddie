@@ -18,7 +18,7 @@ pub fn field(ui: &mut Ui, label: &str, value: &mut String, hint: &str) -> Respon
 pub fn field_label(ui: &mut Ui, label: &str) -> Response {
     ui.label(
         RichText::new(label)
-            .font(theme::font(Weight::Regular, 12.0))
+            .font(theme::text::caption())
             .color(theme::current().text_dim),
     )
 }
@@ -225,12 +225,12 @@ fn tag_offered(ui: &mut Ui, tag: &str) -> Response {
     let add = ui.add(
         egui::Button::new(
             RichText::new(format!("+ {tag}"))
-                .font(theme::font(Weight::Regular, 12.0))
+                .font(theme::text::caption())
                 .color(theme.text_dim),
         )
         .fill(Color32::TRANSPARENT)
         .stroke(Stroke::new(1.0, theme.border))
-        .corner_radius(CornerRadius::same(255)),
+        .corner_radius(theme::tokens::corner(theme::tokens::RADIUS_PILL)),
     );
     let name = crate::i18n::trf("Add the tag {0}", &[tag]);
     (ui.ctx()).accesskit_node_builder(add.id, |node| node.set_label(name.clone()));
@@ -241,13 +241,13 @@ fn tag_offered(ui: &mut Ui, tag: &str) -> Response {
 fn tag_chip(ui: &mut Ui, tag: &str) -> Response {
     let colour = tag_colour(tag);
     let text = RichText::new(format!("{tag}  ×"))
-        .font(theme::font(Weight::Medium, 12.0))
+        .font(theme::text::caption_medium())
         .color(colour);
     let chip = ui.add(
         egui::Button::new(text)
             .fill(colour.gamma_multiply(0.14))
             .stroke(Stroke::NONE)
-            .corner_radius(CornerRadius::same(255)),
+            .corner_radius(theme::tokens::corner(theme::tokens::RADIUS_PILL)),
     );
     let name = crate::i18n::trf("Remove the tag {0}", &[tag]);
     (ui.ctx()).accesskit_node_builder(chip.id, |node| node.set_label(name.clone()));

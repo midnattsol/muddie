@@ -110,7 +110,7 @@ pub fn menu_separator(ui: &mut Ui) {
 /// A line of text in a menu that is not a choice: what the menu is about.
 pub fn menu_heading(ui: &mut Ui, text: &str) {
     let label = RichText::new(text)
-        .font(theme::font(Weight::Regular, 12.0))
+        .font(theme::text::caption())
         .color(theme::current().text_faint);
     Frame::new()
         .inner_margin(Margin::symmetric(10, 5))
@@ -189,8 +189,8 @@ pub(super) fn menu_row(
     shortcut: &str,
 ) -> Response {
     let theme = theme::current();
-    let font = theme::font(Weight::Regular, 13.5);
-    let small = theme::font(Weight::Regular, 12.0);
+    let font = theme::text::body();
+    let small = theme::text::caption();
     let (width, indent, tick) = menu_row_extent(
         ui,
         (checked.is_some(), glyph.is_some()),
@@ -207,8 +207,9 @@ pub(super) fn menu_row(
     });
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
+        let radius = theme::tokens::corner(theme::tokens::RADIUS_SM);
         if enabled && (response.hovered() || response.has_focus()) {
-            painter.rect_filled(rect, CornerRadius::same(6), theme.hover);
+            painter.rect_filled(rect, radius, theme.hover);
         }
         let colour = if enabled {
             theme.text
@@ -244,6 +245,9 @@ pub(super) fn menu_row(
         }
         if checked == Some(true) {
             paint_tick(painter, rect, &theme);
+        }
+        if enabled && response.has_focus() {
+            paint_focus_ring(painter, rect, radius);
         }
     }
     response

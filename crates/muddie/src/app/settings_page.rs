@@ -178,27 +178,9 @@ fn appearance_settings(ui: &mut Ui, settings: &mut Settings) {
 
 /// The theme, among those there are.
 fn theme_choice(ui: &mut Ui, chosen: &mut ThemeName) -> egui::Response {
-    let name = |theme: ThemeName| match theme {
-        ThemeName::Dark => tr("Dark"),
-        ThemeName::Graphite => tr("Graphite"),
-        ThemeName::Mocha => "Mocha",
-        ThemeName::Dusk => tr("Dusk"),
-        ThemeName::TokyoNight => "Tokyo Night",
-        ThemeName::Nord => "Nord",
-        ThemeName::Light => tr("Light"),
-        ThemeName::Contrast => tr("High contrast"),
-    };
-    let themes = [
-        ThemeName::Dark,
-        ThemeName::Graphite,
-        ThemeName::Mocha,
-        ThemeName::Dusk,
-        ThemeName::TokyoNight,
-        ThemeName::Nord,
-        ThemeName::Light,
-        ThemeName::Contrast,
-    ];
-    pick(ui, "theme", chosen, themes, |theme| name(theme).to_owned())
+    pick(ui, "theme", chosen, ThemeName::ALL, |theme| {
+        theme.label().to_owned()
+    })
 }
 
 /// The colours of the MUD's text, whatever the theme.
@@ -261,9 +243,8 @@ fn font_choice(ui: &mut Ui, settings: &mut Settings) -> egui::Response {
 /// What the output will look like.
 fn sample(ui: &mut Ui) {
     let sample = "\x1b[1;32mPlaza Mayor\x1b[0m\nUna plaza amplia con una fuente. Al norte, la \x1b[33mtorre\x1b[0m.\n\x1b[36mSalidas: norte, este, sur\x1b[0m  0O 1lI {}[] <=>\n\x1b[31mrojo \x1b[32mverde \x1b[33mamarillo \x1b[34mazul \x1b[35mmagenta \x1b[36mcian \x1b[37mblanco \x1b[1;30mgris\x1b[0m\n\x1b[1;31mrojo \x1b[1;32mverde \x1b[1;33mamarillo \x1b[1;34mazul \x1b[1;35mmagenta \x1b[1;36mcian \x1b[1;37mblanco\x1b[0m";
-    let well = egui::Frame::new()
-        .fill(theme::current().background)
-        .corner_radius(CornerRadius::same(12))
+    let well = theme::frame::inset(theme::current().background)
+        .corner_radius(CornerRadius::same(theme::tokens::RADIUS_LG))
         .inner_margin(egui::Margin::symmetric(14, 10));
     well.show(ui, |ui| {
         ui.set_width(ui.available_width());
@@ -334,7 +315,7 @@ fn text_settings(ui: &mut Ui, settings: &mut Settings) {
 /// right, as wide as any field with its two words.
 fn speed_control(ui: &mut Ui, rate: &mut i32) -> egui::Response {
     let theme = theme::current();
-    let font = theme::font(Weight::Regular, 12.0);
+    let font = theme::text::caption();
     // The words are for the eye: the slider says how fast it is.
     let word = |ui: &mut Ui, text: &str| {
         let shown = ui.label(RichText::new(text).font(font.clone()).color(theme.text_dim));

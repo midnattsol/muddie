@@ -200,16 +200,16 @@ fn push<'a>(tokens: &mut Vec<(Kind, &'a str)>, kind: Kind, text: &'a str) {
 fn colour(kind: Kind, theme: &Theme) -> Color32 {
     match kind {
         Kind::Plain => theme.text,
-        Kind::Bracket => theme.terminal[4],
-        Kind::Escape => theme.terminal[6],
-        Kind::Anchor => theme.terminal[5],
-        Kind::Repeat => theme.terminal[3],
-        Kind::Placeholder => theme.terminal[4],
-        Kind::Separator => theme.text_faint,
-        Kind::Text => theme.terminal[2],
-        Kind::Number => theme.terminal[3],
-        Kind::Constant => theme.terminal[5],
-        Kind::Key => theme.terminal[4],
+        Kind::Bracket => theme.syntax.call,
+        Kind::Escape => theme.syntax.escape,
+        Kind::Anchor => theme.syntax.keyword,
+        Kind::Repeat => theme.syntax.number,
+        Kind::Placeholder => theme.syntax.call,
+        Kind::Separator => theme.syntax.comment,
+        Kind::Text => theme.syntax.string,
+        Kind::Number => theme.syntax.number,
+        Kind::Constant => theme.syntax.constant,
+        Kind::Key => theme.syntax.call,
     }
 }
 

@@ -84,7 +84,8 @@ pub fn right_last<S>(
     );
     let room = room.clamp(0.0, row.width());
     let gap = ui.spacing().item_spacing.x;
-    let start = egui::Rect::from_min_max(row.min, egui::pos2(row.max.x - room - gap, row.max.y));
+    let start_max_x = (row.max.x - room - gap).max(row.min.x);
+    let start = egui::Rect::from_min_max(row.min, egui::pos2(start_max_x, row.max.y));
     let layout = egui::Layout::left_to_right(egui::Align::Center);
     // What is at the left goes on to another line rather than widen the row.
     let wrapping = layout.with_main_wrap(true);
@@ -138,7 +139,9 @@ pub fn focus_until_there(ui: &Ui, key: egui::Id, response: &Response, now: bool)
     }
     if ui.data(|data| data.get_temp::<bool>(key)).unwrap_or(false) {
         match response.has_focus() {
-            true => ui.data_mut(|data| data.remove::<bool>(key)),
+            true => ui.data_mut(|data| {
+                data.remove_temp::<bool>(key);
+            }),
             false => response.request_focus(),
         }
     }

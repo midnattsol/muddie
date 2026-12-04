@@ -15,26 +15,30 @@ pub fn profile_card(ui: &mut Ui, width: f32, name: &str, place: &str) -> Respons
         let lift = ui.ctx().animate_bool_with_time(response.id, hovered, 0.12);
         let hue = profile_hue(name);
         let painter = ui.painter();
+        let radius = theme::tokens::corner(theme::tokens::RADIUS_XL);
         let fill = theme::mix(theme.raised, theme.hover, lift);
-        painter.rect_filled(rect, CornerRadius::same(14), fill);
+        painter.rect_filled(rect, radius, fill);
         let edge = theme::mix(theme.border, hue, lift * 0.7);
         painter.rect_stroke(
             rect,
-            CornerRadius::same(14),
+            radius,
             Stroke::new(1.0, edge),
             egui::StrokeKind::Inside,
         );
         let tile =
             egui::Rect::from_center_size(rect.left_center() + vec2(35.0, 0.0), Vec2::splat(40.0));
         initial_tile(painter, tile, name, fill);
-        let painter = painter.with_clip_rect(rect.shrink2(vec2(12.0, 0.0)));
+        let clip_painter = painter.with_clip_rect(rect.shrink2(vec2(12.0, 0.0)));
         two_lines(
-            &painter,
+            &clip_painter,
             rect.left() + 68.0,
             rect.center().y,
             (name, 14.5),
             (place, 12.5),
         );
+        if response.has_focus() {
+            paint_focus_ring(painter, rect, radius);
+        }
     }
     response
 }
@@ -60,7 +64,8 @@ pub fn profile_row(ui: &mut Ui, selected: bool, name: &str, place: &str, in_use:
         (false, false) => Color32::TRANSPARENT,
     };
     let painter = ui.painter();
-    painter.rect_filled(rect, CornerRadius::same(8), fill);
+    let radius = theme::tokens::corner(theme::tokens::RADIUS_MD);
+    painter.rect_filled(rect, radius, fill);
     let tile =
         egui::Rect::from_center_size(rect.left_center() + vec2(24.0, 0.0), Vec2::splat(32.0));
     initial_tile(
@@ -79,6 +84,9 @@ pub fn profile_row(ui: &mut Ui, selected: bool, name: &str, place: &str, in_use:
     );
     if in_use {
         painter.circle_filled(rect.right_center() - vec2(14.0, 0.0), 3.5, theme.accent);
+    }
+    if response.has_focus() {
+        paint_focus_ring(painter, rect, radius);
     }
     response
 }
@@ -101,9 +109,9 @@ pub fn initial_tile(painter: &egui::Painter, tile: egui::Rect, name: &str, groun
 
 /// The colour of a profile: the same name always gets the same one.
 fn profile_hue(name: &str) -> Color32 {
-    let hues = [12, 10, 11, 13, 14, 9];
     let sum: usize = name.bytes().map(usize::from).sum();
-    theme::current().terminal[hues[sum % hues.len()]]
+    let palette = theme::current().categorical;
+    palette[sum % palette.len()]
 }
 
 /// A name, and a line about it under it, starting at `left` and centred

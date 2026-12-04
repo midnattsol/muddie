@@ -27,11 +27,14 @@ pub fn folder_name_field(
         egui::pos2(left, line.center().y - 12.0),
         egui::pos2(line.right() - 70.0, line.center().y + 12.0),
     );
-    ui.painter()
-        .rect_filled(place, CornerRadius::same(6), theme.surface);
+    ui.painter().rect_filled(
+        place,
+        theme::tokens::corner(theme::tokens::RADIUS_SM),
+        theme.surface,
+    );
     // As much room above the text as under it: the text on the line's
     // middle, where the name was.
-    let font = theme::font(Weight::Medium, 13.0);
+    let font = theme::text::label();
     let tall = ui.fonts_mut(|fonts| fonts.row_height(&font));
     // Inside the frame: a field without one keeps no margin of its own.
     let text = egui::Rect::from_center_size(place.center(), vec2(place.width() - 14.0, tall));
@@ -48,7 +51,7 @@ pub fn folder_name_field(
     let edge = if wrong { theme.danger } else { theme.accent };
     ui.painter().rect_stroke(
         place,
-        CornerRadius::same(6),
+        theme::tokens::corner(theme::tokens::RADIUS_SM),
         Stroke::new(1.0, edge),
         egui::StrokeKind::Inside,
     );
@@ -102,6 +105,13 @@ impl FolderRow<'_> {
         }
         let body = indented(ui, rect, self.depth);
         line_backdrop(ui, body, self.selected, response.hovered());
+        if response.has_focus() {
+            paint_focus_ring(
+                ui.painter(),
+                body,
+                theme::tokens::corner(theme::tokens::RADIUS_MD),
+            );
+        }
         let fade = if self.active { 1.0 } else { 0.45 };
         let ink = theme.text_dim.gamma_multiply(fade);
         let stroke = Stroke::new(1.4, ink);

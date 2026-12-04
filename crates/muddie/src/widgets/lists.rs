@@ -38,29 +38,33 @@ pub fn nav_item(ui: &mut Ui, selected: bool, text: &str, count: Option<usize>) -
             (false, true) => theme.raised.gamma_multiply(0.6),
             (false, false) => Color32::TRANSPARENT,
         };
+        let radius = theme::tokens::corner(theme::tokens::RADIUS_SM);
         let painter = ui.painter();
-        painter.rect_filled(rect, CornerRadius::same(7), fill);
+        painter.rect_filled(rect, radius, fill);
         let colour = if selected { theme.text } else { theme.text_dim };
-        let weight = if selected {
-            Weight::Medium
+        let font = if selected {
+            theme::text::body_medium()
         } else {
-            Weight::Regular
+            theme::text::body()
         };
         painter.text(
-            rect.left_center() + vec2(12.0, 0.0),
+            rect.left_center() + vec2(theme::tokens::SPACE_LG, 0.0),
             egui::Align2::LEFT_CENTER,
             text,
-            theme::font(weight, 13.5),
+            font,
             colour,
         );
         if let Some(count) = count.filter(|count| *count > 0) {
             painter.text(
-                rect.right_center() - vec2(12.0, 0.0),
+                rect.right_center() - vec2(theme::tokens::SPACE_LG, 0.0),
                 egui::Align2::RIGHT_CENTER,
                 count.to_string(),
-                theme::font(Weight::Regular, 12.0),
+                theme::text::caption(),
                 theme.text_faint,
             );
+        }
+        if response.has_focus() {
+            paint_focus_ring(painter, rect, radius);
         }
     }
     response
@@ -167,7 +171,7 @@ pub const LINE_GAP: f32 = 4.0;
 /// never alike, and nothing more where it is chosen.
 pub(super) fn line_backdrop(ui: &Ui, body: egui::Rect, selected: bool, hovered: bool) {
     let theme = theme::current();
-    let round = CornerRadius::same(8);
+    let round = theme::tokens::corner(theme::tokens::RADIUS_MD);
     if selected {
         ui.painter()
             .rect_filled(body, round, theme.accent.gamma_multiply(0.2));
@@ -187,7 +191,7 @@ pub(super) fn line_backdrop(ui: &Ui, body: egui::Rect, selected: bool, hovered: 
 /// dragged would go, or what a menu open acts on. Unlike the line chosen.
 pub fn target_ring(ui: &Ui, rect: egui::Rect) {
     let ring = Stroke::new(1.5, theme::current().accent);
-    let round = CornerRadius::same(8);
+    let round = theme::tokens::corner(theme::tokens::RADIUS_MD);
     ui.painter()
         .rect_stroke(rect.shrink(1.0), round, ring, egui::StrokeKind::Inside);
 }
@@ -304,6 +308,13 @@ impl ListRow<'_> {
         }
         let body = indented(ui, rect, self.depth);
         line_backdrop(ui, body, self.selected, response.hovered());
+        if response.has_focus() {
+            paint_focus_ring(
+                ui.painter(),
+                body,
+                theme::tokens::corner(theme::tokens::RADIUS_MD),
+            );
+        }
         let fade = if self.active { 1.0 } else { 0.45 };
         let painter = ui.painter().with_clip_rect(body.shrink2(vec2(8.0, 0.0)));
         let left = body.left() + 12.0;
@@ -381,15 +392,8 @@ pub fn tag_colour(tag: &str) -> Color32 {
     use std::hash::{Hash, Hasher};
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     crate::rules::tag_key(tag).hash(&mut hasher);
-    let terminal = theme::current().terminal;
-    [
-        terminal[4],
-        terminal[5],
-        terminal[6],
-        terminal[2],
-        terminal[3],
-        terminal[1],
-    ][(hasher.finish() % 6) as usize]
+    let palette = theme::current().categorical;
+    palette[(hasher.finish() as usize) % palette.len()]
 }
 
 pub fn tag_pill(
@@ -401,14 +405,14 @@ pub fn tag_pill(
     let colour = tag_colour(tag);
     let galley = painter.layout_no_wrap(
         tag.to_owned(),
-        theme::font(Weight::Medium, 11.0),
+        theme::text::micro(),
         colour.gamma_multiply(fade),
     );
     let size = galley.size() + vec2(12.0, 4.0);
     let pill = egui::Rect::from_min_size(left_centre - vec2(0.0, size.y / 2.0), size);
     painter.rect_filled(
         pill,
-        CornerRadius::same(255),
+        theme::tokens::corner(theme::tokens::RADIUS_PILL),
         colour.gamma_multiply(0.14 * fade),
     );
     painter.galley(pill.min + vec2(6.0, 2.0), galley, colour);

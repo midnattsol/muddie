@@ -40,12 +40,17 @@ impl App {
         // Gone when its time is up, even with nothing else moving.
         ctx.request_repaint_after(std::time::Duration::from_millis(500));
         let (mut answer, mut upgrading) = (None, None);
+        let width =
+            380.0_f32.min((ctx.content_rect().width() - 2.0 * theme::tokens::SPACE_XL).max(160.0));
         egui::Area::new(egui::Id::unique("toasts"))
             .order(egui::Order::Foreground)
             // Above the command line and the bar under it, clear of both.
-            .anchor(egui::Align2::RIGHT_BOTTOM, egui::vec2(-16.0, -104.0))
+            .anchor(
+                egui::Align2::RIGHT_BOTTOM,
+                egui::vec2(-theme::tokens::SPACE_XL, -104.0),
+            )
             .show(ctx, |ui| {
-                ui.set_width(380.0);
+                ui.set_width(width);
                 ui.spacing_mut().item_spacing.y = size::GAP_S;
                 for (text, problem) in &fresh {
                     widgets::toast(ui, text, *problem, None);

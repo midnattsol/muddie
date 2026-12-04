@@ -7,7 +7,7 @@ use super::*;
 /// and not spelt out.
 pub fn caption(ui: &mut Ui, text: &str) {
     let label = RichText::new(text.to_uppercase())
-        .font(theme::font(Weight::Medium, 11.0))
+        .font(theme::text::micro())
         .color(theme::current().text_faint)
         .extra_letter_spacing(0.6);
     let shown = ui.label(label);
@@ -61,8 +61,11 @@ pub fn badge(ui: &mut Ui, text: &str, strong: bool) {
             .layout_no_wrap(text.to_owned(), theme::font(Weight::Medium, 11.5), colour);
     let (rect, said) = ui.allocate_exact_size(galley.size() + vec2(16.0, 6.0), Sense::hover());
     said.widget_info(|| WidgetInfo::labeled(Role::Label, true, text));
-    ui.painter()
-        .rect_filled(rect, CornerRadius::same(u8::MAX), fill);
+    ui.painter().rect_filled(
+        rect,
+        theme::tokens::corner(theme::tokens::RADIUS_PILL),
+        fill,
+    );
     ui.painter()
         .galley(rect.center() - galley.size() / 2.0, galley, colour);
 }
@@ -90,15 +93,7 @@ pub fn card<R>(
         .accessibility_role(Role::Group)
         .accessibility_label(title);
     ui.scope_builder(builder, |ui| {
-        Frame::new()
-            .fill(theme.field)
-            .corner_radius(CornerRadius::same(12))
-            .inner_margin(Margin {
-                left: 16,
-                right: 16,
-                top: 12,
-                bottom: 14,
-            })
+        theme::frame::card(&theme)
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 theme::field_look(ui.visuals_mut(), theme.surface, &theme);
@@ -112,14 +107,14 @@ pub fn card<R>(
                             super::glyph(ui, glyph, 13.0, theme.accent);
                         }
                         let heading = RichText::new(title)
-                            .font(theme::font(Weight::Semibold, 13.5))
+                            .font(theme::text::body_semibold())
                             .color(theme.text);
                         let shown = ui.add(egui::Label::new(heading).selectable(false));
                         heading_role(ui, &shown, title);
                     },
                     |_, ui| right(ui),
                 );
-                ui.add_space(8.0);
+                ui.add_space(theme::tokens::SPACE_MD);
                 body(ui)
             })
             .inner
@@ -131,9 +126,7 @@ pub fn card<R>(
 /// form, with a hairline between rows. See [`setting_row`].
 pub fn group<R>(ui: &mut Ui, add_rows: impl FnOnce(&mut Ui) -> R) -> R {
     let theme = theme::current();
-    Frame::new()
-        .fill(theme.field)
-        .corner_radius(CornerRadius::same(12))
+    theme::frame::card(&theme)
         .inner_margin(Margin::symmetric(16, 0))
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
@@ -197,10 +190,7 @@ const CONTROL_SHARE: f32 = 0.6;
 /// bar, a script's file, a key being recorded. All are rounded alike; those
 /// that need a margin or an edge of their own say so over it.
 pub fn inset(fill: Color32) -> Frame {
-    Frame::new()
-        .fill(fill)
-        .corner_radius(CornerRadius::same(10))
-        .inner_margin(Margin::symmetric(12, 8))
+    theme::frame::inset(fill)
 }
 
 /// The words and the control of a row, with no hairline above. How tall
@@ -326,30 +316,18 @@ pub fn toast(
     actions: Option<&mut dyn FnMut(&mut Ui)>,
 ) -> Response {
     let theme = theme::current();
-    let edge = if problem { theme.danger } else { theme.border };
-    let shown = Frame::new()
-        .fill(theme.raised)
-        .stroke(Stroke::new(1.0, edge))
-        .corner_radius(CornerRadius::same(10))
-        .inner_margin(Margin::symmetric(14, 10))
-        .shadow(egui::epaint::Shadow {
-            offset: [0, 4],
-            blur: 16,
-            spread: 0,
-            color: Color32::from_black_alpha(60),
-        })
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            let colour = if problem { theme.danger } else { theme.text };
-            ui.add(egui::Label::new(RichText::new(text).color(colour)).wrap());
-            if let Some(actions) = actions {
-                ui.add_space(6.0);
-                // A row of buttons as tall as they are, not as all the room
-                // left under it.
-                let row = vec2(ui.available_width(), crate::theme::size::CONTROL);
-                ui.allocate_ui_with_layout(row, Layout::right_to_left(Align::Center), actions);
-            }
-        });
+    let shown = theme::frame::toast(&theme, problem).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        let colour = if problem { theme.danger } else { theme.text };
+        ui.add(egui::Label::new(RichText::new(text).color(colour)).wrap());
+        if let Some(actions) = actions {
+            ui.add_space(theme::tokens::SPACE_SM);
+            // A row of buttons as tall as they are, not as all the room
+            // left under it.
+            let row = vec2(ui.available_width(), crate::theme::size::CONTROL);
+            ui.allocate_ui_with_layout(row, Layout::right_to_left(Align::Center), actions);
+        }
+    });
     shown.response
 }
 

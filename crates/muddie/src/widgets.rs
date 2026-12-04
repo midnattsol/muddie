@@ -44,6 +44,25 @@ pub use tips::*;
 pub use toggles::*;
 pub use unreached::*;
 
+/// Paints the unified keyboard focus ring around a custom interactive widget:
+/// a 2px stroke in `theme.focus_ring`, drawn outside the rect with a 2px offset.
+pub fn paint_focus_ring(painter: &egui::Painter, rect: egui::Rect, radius: CornerRadius) {
+    let theme = theme::current();
+    let expand = theme::tokens::FOCUS_RING_OFFSET;
+    let ring_radius = CornerRadius {
+        nw: radius.nw.saturating_add(expand as u8),
+        ne: radius.ne.saturating_add(expand as u8),
+        sw: radius.sw.saturating_add(expand as u8),
+        se: radius.se.saturating_add(expand as u8),
+    };
+    painter.rect_stroke(
+        rect.expand(expand),
+        ring_radius,
+        Stroke::new(theme::tokens::FOCUS_RING_WIDTH, theme.focus_ring),
+        egui::StrokeKind::Outside,
+    );
+}
+
 #[cfg(test)]
 mod tests {
     /// A long script is coloured and laid out once, and kept while it is
@@ -143,6 +162,208 @@ mod tests {
             found.is_empty(),
             "use the controls of widgets.rs:\n{}",
             found.join("\n")
+        );
+    }
+
+    /// All modal dialogs must go through `widgets::dialog` or
+    /// `widgets::scrollable_dialog` so backdrop, focus entry/restoration,
+    /// width clamping, and framing stay consistent.
+    #[test]
+    fn modals_are_made_only_in_widgets_dialog() {
+        let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut files = vec![];
+        let mut folders = vec![source];
+        while let Some(folder) = folders.pop() {
+            for entry in std::fs::read_dir(folder).unwrap().flatten() {
+                let path = entry.path();
+                if path.ends_with("widgets/dialog.rs") || path.ends_with("widgets.rs") {
+                    continue;
+                }
+                if path.is_dir() {
+                    folders.push(path);
+                } else if path.extension().is_some_and(|kind| kind == "rs") {
+                    files.push(path);
+                }
+            }
+        }
+        let mut found = vec![];
+        for path in files {
+            let text = std::fs::read_to_string(&path).unwrap();
+            for (number, line) in text.lines().enumerate() {
+                if line.contains("egui::Modal") || line.contains("Modal::new(") {
+                    found.push(format!(
+                        "{}:{}: {}",
+                        path.display(),
+                        number + 1,
+                        line.trim()
+                    ));
+                }
+            }
+        }
+        assert!(
+            found.is_empty(),
+            "use widgets::dialog or widgets::scrollable_dialog:\n{}",
+            found.join("\n")
+        );
+    }
+
+    /// `widgets/` is a lower UI layer and must never depend on `crate::panels`.
+    #[test]
+    fn widgets_never_depend_on_panels() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/widgets");
+        let mut found = vec![];
+        for entry in std::fs::read_dir(dir).unwrap().flatten() {
+            let path = entry.path();
+            if path.extension().is_some_and(|kind| kind == "rs") {
+                let text = std::fs::read_to_string(&path).unwrap();
+                for (number, line) in text.lines().enumerate() {
+                    if line.contains("crate::panels") {
+                        found.push(format!(
+                            "{}:{}: {}",
+                            path.display(),
+                            number + 1,
+                            line.trim()
+                        ));
+                    }
+                }
+            }
+        }
+        assert!(
+            found.is_empty(),
+            "widgets/ must not import or call crate::panels:\n{}",
+            found.join("\n")
+        );
+    }
+
+    /// `dialog` clamps width safely even on tiny viewports, moves keyboard
+    /// focus into itself on open, and restores focus to the trigger on close.
+    #[test]
+    fn dialog_clamps_width_and_restores_focus_on_close() {
+        let ctx = eframe::egui::Context::default();
+        let trigger_id = eframe::egui::Id::unique("dialog trigger");
+        let mut measured_width = 0.0_f32;
+
+        // Frame 1: focus the trigger button, simulate keyboard use.
+        let mut input = eframe::egui::RawInput {
+            screen_rect: Some(eframe::egui::Rect::from_min_size(
+                eframe::egui::Pos2::ZERO,
+                eframe::egui::vec2(200.0, 200.0),
+            )),
+            ..Default::default()
+        };
+        input.events.push(eframe::egui::Event::Key {
+            key: eframe::egui::Key::Tab,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: eframe::egui::Modifiers::NONE,
+        });
+        let mut out = ctx.run_ui(input, |ui| {
+            super::note_input(ui.ctx());
+            let (_, resp) =
+                ui.allocate_exact_size(eframe::egui::vec2(80.0, 30.0), super::Sense::click());
+            let trigger = ui.interact(resp.rect, trigger_id, super::Sense::click());
+            trigger.request_focus();
+        });
+        out.textures_delta.clear();
+        assert_eq!(ctx.memory(|m| m.focused()), Some(trigger_id));
+
+        // Frame 2: open dialog on a tiny 200px viewport -> width clamped to 240.0, focus moves in.
+        let mut open = true;
+        let tiny = eframe::egui::RawInput {
+            screen_rect: Some(eframe::egui::Rect::from_min_size(
+                eframe::egui::Pos2::ZERO,
+                eframe::egui::vec2(200.0, 200.0),
+            )),
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(tiny, |ui| {
+            super::dialog(ui.ctx(), "test modal", "Test", &mut open, 600.0, |ui| {
+                measured_width = ui.available_width();
+            });
+        });
+        out.textures_delta.clear();
+        assert!(
+            measured_width >= 240.0,
+            "dialog width should clamp to >= 240.0, got {measured_width}"
+        );
+        assert_ne!(
+            ctx.memory(|m| m.focused()),
+            Some(trigger_id),
+            "focus should move into the dialog on open"
+        );
+
+        // Frame 3: close dialog -> focus is restored to trigger_id.
+        open = false;
+        let mut out = ctx.run_ui(Default::default(), |ui| {
+            let (_, resp) =
+                ui.allocate_exact_size(eframe::egui::vec2(80.0, 30.0), super::Sense::click());
+            let _ = ui.interact(resp.rect, trigger_id, super::Sense::click());
+            super::dialog(ui.ctx(), "test modal", "Test", &mut open, 600.0, |_| {});
+        });
+        out.textures_delta.clear();
+        assert_eq!(
+            ctx.memory(|m| m.focused()),
+            Some(trigger_id),
+            "focus should be restored to trigger on dialog close"
+        );
+    }
+
+    /// `right_last` never produces an inverted rect even when the row is narrower
+    /// than the right-side widget plus spacing.
+    #[test]
+    fn right_last_clamps_narrow_rows_without_inverting() {
+        let ctx = eframe::egui::Context::default();
+        let id = eframe::egui::Id::unique("narrow right_last");
+        let mut left_width = -1.0_f32;
+        for _ in 0..3 {
+            let mut out = ctx.run_ui(Default::default(), |ui| {
+                ui.set_max_width(40.0);
+                super::right_last(
+                    ui,
+                    id,
+                    &mut left_width,
+                    |w, ui| {
+                        *w = ui.max_rect().width();
+                    },
+                    |_, ui| {
+                        let _ = ui.allocate_exact_size(
+                            eframe::egui::vec2(120.0, 20.0),
+                            super::Sense::hover(),
+                        );
+                    },
+                );
+            });
+            out.textures_delta.clear();
+        }
+        assert!(left_width >= 0.0, "left rect must not invert: {left_width}");
+    }
+
+    /// `code_editor` error line carries an assertive AccessKit live region.
+    #[test]
+    fn code_mistake_line_has_assertive_live_region() {
+        use egui_kittest::Harness;
+        use egui_kittest::kittest::{NodeT, Queryable};
+
+        let mut source = String::from("local x =");
+        let mistake = (1usize, String::from("unexpected eof"));
+        let mut harness = Harness::new_ui(move |ui| {
+            super::code_editor(
+                ui,
+                "Script",
+                &mut source,
+                "",
+                super::Language::Luau,
+                super::CodeHeight::Auto { fewest: 3, most: 6 },
+                Some(&mistake),
+            );
+        });
+        harness.step();
+        harness.step();
+        let node = harness.get_by_label("Line 1: unexpected eof");
+        assert_eq!(
+            node.accesskit_node().live(),
+            eframe::egui::accesskit::Live::Assertive
         );
     }
 }

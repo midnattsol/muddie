@@ -47,22 +47,22 @@ pub enum Edge {
 pub fn icon_button(ui: &mut Ui, icon: Icon, label: &str, on: bool) -> Response {
     let theme = theme::current();
     let sense = press_sense(ui);
-    let (rect, response) = ui.allocate_exact_size(Vec2::splat(28.0), sense);
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(theme::size::ICON_BUTTON), sense);
     // `on` only marks it: a button, not a switch.
     response.widget_info(|| WidgetInfo::labeled(Role::Button, ui.is_enabled(), label));
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
+        let radius = theme::tokens::corner(theme::tokens::RADIUS_SM);
         let hovered = response.hovered() || response.has_focus();
         if on {
-            painter.rect_filled(
-                rect,
-                CornerRadius::same(7),
-                theme.accent.gamma_multiply(0.2),
-            );
+            painter.rect_filled(rect, radius, theme.accent.gamma_multiply(0.2));
         } else if hovered {
-            painter.rect_filled(rect, CornerRadius::same(7), theme.hover);
+            painter.rect_filled(rect, radius, theme.hover);
         }
         draw_icon(painter, icon, rect.center(), icon_colour(icon, on, hovered));
+        if response.has_focus() {
+            paint_focus_ring(painter, rect, radius);
+        }
     }
     name_tip(response, label)
 }

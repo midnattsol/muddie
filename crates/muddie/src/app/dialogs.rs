@@ -68,21 +68,21 @@ fn show_shortcut_groups(ui: &mut Ui, theme: &theme::Theme) {
                 for (keys, action) in &rows {
                     ui.label(
                         RichText::new(keys.as_str())
-                            .font(theme::font(Weight::Medium, 13.0))
+                            .font(theme::text::label())
                             .color(theme.text),
                     );
                     ui.label(RichText::new(*action).color(theme.text_dim));
                     ui.end_row();
                 }
             });
-        ui.add_space(8.0);
+        ui.add_space(theme::tokens::SPACE_MD);
     }
 }
 
 impl App {
     pub(super) fn shortcuts_window(&mut self, ctx: &egui::Context) {
         let theme = theme::current();
-        widgets::dialog(
+        widgets::scrollable_dialog(
             ctx,
             "keyboard shortcuts",
             tr("Keyboard shortcuts"),
@@ -106,12 +106,12 @@ impl App {
                 widgets::logo(ui, 80.0);
                 ui.label(
                     RichText::new("Muddie")
-                        .font(theme::font(Weight::Semibold, 26.0))
+                        .font(theme::text::display())
                         .color(theme.text),
                 );
                 let version = trf("Version {0}", &[env!("CARGO_PKG_VERSION")]);
                 ui.label(RichText::new(version).color(theme.text_dim));
-                ui.add_space(6.0);
+                ui.add_space(theme::tokens::SPACE_SM);
                 ui.label(
                     RichText::new(tr("A modern, accessible MUD client.")).color(theme.text_dim),
                 );

@@ -47,11 +47,11 @@ fn code_body(
     mistake: Option<&(usize, String)>,
 ) -> Response {
     let theme = theme::current();
-    let font = egui::FontId::monospace(13.0);
+    let font = theme::text::code();
     let line = code_line(ui);
     let lines = value.split('\n').count();
     // Room for the numbers of as many lines as there are, or will fit.
-    let digit = ui.fonts_mut(|fonts| fonts.glyph_width(&egui::FontId::monospace(11.5), '0'));
+    let digit = ui.fonts_mut(|fonts| fonts.glyph_width(&theme::text::code_small(), '0'));
     let gutter = (lines + 1).to_string().len().max(2) as f32 * digit + 26.0;
     let id = ui.make_persistent_id(("code editor", label));
     let mut coloured = |ui: &Ui, text: &dyn egui::TextBuffer, wrap_width: f32| {
@@ -228,18 +228,21 @@ const TALLEST: usize = 60;
 
 /// How tall a line of code is.
 fn code_line(ui: &Ui) -> f32 {
-    ui.fonts_mut(|fonts| fonts.row_height(&egui::FontId::monospace(13.0)))
+    ui.fonts_mut(|fonts| fonts.row_height(&theme::text::code()))
 }
 
 /// Under an editor of code, what keeps its code from running, by its line.
 fn mistake_line(ui: &mut Ui, mistake: Option<&(usize, String)>) {
     if let Some((line, message)) = mistake {
         let text = format!("{} {line}: {message}", crate::i18n::tr("Line"));
-        ui.label(
+        let shown = ui.label(
             RichText::new(text)
-                .font(theme::font(Weight::Regular, 12.0))
+                .font(theme::text::caption())
                 .color(theme::current().danger),
         );
+        ui.ctx().accesskit_node_builder(shown.id, |node| {
+            node.set_live(egui::accesskit::Live::Assertive);
+        });
     }
 }
 
@@ -413,7 +416,7 @@ fn line_numbers(
     mistake: Option<&(usize, String)>,
 ) {
     let theme = theme::current();
-    let small = egui::FontId::monospace(11.5);
+    let small = theme::text::code_small();
     let rect = output.response.rect;
     let painter = ui.painter().with_clip_rect(rect);
     let edge = rect.left() + gutter - 12.0;

@@ -1,23 +1,36 @@
 //! The look of the interface: colours, type and spacing for each theme.
 //!
-//! The interface is set in Inter and the output in JetBrains Mono, both
-//! built in so that it looks the same everywhere.
+//! The interface is set in Inter and the output defaults to MesloLGS NF
+//! (with JetBrains Mono also built in), so that it looks the same everywhere.
 
-use std::sync::RwLock;
+use std::sync::{LazyLock, RwLock};
 
 use eframe::egui::{
-    self, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Margin, Shadow,
-    Stroke, TextStyle, Vec2,
+    self, Color32, FontData, FontDefinitions, FontFamily, FontId, Margin, Stroke, TextStyle, Vec2,
 };
 
 use crate::settings::{Settings, ThemeName};
 
 mod fonts;
 mod palettes;
+pub mod tokens;
 
 use fonts::install_fonts;
 pub use fonts::{BUNDLED_FONTS, DEFAULT_FONT, bundled_font, installed_fonts};
 use palettes::*;
+pub use tokens::{frame, text};
+
+/// Syntax highlighting colours shared by Luau, regex, command, and JSON editors.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SyntaxPalette {
+    pub comment: Color32,
+    pub string: Color32,
+    pub number: Color32,
+    pub keyword: Color32,
+    pub constant: Color32,
+    pub call: Color32,
+    pub escape: Color32,
+}
 
 /// The colours of one theme.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -46,7 +59,19 @@ pub struct Theme {
     /// Text on top of the accent.
     pub on_accent: Color32,
     pub good: Color32,
+    /// Warnings, unread tabs, and connecting/in-progress indicators.
+    pub warning: Color32,
     pub danger: Color32,
+    /// Keyboard focus indicator colour.
+    pub focus_ring: Color32,
+    /// Dimmed backdrop behind modal dialogs.
+    pub scrim: Color32,
+    /// Base tint for elevation shadows.
+    pub shadow_color: Color32,
+    /// Six distinct categorical hues for tags, profiles, and pattern badges.
+    pub categorical: [Color32; 6],
+    /// Syntax highlighting palette shared across all code and pattern editors.
+    pub syntax: SyntaxPalette,
     /// The 16 base terminal colours, tuned to read well on `background`.
     pub terminal: [Color32; 16],
 }
@@ -55,8 +80,12 @@ pub struct Theme {
 /// rhythm: one height for a control, a few widths for a field, a few
 /// for a window, and the gaps between.
 pub mod size {
+    use super::tokens::{SPACE_2XL, SPACE_LG, SPACE_SM};
+
     /// A button, a field, a list to choose from.
     pub const CONTROL: f32 = 30.0;
+    /// A square icon or glyph button in a toolbar.
+    pub const ICON_BUTTON: f32 = 28.0;
     /// A row of settings, with its control.
     pub const ROW: f32 = 44.0;
     /// Controls at the right of a row of settings: a number; anything
@@ -70,14 +99,48 @@ pub mod size {
     pub const DIALOG_XL: f32 = 940.0;
     /// Gaps: inside a group, between groups, and between the sections
     /// of a page.
-    pub const GAP_S: f32 = 6.0;
-    pub const GAP_M: f32 = 12.0;
-    pub const GAP_L: f32 = 28.0;
+    pub const GAP_S: f32 = SPACE_SM;
+    pub const GAP_M: f32 = SPACE_LG;
+    pub const GAP_L: f32 = SPACE_2XL;
 }
 
 /// The contrast text must have with what is behind it to be read: the
 /// least the accessibility guidelines ask for text of ordinary size.
 pub const READABLE: f32 = 4.5;
+
+/// Single source of truth for theme enumeration, labels, and palettes.
+impl ThemeName {
+    /// All built-in themes in user-facing display order.
+    pub const ALL: [ThemeName; 8] = [
+        ThemeName::Dark,
+        ThemeName::Graphite,
+        ThemeName::Mocha,
+        ThemeName::Dusk,
+        ThemeName::TokyoNight,
+        ThemeName::Nord,
+        ThemeName::Light,
+        ThemeName::Contrast,
+    ];
+
+    /// The localized display label for this theme.
+    pub fn label(self) -> &'static str {
+        match self {
+            ThemeName::Dark => crate::i18n::tr("Dark"),
+            ThemeName::Graphite => crate::i18n::tr("Graphite"),
+            ThemeName::Mocha => "Mocha",
+            ThemeName::Dusk => crate::i18n::tr("Dusk"),
+            ThemeName::TokyoNight => "Tokyo Night",
+            ThemeName::Nord => "Nord",
+            ThemeName::Light => crate::i18n::tr("Light"),
+            ThemeName::Contrast => crate::i18n::tr("High contrast"),
+        }
+    }
+
+    /// The WCAG-adjusted [`Theme`] palette for this theme.
+    pub fn palette(self) -> Theme {
+        Theme::named(self)
+    }
+}
 
 impl Theme {
     pub fn named(name: ThemeName) -> Self {
@@ -93,11 +156,39 @@ impl Theme {
         };
         // Secondary text and hints are text too: each is moved only as far
         // as it takes to be read on every ground it is shown on.
-        let grounds = [theme.background, theme.surface, theme.field, theme.raised];
+        let all_grounds = [theme.background, theme.surface, theme.field, theme.raised];
         for colour in [&mut theme.text_dim, &mut theme.text_faint] {
-            for ground in grounds {
+            for ground in all_grounds {
                 *colour = crate::output_style::legible(*colour, ground, READABLE);
             }
+        }
+        // All text-bearing semantic colours must meet WCAG 4.5:1 against UI surfaces.
+        let ui_grounds = [theme.surface, theme.field, theme.raised];
+        for colour in [&mut theme.good, &mut theme.warning, &mut theme.danger] {
+            for ground in ui_grounds {
+                *colour = crate::output_style::legible(*colour, ground, READABLE);
+            }
+        }
+        for colour in &mut theme.categorical {
+            for ground in ui_grounds {
+                *colour = crate::output_style::legible(*colour, ground, READABLE);
+            }
+        }
+        for colour in [
+            &mut theme.syntax.comment,
+            &mut theme.syntax.string,
+            &mut theme.syntax.number,
+            &mut theme.syntax.keyword,
+            &mut theme.syntax.constant,
+            &mut theme.syntax.call,
+            &mut theme.syntax.escape,
+        ] {
+            for ground in ui_grounds {
+                *colour = crate::output_style::legible(*colour, ground, READABLE);
+            }
+        }
+        for ground in all_grounds {
+            theme.focus_ring = crate::output_style::legible(theme.focus_ring, ground, 3.0);
         }
         theme
     }
@@ -120,11 +211,13 @@ pub fn generation() -> u64 {
     GENERATION.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-static CURRENT: RwLock<Current> = RwLock::new(Current {
-    theme: DARK,
-    mud: VIVID,
-    output_size: 15.0,
-    line_spacing: 1.0,
+static CURRENT: LazyLock<RwLock<Current>> = LazyLock::new(|| {
+    RwLock::new(Current {
+        theme: Theme::named(ThemeName::Dark),
+        mud: VIVID,
+        output_size: 15.0,
+        line_spacing: 1.0,
+    })
 });
 
 /// The height of a line of the output, if it is not the font's own.
@@ -172,7 +265,7 @@ pub fn font(weight: Weight, size: f32) -> FontId {
 /// Makes the interface look as the settings say. Returns an error if the
 /// chosen font file cannot be used; the built-in font is kept then.
 pub fn apply(ctx: &egui::Context, settings: &Settings) -> Result<(), String> {
-    let theme = Theme::named(settings.theme);
+    let theme = settings.theme.palette();
     *CURRENT.write().expect("theme lock") = Current {
         theme,
         mud: match settings.mud_colours {
@@ -206,16 +299,10 @@ fn surfaces(visuals: &mut egui::Visuals, theme: &Theme) {
     visuals.extreme_bg_color = theme.field;
     visuals.faint_bg_color = theme.raised;
     visuals.window_stroke = Stroke::new(1.0, theme.border);
-    visuals.window_corner_radius = CornerRadius::same(12);
-    visuals.menu_corner_radius = CornerRadius::same(9);
-    let shadow = |offset, blur, dark, light| Shadow {
-        offset: [0, offset],
-        blur,
-        spread: 0,
-        color: Color32::from_black_alpha(if theme.dark { dark } else { light }),
-    };
-    visuals.window_shadow = shadow(12, 36, 130, 50);
-    visuals.popup_shadow = shadow(6, 18, 110, 40);
+    visuals.window_corner_radius = tokens::corner(tokens::RADIUS_LG);
+    visuals.menu_corner_radius = tokens::corner(tokens::RADIUS_MD);
+    visuals.window_shadow = frame::shadow(theme, 12, 36, 130, 50);
+    visuals.popup_shadow = frame::shadow(theme, 6, 18, 110, 40);
     visuals.selection.bg_fill = theme.accent.gamma_multiply(0.3);
     visuals.selection.stroke = Stroke::new(1.0, theme.accent);
     visuals.hyperlink_color = theme.accent;
@@ -231,7 +318,7 @@ fn surfaces(visuals: &mut egui::Visuals, theme: &Theme) {
 /// takes [`button_look`] for itself.
 fn controls(visuals: &mut egui::Visuals, theme: &Theme) {
     let widgets = &mut visuals.widgets;
-    let radius = CornerRadius::same(8);
+    let radius = tokens::corner(tokens::RADIUS_MD);
     widgets.noninteractive.bg_fill = theme.surface;
     widgets.noninteractive.weak_bg_fill = theme.surface;
     widgets.noninteractive.bg_stroke = Stroke::new(1.0, theme.border);
@@ -287,14 +374,14 @@ pub fn field_look(visuals: &mut egui::Visuals, fill: Color32, theme: &Theme) {
 
 /// The room between and around things.
 fn spacing(spacing: &mut egui::style::Spacing) {
-    spacing.item_spacing = Vec2::new(8.0, 8.0);
-    spacing.button_padding = Vec2::new(13.0, 6.0);
-    spacing.interact_size.y = 30.0;
-    spacing.menu_margin = Margin::same(6);
-    spacing.window_margin = Margin::same(16);
+    spacing.item_spacing = Vec2::splat(tokens::SPACE_MD);
+    spacing.button_padding = Vec2::new(13.0, tokens::SPACE_SM);
+    spacing.interact_size.y = size::CONTROL;
+    spacing.menu_margin = Margin::same(tokens::SPACE_SM as i8);
+    spacing.window_margin = Margin::same(tokens::SPACE_XL as i8);
     spacing.combo_width = 120.0;
-    spacing.icon_width = 16.0;
-    spacing.scroll.bar_width = 8.0;
+    spacing.icon_width = tokens::SPACE_XL;
+    spacing.scroll.bar_width = tokens::SPACE_MD;
     spacing.scroll.floating = true;
     // A bar is seen, faintly, wherever there is more to scroll to, not
     // only under the pointer: what can be scrolled says so.
@@ -304,11 +391,11 @@ fn spacing(spacing: &mut egui::style::Spacing) {
 /// The type of each kind of text.
 fn text_styles() -> std::collections::BTreeMap<TextStyle, FontId> {
     [
-        (TextStyle::Heading, font(Weight::Semibold, 20.0)),
-        (TextStyle::Body, font(Weight::Regular, 13.5)),
-        (TextStyle::Button, font(Weight::Medium, 13.0)),
+        (TextStyle::Heading, text::title()),
+        (TextStyle::Body, text::body()),
+        (TextStyle::Button, text::label()),
         (TextStyle::Small, font(Weight::Regular, 11.5)),
-        (TextStyle::Monospace, FontId::monospace(13.0)),
+        (TextStyle::Monospace, text::code()),
     ]
     .into()
 }
@@ -350,25 +437,16 @@ mod readable_tests {
 
     #[test]
     fn every_text_can_be_read_on_every_ground_of_every_theme() {
-        let names = [
-            ThemeName::Dark,
-            ThemeName::Mocha,
-            ThemeName::Dusk,
-            ThemeName::TokyoNight,
-            ThemeName::Nord,
-            ThemeName::Graphite,
-            ThemeName::Light,
-            ThemeName::Contrast,
-        ];
-        for name in names {
-            let theme = Theme::named(name);
-            let grounds = [theme.background, theme.surface, theme.field, theme.raised];
+        for name in ThemeName::ALL {
+            let theme = name.palette();
+            let all_grounds = [theme.background, theme.surface, theme.field, theme.raised];
+            let ui_grounds = [theme.surface, theme.field, theme.raised];
             for (what, colour) in [
                 ("text", theme.text),
                 ("text_dim", theme.text_dim),
                 ("text_faint", theme.text_faint),
             ] {
-                for ground in grounds {
+                for ground in all_grounds {
                     let measured = contrast(colour, ground);
                     assert!(
                         measured >= READABLE - 0.01,
@@ -376,14 +454,57 @@ mod readable_tests {
                     );
                 }
             }
-            // The accent marks what is on or chosen: it stands out from
-            // the grounds, and what is written on it can be read.
-            for ground in grounds {
+            // Semantic status colours must be WCAG AA readable on all UI grounds.
+            for (what, colour) in [
+                ("good", theme.good),
+                ("warning", theme.warning),
+                ("danger", theme.danger),
+            ] {
+                for ground in ui_grounds {
+                    let measured = contrast(colour, ground);
+                    assert!(
+                        measured >= READABLE - 0.01,
+                        "{name:?} {what}: {measured:.2} on {ground:?}"
+                    );
+                }
+            }
+            // Categorical tag/profile hues must be WCAG AA readable on all UI grounds.
+            for (index, colour) in theme.categorical.iter().enumerate() {
+                for ground in ui_grounds {
+                    let measured = contrast(*colour, ground);
+                    assert!(
+                        measured >= READABLE - 0.01,
+                        "{name:?} categorical[{index}]: {measured:.2} on {ground:?}"
+                    );
+                }
+            }
+            // Syntax palette colours must be WCAG AA readable on all UI grounds.
+            for (what, colour) in [
+                ("syntax.comment", theme.syntax.comment),
+                ("syntax.string", theme.syntax.string),
+                ("syntax.number", theme.syntax.number),
+                ("syntax.keyword", theme.syntax.keyword),
+                ("syntax.constant", theme.syntax.constant),
+                ("syntax.call", theme.syntax.call),
+                ("syntax.escape", theme.syntax.escape),
+            ] {
+                for ground in ui_grounds {
+                    let measured = contrast(colour, ground);
+                    assert!(
+                        measured >= READABLE - 0.01,
+                        "{name:?} {what}: {measured:.2} on {ground:?}"
+                    );
+                }
+            }
+            // The accent and focus ring mark what is on, chosen, or focused.
+            for ground in all_grounds {
                 let measured = contrast(theme.accent, ground);
                 assert!(
                     measured >= 3.0,
                     "{name:?} accent: {measured:.2} on {ground:?}"
                 );
+                let ring = contrast(theme.focus_ring, ground);
+                assert!(ring >= 3.0, "{name:?} focus_ring: {ring:.2} on {ground:?}");
             }
             let on = contrast(theme.on_accent, theme.accent);
             assert!(on >= READABLE, "{name:?} on_accent: {on:.2}");
@@ -393,5 +514,37 @@ mod readable_tests {
                     <= contrast(theme.text_dim, theme.surface)
             );
         }
+    }
+
+    #[test]
+    fn default_current_theme_is_legible_before_apply() {
+        let theme = Theme::named(ThemeName::Dark);
+        for ground in [theme.surface, theme.field, theme.raised] {
+            assert!(contrast(theme.text_faint, ground) >= READABLE - 0.01);
+            assert!(contrast(theme.danger, ground) >= READABLE - 0.01);
+            assert!(contrast(theme.warning, ground) >= READABLE - 0.01);
+            assert!(contrast(theme.good, ground) >= READABLE - 0.01);
+        }
+    }
+
+    #[test]
+    fn theme_registry_has_non_empty_labels_for_all_themes() {
+        for name in ThemeName::ALL {
+            assert!(!name.label().is_empty(), "{name:?} has empty label");
+            assert_eq!(name.palette(), Theme::named(name));
+        }
+    }
+
+    #[test]
+    fn frame_elevation_shadows_adapt_to_dark_and_light_themes() {
+        let dark = ThemeName::Dark.palette();
+        let light = ThemeName::Light.palette();
+        assert!(frame::modal(&dark).shadow.color.a() > frame::modal(&light).shadow.color.a());
+        assert!(frame::popover(&dark).shadow.color.a() > frame::popover(&light).shadow.color.a());
+        assert!(
+            frame::toast(&dark, false).shadow.color.a()
+                > frame::toast(&light, false).shadow.color.a()
+        );
+        assert_eq!(frame::surface(&dark).fill, dark.surface);
     }
 }

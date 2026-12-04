@@ -369,9 +369,16 @@ fn show_one(
     if press.hovered() {
         ui.painter().rect_stroke(
             drawn.rect.expand(4.0),
-            6.0,
+            theme::tokens::corner(theme::tokens::RADIUS_SM),
             eframe::egui::Stroke::new(1.0, theme::current().border),
             eframe::egui::StrokeKind::Outside,
+        );
+    }
+    if press.has_focus() {
+        crate::widgets::paint_focus_ring(
+            ui.painter(),
+            drawn.rect.expand(2.0),
+            theme::tokens::corner(theme::tokens::RADIUS_SM),
         );
     }
     let clicked = press
@@ -381,7 +388,7 @@ fn show_one(
 }
 
 /// The room between one row of gauges and the next.
-const ROW_GAP: f32 = 8.0;
+const ROW_GAP: f32 = theme::tokens::SPACE_MD;
 
 /// A number without the `.0` a whole one would otherwise have.
 fn plain(number: f64) -> String {

@@ -39,15 +39,18 @@ impl App {
         });
     }
 
-    /// The field that opens the palette, in the middle of the bar, as
-    /// wide as its ends leave it.
+    /// The field that opens the palette, in the middle of the bar when room
+    /// allows, and shrinking between the ends so it never overlaps them.
     fn palette_field(&mut self, ui: &mut Ui, bar: egui::Rect) {
-        let width = (bar.width() - 2.0 * 260.0).clamp(180.0, 380.0);
-        let place = egui::Rect::from_center_size(bar.center(), egui::vec2(width, 26.0));
+        let Some((left, width)) = palette_placement(bar, ui.cursor().min.x) else {
+            return;
+        };
+        let lead = (left - ui.cursor().min.x).max(0.0);
+        if lead > 0.0 {
+            ui.add_space(lead);
+        }
         let keys = crate::shortcuts::PALETTE.written();
-        // Where it is, without taking room from the rest of the bar.
-        let mut room = ui.new_child(egui::UiBuilder::new().max_rect(place));
-        if widgets::palette_button(&mut room, width, keys).clicked() {
+        if widgets::palette_button(ui, width, keys).clicked() {
             self.tabs[self.active].toggle_palette();
         }
     }
@@ -89,7 +92,7 @@ impl App {
     pub(super) fn bottom_bar(&mut self, ui: &mut Ui) {
         let mut asked = None;
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 4.0;
+            ui.spacing_mut().item_spacing.x = theme::tokens::SPACE_XS;
             for index in 0..self.tabs.len() {
                 if let Some(action) = self.session_tab(ui, index) {
                     asked = Some((index, action));
@@ -132,7 +135,7 @@ impl App {
         };
         let frame = egui::Frame::new()
             .fill(fill)
-            .corner_radius(CornerRadius::same(7))
+            .corner_radius(theme::tokens::corner(theme::tokens::RADIUS_SM))
             .inner_margin(egui::Margin {
                 left: 10,
                 right: 5,
@@ -201,6 +204,13 @@ fn session_name(
             .sense(Sense::click()),
     );
     let name = widgets::name_tip(name, state);
+    if name.has_focus() {
+        widgets::paint_focus_ring(
+            ui.painter(),
+            name.rect,
+            theme::tokens::corner(theme::tokens::RADIUS_XS),
+        );
+    }
     ui.ctx().accesskit_node_builder(name.id, |node| {
         node.set_role(egui::accesskit::Role::Tab);
         node.set_selected(active);
@@ -351,7 +361,7 @@ fn message_row(
 ) {
     let shown = ui.horizontal_top(|ui| {
         let time = RichText::new(&message.time)
-            .font(egui::FontId::monospace(11.5))
+            .font(theme::text::code_small())
             .color(theme.text_faint);
         let time = ui.add(egui::Label::new(time).selectable(false));
         let colour = if message.problem {
@@ -383,11 +393,17 @@ fn message_row(
         node.set_label(said);
         node.set_description(format!("{time}. {copy_hint}"));
     });
-    if row.has_focus() || row.hovered() {
-        let stroke = egui::Stroke::new(1.0, theme.accent);
+    if row.has_focus() {
+        widgets::paint_focus_ring(
+            ui.painter(),
+            row.rect,
+            theme::tokens::corner(theme::tokens::RADIUS_XS),
+        );
+    } else if row.hovered() {
+        let stroke = egui::Stroke::new(1.0, theme.border);
         ui.painter().rect_stroke(
             row.rect.expand(2.0),
-            egui::CornerRadius::same(4),
+            theme::tokens::corner(theme::tokens::RADIUS_XS),
             stroke,
             egui::StrokeKind::Outside,
         );
@@ -436,4 +452,51 @@ fn messages_list(
             });
         });
     asked
+}
+
+/// Computes `(left_x, width)` for the top-bar palette button so it centres
+/// when space allows and never overlaps `segmented` (ending at `left_end`)
+/// or the right-hand menu button.
+fn palette_placement(bar: egui::Rect, left_end: f32) -> Option<(f32, f32)> {
+    let menu_room = theme::size::ICON_BUTTON + theme::tokens::SPACE_MD;
+    let available_left = left_end + theme::tokens::SPACE_MD;
+    let available_right = (bar.max.x - menu_room).max(available_left);
+    let free = (available_right - available_left).max(0.0);
+    let ideal_width = (bar.width() - 2.0 * 260.0).clamp(180.0, 380.0);
+    let width = ideal_width.min(free);
+    if width < theme::size::ICON_BUTTON {
+        return None;
+    }
+    let ideal_left = bar.center().x - width / 2.0;
+    let left = ideal_left.clamp(
+        available_left,
+        (available_right - width).max(available_left),
+    );
+    Some((left, width))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn palette_never_overlaps_segmented_or_menu_at_any_width() {
+        let segmented_end = 240.0;
+        let menu_room = theme::size::ICON_BUTTON + theme::tokens::SPACE_MD;
+        for bar_width in [300.0, 480.0, 640.0, 700.0, 1000.0, 1440.0] {
+            let bar = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(bar_width, 36.0));
+            if let Some((left, width)) = palette_placement(bar, segmented_end) {
+                assert!(
+                    left >= segmented_end + theme::tokens::SPACE_MD - 0.01,
+                    "overlap with segmented at width {bar_width}: left={left}, segmented_end={segmented_end}"
+                );
+                assert!(
+                    left + width <= bar.max.x - menu_room + 0.01,
+                    "overlap with menu at width {bar_width}: right={}, limit={}",
+                    left + width,
+                    bar.max.x - menu_room
+                );
+            }
+        }
+    }
 }

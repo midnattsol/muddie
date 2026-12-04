@@ -144,12 +144,12 @@ pub fn highlight(source: &str, font: &FontId, theme: &Theme) -> LayoutJob {
     for (kind, text) in tokens(source) {
         let colour: Color32 = match kind {
             Kind::Plain => theme.text,
-            Kind::Comment => theme.text_faint,
-            Kind::Text => theme.terminal[2],
-            Kind::Number => theme.terminal[3],
-            Kind::Keyword => theme.terminal[5],
-            Kind::Constant => theme.terminal[3],
-            Kind::Call => theme.terminal[4],
+            Kind::Comment => theme.syntax.comment,
+            Kind::Text => theme.syntax.string,
+            Kind::Number => theme.syntax.number,
+            Kind::Keyword => theme.syntax.keyword,
+            Kind::Constant => theme.syntax.constant,
+            Kind::Call => theme.syntax.call,
         };
         let mut format = TextFormat::simple(font.clone(), colour);
         format.italics = kind == Kind::Comment;

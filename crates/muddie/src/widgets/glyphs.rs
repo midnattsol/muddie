@@ -115,13 +115,14 @@ pub fn glyph_button(ui: &mut Ui, glyph: Glyph, label: &str) -> Response {
 /// A [`glyph_button`] with its picture in a colour of its own, if given.
 fn glyph_button_as(ui: &mut Ui, (glyph, tint, label): (Glyph, Option<Color32>, &str)) -> Response {
     let theme = theme::current();
-    let (rect, response) = ui.allocate_exact_size(Vec2::splat(28.0), Sense::click());
+    let (rect, response) =
+        ui.allocate_exact_size(Vec2::splat(theme::size::ICON_BUTTON), press_sense(ui));
     response.widget_info(|| WidgetInfo::labeled(Role::Button, ui.is_enabled(), label));
     if ui.is_rect_visible(rect) {
+        let radius = theme::tokens::corner(theme::tokens::RADIUS_SM);
         let lit = response.hovered() || response.has_focus();
         if lit {
-            ui.painter()
-                .rect_filled(rect, CornerRadius::same(7), theme.hover);
+            ui.painter().rect_filled(rect, radius, theme.hover);
         }
         let colour = tint.unwrap_or(if lit { theme.text } else { theme.text_faint });
         paint_glyph(
@@ -132,6 +133,9 @@ fn glyph_button_as(ui: &mut Ui, (glyph, tint, label): (Glyph, Option<Color32>, &
             13.0,
             colour,
         );
+        if response.has_focus() {
+            paint_focus_ring(ui.painter(), rect, radius);
+        }
     }
     name_tip(response, label)
 }

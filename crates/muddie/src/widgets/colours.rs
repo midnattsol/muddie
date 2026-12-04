@@ -11,13 +11,20 @@ pub fn swatch(ui: &mut Ui, colour: Color32, selected: bool, label: &str) -> Resp
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
         painter.circle_filled(rect.center(), 8.0, colour);
-        if selected || response.hovered() || response.has_focus() {
+        if selected || response.hovered() {
             let ring = if selected {
                 theme.text
             } else {
                 theme.text_faint
             };
             painter.circle_stroke(rect.center(), 11.0, Stroke::new(1.5, ring));
+        }
+        if response.has_focus() {
+            paint_focus_ring(
+                painter,
+                rect,
+                theme::tokens::corner(theme::tokens::RADIUS_PILL),
+            );
         }
     }
     name_tip(response, label)
@@ -42,13 +49,20 @@ pub fn swatch_none(ui: &mut Ui, selected: bool, label: &str) -> Response {
             ],
             line,
         );
-        if selected || response.hovered() || response.has_focus() {
+        if selected || response.hovered() {
             let ring = if selected {
                 theme.text
             } else {
                 theme.text_faint
             };
             painter.circle_stroke(rect.center(), 11.0, Stroke::new(1.5, ring));
+        }
+        if response.has_focus() {
+            paint_focus_ring(
+                painter,
+                rect,
+                theme::tokens::corner(theme::tokens::RADIUS_PILL),
+            );
         }
     }
     name_tip(response, label)

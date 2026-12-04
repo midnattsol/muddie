@@ -42,12 +42,7 @@ fn sized_switch(ui: &mut Ui, on: &mut bool, label: &str, size: Vec2) -> Response
             egui::StrokeKind::Inside,
         );
         if response.has_focus() {
-            painter.rect_stroke(
-                rect.expand(2.5),
-                CornerRadius::same((size.y / 2.0 + 3.0) as u8),
-                Stroke::new(1.5, theme.accent),
-                egui::StrokeKind::Outside,
-            );
+            paint_focus_ring(painter, rect, round);
         }
         let travel = rect.width() - rect.height();
         let centre = rect.left_center() + vec2(rect.height() / 2.0 + travel * how_on, 0.0);

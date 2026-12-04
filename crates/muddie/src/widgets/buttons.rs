@@ -57,7 +57,7 @@ pub(super) fn button_with_tint(
 /// and what it adds, so that it reads as a place for something new.
 pub fn add_button(ui: &mut Ui, text: &str) -> Response {
     let theme = theme::current();
-    let font = theme::font(Weight::Medium, 13.0);
+    let font = theme::text::label();
     let galley = ui
         .painter()
         .layout_no_wrap(text.to_owned(), font, theme.text_dim);
@@ -67,15 +67,21 @@ pub fn add_button(ui: &mut Ui, text: &str) -> Response {
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
         let hovered = response.hovered() || response.has_focus();
+        let radius = theme::tokens::corner(theme::tokens::RADIUS_MD);
         if hovered {
-            painter.rect_filled(rect, CornerRadius::same(8), theme.hover);
+            painter.rect_filled(rect, radius, theme.hover);
         }
         let colour = if hovered {
             theme.accent
         } else {
             theme::mix(theme.border, theme.text, 0.3)
         };
-        dashed_round(painter, rect.shrink(0.5), 8.0, Stroke::new(1.0, colour));
+        dashed_round(
+            painter,
+            rect.shrink(0.5),
+            f32::from(theme::tokens::RADIUS_MD),
+            Stroke::new(1.0, colour),
+        );
         let text_colour = if hovered { theme.text } else { theme.text_dim };
         paint_glyph(
             painter,
@@ -91,12 +97,7 @@ pub fn add_button(ui: &mut Ui, text: &str) -> Response {
             text_colour,
         );
         if response.has_focus() {
-            painter.rect_stroke(
-                rect.expand(2.0),
-                CornerRadius::same(10),
-                ui.visuals().selection.stroke,
-                egui::StrokeKind::Outside,
-            );
+            paint_focus_ring(painter, rect, radius);
         }
     }
     response
@@ -186,45 +187,84 @@ pub fn quiet_button(ui: &mut Ui, text: &str) -> Response {
 /// only the sign until the pointer is over it.
 pub fn sign_button(ui: &mut Ui, sign: &str, label: &str, frame: bool) -> Response {
     let theme = theme::current();
-    let text = RichText::new(sign)
-        .font(theme::font(Weight::Regular, 16.0))
-        .color(if frame { theme.text } else { theme.text_dim });
-    let response = raised(
-        ui,
-        egui::Button::new(text)
-            .frame(frame)
-            .min_size(vec2(26.0, 26.0)),
-    );
-    ui.ctx().accesskit_node_builder(response.id, |node| {
-        node.set_label(label);
-    });
+    let sense = press_sense(ui);
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(theme::size::ICON_BUTTON), sense);
+    response.widget_info(|| WidgetInfo::labeled(Role::Button, ui.is_enabled(), label));
+    if ui.is_rect_visible(rect) {
+        let painter = ui.painter();
+        let radius = theme::tokens::corner(theme::tokens::RADIUS_SM);
+        let hovered = response.hovered() || response.has_focus();
+        if hovered {
+            painter.rect_filled(rect, radius, theme.hover);
+        } else if frame {
+            painter.rect_filled(rect, radius, theme.raised);
+        }
+        if frame {
+            painter.rect_stroke(
+                rect,
+                radius,
+                Stroke::new(1.0, theme.border),
+                egui::StrokeKind::Inside,
+            );
+        }
+        let colour = if hovered || frame {
+            theme.text
+        } else {
+            theme.text_dim
+        };
+        if sign == "+" {
+            paint_glyph(
+                painter,
+                rect.center(),
+                egui::Align2::CENTER_CENTER,
+                Glyph::Plus,
+                12.5,
+                colour,
+            );
+        } else {
+            painter.text(
+                rect.center(),
+                egui::Align2::CENTER_CENTER,
+                sign,
+                theme::font(Weight::Regular, 16.0),
+                colour,
+            );
+        }
+        if response.has_focus() {
+            paint_focus_ring(painter, rect, radius);
+        }
+    }
     name_tip(response, label)
 }
 
 /// The cross that closes something. `label` says what, for screen readers.
 pub fn close_button(ui: &mut Ui, label: &str, size: f32) -> Response {
     let theme = theme::current();
-    let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), Sense::click());
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), press_sense(ui));
     response.widget_info(|| WidgetInfo::labeled(Role::Button, ui.is_enabled(), label));
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
+        let radius = theme::tokens::corner(theme::tokens::RADIUS_SM);
         let hovered = response.hovered() || response.has_focus();
         if hovered {
-            painter.rect_filled(rect, CornerRadius::same(6), theme.hover);
+            painter.rect_filled(rect, radius, theme.hover);
         }
         let colour = if hovered {
             theme.text
         } else {
             theme.text_faint
         };
-        let arm = size * 0.2;
-        let stroke = Stroke::new(1.3, colour);
-        let centre = rect.center();
-        painter.line_segment(
-            [centre - Vec2::splat(arm), centre + Vec2::splat(arm)],
-            stroke,
+        paint_glyph(
+            painter,
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            Glyph::Close,
+            (size * 0.5).clamp(10.0, 14.0),
+            colour,
         );
-        painter.line_segment([centre + vec2(arm, -arm), centre + vec2(-arm, arm)], stroke);
+        if response.has_focus() {
+            paint_focus_ring(painter, rect, radius);
+        }
     }
     name_tip(response, label)
 }
@@ -233,7 +273,7 @@ pub fn close_button(ui: &mut Ui, label: &str, size: f32) -> Response {
 /// for screen readers.
 pub fn go_button(ui: &mut Ui, label: &str, size: f32) -> Response {
     let theme = theme::current();
-    let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), Sense::click());
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), press_sense(ui));
     response.widget_info(|| WidgetInfo::labeled(Role::Button, ui.is_enabled(), label));
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
@@ -244,20 +284,21 @@ pub fn go_button(ui: &mut Ui, label: &str, size: f32) -> Response {
             theme.accent
         };
         painter.circle_filled(rect.center(), size / 2.0, fill);
-        let stroke = Stroke::new(1.8, theme.on_accent);
-        let (centre, arm) = (rect.center(), size * 0.17);
-        painter.line_segment(
-            [centre - vec2(arm * 1.2, 0.0), centre + vec2(arm * 1.2, 0.0)],
-            stroke,
+        paint_glyph(
+            painter,
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            Glyph::Send,
+            (size * 0.44).clamp(11.0, 16.0),
+            theme.on_accent,
         );
-        painter.add(egui::Shape::line(
-            vec![
-                centre + vec2(arm * 0.2, -arm),
-                centre + vec2(arm * 1.2, 0.0),
-                centre + vec2(arm * 0.2, arm),
-            ],
-            stroke,
-        ));
+        if response.has_focus() {
+            paint_focus_ring(
+                painter,
+                rect,
+                theme::tokens::corner(theme::tokens::RADIUS_PILL),
+            );
+        }
     }
     name_tip(response, label)
 }
@@ -266,6 +307,7 @@ pub fn go_button(ui: &mut Ui, label: &str, size: f32) -> Response {
 /// anything can be found, with the keys that open it from anywhere.
 pub fn palette_button(ui: &mut Ui, width: f32, keys: &str) -> Response {
     let theme = theme::current();
+    let width = width.max(theme::size::ICON_BUTTON);
     let (rect, response) = ui.allocate_exact_size(vec2(width, 26.0), Sense::click());
     // Named as it is everywhere; what it is for written in it, as a
     // field's hint, and said after its name.
@@ -277,39 +319,60 @@ pub fn palette_button(ui: &mut Ui, width: f32, keys: &str) -> Response {
     (ui.ctx()).accesskit_node_builder(response.id, |node| node.set_description(hint));
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
+        let radius = theme::tokens::corner(theme::tokens::RADIUS_MD);
         let fill = if response.hovered() {
             theme.hover
         } else {
             theme.field
         };
-        painter.rect_filled(rect, CornerRadius::same(8), fill);
+        painter.rect_filled(rect, radius, fill);
         painter.rect_stroke(
             rect,
-            CornerRadius::same(8),
+            radius,
             Stroke::new(1.0, theme.border),
             egui::StrokeKind::Inside,
         );
-        // A magnifying glass, the words, and the keys at the far end.
-        let glass = rect.left_center() + vec2(14.0, -1.0);
-        let stroke = Stroke::new(1.3, theme.text_faint);
-        painter.circle_stroke(glass, 4.0, stroke);
-        painter.line_segment([glass + vec2(3.0, 3.0), glass + vec2(6.0, 6.0)], stroke);
-        let small = theme::font(Weight::Regular, 12.5);
-        let clip = painter.with_clip_rect(rect.shrink(4.0));
-        clip.text(
-            rect.left_center() + vec2(28.0, 0.0),
-            egui::Align2::LEFT_CENTER,
-            hint,
-            small.clone(),
-            theme.text_faint,
-        );
-        clip.text(
-            rect.right_center() - vec2(10.0, 0.0),
-            egui::Align2::RIGHT_CENTER,
-            keys,
-            small,
-            theme.text_faint,
-        );
+        if width < 60.0 {
+            paint_glyph(
+                painter,
+                rect.center(),
+                egui::Align2::CENTER_CENTER,
+                Glyph::Search,
+                12.0,
+                theme.text_faint,
+            );
+        } else {
+            // A magnifying glass, the words, and the keys at the far end.
+            paint_glyph(
+                painter,
+                rect.left_center() + vec2(14.0, 0.0),
+                egui::Align2::CENTER_CENTER,
+                Glyph::Search,
+                12.0,
+                theme.text_faint,
+            );
+            let small = theme::text::caption();
+            let clip = painter.with_clip_rect(rect.shrink(4.0));
+            clip.text(
+                rect.left_center() + vec2(28.0, 0.0),
+                egui::Align2::LEFT_CENTER,
+                hint,
+                small.clone(),
+                theme.text_faint,
+            );
+            if width >= 200.0 {
+                clip.text(
+                    rect.right_center() - vec2(10.0, 0.0),
+                    egui::Align2::RIGHT_CENTER,
+                    keys,
+                    small,
+                    theme.text_faint,
+                );
+            }
+        }
+        if response.has_focus() {
+            paint_focus_ring(painter, rect, radius);
+        }
     }
     response
 }
@@ -321,12 +384,12 @@ pub fn segmented(ui: &mut Ui, choices: &[&str], current: usize) -> Option<usize>
     let mut chosen = None;
     Frame::new()
         .fill(theme.field)
-        .corner_radius(CornerRadius::same(9))
+        .corner_radius(theme::tokens::corner(theme::tokens::RADIUS_MD))
         .inner_margin(Margin::same(3))
         .show(ui, |ui| {
             // In their order, whichever way the row they are in runs.
             let widths = choices.iter().map(|name| {
-                let font = theme::font(Weight::Medium, 12.5);
+                let font = theme::text::caption_medium();
                 let text = ui
                     .painter()
                     .layout_no_wrap((*name).to_owned(), font, theme.text);
@@ -342,9 +405,10 @@ pub fn segmented(ui: &mut Ui, choices: &[&str], current: usize) -> Option<usize>
                 ui.scope_builder(list, |ui| {
                     ui.spacing_mut().item_spacing.x = 2.0;
                     let mut tabs = Vec::with_capacity(choices.len());
+                    let tab_radius = theme::tokens::corner(theme::tokens::RADIUS_SM);
                     for (index, name) in choices.iter().enumerate() {
                         let selected = index == current;
-                        let font = theme::font(Weight::Medium, 12.5);
+                        let font = theme::text::caption_medium();
                         let width = ui
                             .painter()
                             .layout_no_wrap((*name).to_owned(), font.clone(), theme.text)
@@ -357,8 +421,7 @@ pub fn segmented(ui: &mut Ui, choices: &[&str], current: usize) -> Option<usize>
                         chosen_info(&response, Role::Tab, ui.is_enabled(), selected, *name);
                         let hovered = response.hovered() || response.has_focus();
                         if selected {
-                            ui.painter()
-                                .rect_filled(rect, CornerRadius::same(7), theme.raised);
+                            ui.painter().rect_filled(rect, tab_radius, theme.raised);
                         }
                         let colour = if selected || hovered {
                             theme.text
@@ -372,6 +435,9 @@ pub fn segmented(ui: &mut Ui, choices: &[&str], current: usize) -> Option<usize>
                             font,
                             colour,
                         );
+                        if response.has_focus() {
+                            paint_focus_ring(ui.painter(), rect, tab_radius);
+                        }
                         if response.clicked() && !selected {
                             chosen = Some(index);
                         }
@@ -388,7 +454,7 @@ pub fn segmented(ui: &mut Ui, choices: &[&str], current: usize) -> Option<usize>
 
 /// The colour of a tab with something in it not looked at yet.
 pub fn fresh_colour() -> egui::Color32 {
-    crate::panels::colour_named("yellow").unwrap_or(theme::current().accent)
+    theme::current().warning
 }
 
 /// A tab's name as a screen reader says it: and that it has something
@@ -438,19 +504,19 @@ pub fn tab_stopped_at(ui: &mut Ui, text: &str, (on, stop): (bool, bool), fresh: 
     );
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
+        let radius = theme::tokens::corner(theme::tokens::RADIUS_SM);
         if on {
-            painter.rect_filled(rect, CornerRadius::same(7), theme.raised);
+            painter.rect_filled(rect, radius, theme.raised);
         } else if response.hovered() || response.has_focus() {
-            painter.rect_filled(
-                rect,
-                CornerRadius::same(7),
-                theme.raised.gamma_multiply(0.6),
-            );
+            painter.rect_filled(rect, radius, theme.raised.gamma_multiply(0.6));
         }
         let at = egui::pos2(rect.left() + 9.0, rect.center().y - galley.size().y / 2.0);
         painter.galley(at, galley, colour);
         if fresh {
             painter.circle_filled(rect.right_center() - vec2(9.0, 0.0), 3.0, marked);
+        }
+        if response.has_focus() {
+            paint_focus_ring(painter, rect, radius);
         }
     }
     response
