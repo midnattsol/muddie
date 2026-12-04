@@ -509,9 +509,14 @@ impl App {
             return;
         }
         let (panes, heights) = self.tabs[self.active].layout();
-        if (panes, heights) != (self.settings.automation_panes, self.settings.code_heights) {
-            self.settings.automation_panes = panes;
-            self.settings.code_heights = heights;
+        if (panes, heights)
+            != (
+                self.settings.window.automation_panes,
+                self.settings.window.code_heights,
+            )
+        {
+            self.settings.window.automation_panes = panes;
+            self.settings.window.code_heights = heights;
             self.settings_unsaved = true;
             // The same in every session, as it was made in this one.
             for tab in &mut self.tabs {
@@ -524,10 +529,16 @@ impl App {
         match tab.open_folders() {
             None => tab.share_open_folders(&self.settings),
             Some((key, open))
-                if self.settings.open_folders.get(&key).map(Vec::as_slice) != Some(open) =>
+                if self
+                    .settings
+                    .window
+                    .open_folders
+                    .get(&key)
+                    .map(Vec::as_slice)
+                    != Some(open) =>
             {
                 let open = open.to_vec();
-                self.settings.open_folders.insert(key.clone(), open);
+                self.settings.window.open_folders.insert(key.clone(), open);
                 self.settings_unsaved = true;
                 for tab in &mut self.tabs {
                     if tab.open_folders().is_some_and(|(of, _)| of == key) {

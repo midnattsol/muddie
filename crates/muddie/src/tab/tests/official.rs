@@ -100,7 +100,7 @@ fn a_plugin_that_arrives_while_playing_is_offered() {
     fixture::forget();
     let mut harness = playing(&profiles);
     let app = harness.state_mut().tab_mut();
-    app.host = "pack.example".into();
+    app.config.host = "pack.example".into();
     let (_events, _sent) = fake_connection(app);
     let mut files = pack("-- one");
     files.insert(
@@ -127,8 +127,8 @@ fn about_to_connect(name: &str) -> (Harness<'static, App>, Profiles, Download) {
     download.set(true);
     let app = harness.state_mut().tab_mut();
     app.plugin_download = download.clone();
-    app.host = "127.0.0.1".into();
-    app.port = "9".into();
+    app.config.host = "127.0.0.1".into();
+    app.config.port = "9".into();
     (harness, profiles, download)
 }
 
@@ -254,7 +254,11 @@ fn from_before(profiles: &Profiles) {
     let mut harness = playing(profiles);
     let app = harness.state_mut().tab_mut();
     app.set_plugin(&fixture::reinos(), true);
-    assert!(app.plugins_installed.contains_key("reinos-de-leyenda"));
+    assert!(
+        app.config
+            .plugins_installed
+            .contains_key("reinos-de-leyenda")
+    );
 }
 
 fn reinos_script(profiles: &Profiles) -> PathBuf {
@@ -316,7 +320,11 @@ fn profiles_of_before_keep_working_until_the_plugin_is_downloaded_and_update_aft
         "-- mine"
     );
     assert_eq!(ours().len(), 3);
-    assert!(app.plugins_installed.contains_key("reinos-de-leyenda"));
+    assert!(
+        app.config
+            .plugins_installed
+            .contains_key("reinos-de-leyenda")
+    );
     std::fs::remove_dir_all(profiles.official_dir().parent().unwrap()).unwrap();
 }
 
@@ -487,7 +495,9 @@ fn an_update_puts_aside_what_is_not_known_to_be_the_players() {
     let mut harness = playing(&profiles);
     let old = script_in(&profiles);
     let app = harness.state_mut().tab_mut();
-    app.plugins_installed.insert("pack".into(), "older".into());
+    app.config
+        .plugins_installed
+        .insert("pack".into(), "older".into());
     app.keep_plugins();
     keep(&profiles, "pack", &pack_of(&[("new.luau", "")], &[]));
     app.official_changed();

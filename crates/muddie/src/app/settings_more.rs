@@ -7,33 +7,33 @@ impl App {
     /// What an AI may do, how its application is told of Muddie, and what
     /// it asked.
     pub(super) fn ai_settings(&mut self, ui: &mut Ui) {
-        let settings = &mut self.settings;
+        let ai = &mut self.settings.ai;
         widgets::group(ui, |ui| {
             widgets::switch_setting(
                 ui,
-                &mut settings.ai_setup,
+                &mut ai.ai_setup,
                 tr("Let an AI set up Muddie"),
                 Some(tr(
                     "An AI can change the settings, keys, rules, scripts and plugins through muddie --mcp, from this computer only. Each change is said.",
                 )),
             );
             // Seen while it is off, and why they cannot be changed.
-            let first = match settings.ai_setup {
+            let first = match ai.ai_setup {
                 true => String::new(),
                 false => format!(" {}", tr("Let an AI set up Muddie first.")),
             };
-            ui.add_enabled_ui(settings.ai_setup, |ui| {
+            ui.add_enabled_ui(ai.ai_setup, |ui| {
                 let about = tr("The AI reads your settings, rules, scripts and plugins, and changes nothing.");
                 widgets::switch_setting(
                     ui,
-                    &mut settings.ai_only_looks,
+                    &mut ai.ai_only_looks,
                     tr("Only let it look"),
                     Some(&format!("{about}{first}")),
                 );
                 let about = tr("The AI can make plugins of its own, in plugins/ among the scripts. It never changes the official ones, nor those you installed.");
                 widgets::switch_setting(
                     ui,
-                    &mut settings.ai_writes_plugins,
+                    &mut ai.ai_writes_plugins,
                     tr("Let it write plugins"),
                     Some(&format!("{about}{first}")),
                 );

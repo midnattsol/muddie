@@ -215,7 +215,7 @@ impl Tab {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 9.0;
             ui.add_space(12.0);
-            let switch = widgets::switch(ui, &mut self.tls, tr("TLS encryption"));
+            let switch = widgets::switch(ui, &mut self.config.tls, tr("TLS encryption"));
             let label = RichText::new(tr("TLS encryption"))
                 .font(theme::font(Weight::Regular, 13.0))
                 .color(theme::current().text_dim);
@@ -275,10 +275,10 @@ impl Tab {
     /// screen. Says whether there is somewhere to connect to.
     pub(super) fn apply_address(&mut self) -> bool {
         if let Some((host, port)) = parse_address(&self.address) {
-            self.host = host;
-            self.port = port;
+            self.config.host = host;
+            self.config.port = port;
         }
-        !self.host.trim().is_empty()
+        !self.config.host.trim().is_empty()
     }
 }
 

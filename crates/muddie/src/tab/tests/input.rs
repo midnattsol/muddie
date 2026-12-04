@@ -522,7 +522,7 @@ fn what_is_sent_goes_as_who_listens_leaves_it() {
     app.submit();
     app.input = "look".into();
     app.submit();
-    app.character = "ana".into();
+    app.config.character = "ana".into();
     app.login = Login::Name(Instant::now());
     app.settled_partial = Some(("Name: ".into(), None));
     app.login_name(false);

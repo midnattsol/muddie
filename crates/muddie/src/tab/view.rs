@@ -316,8 +316,8 @@ impl Tab {
     /// Lays out the automation view as `settings` say: as it was made in
     /// whichever session it was.
     pub fn share_layout(&mut self, settings: &Settings) {
-        self.editor.panes = settings.automation_panes;
-        self.editor.code.heights = settings.code_heights;
+        self.editor.panes = settings.window.automation_panes;
+        self.editor.code.heights = settings.window.code_heights;
     }
 
     /// The folders open in the editor, and the profile they are kept for;
@@ -332,7 +332,12 @@ impl Tab {
     /// and those of what is chosen.
     pub fn share_open_folders(&mut self, settings: &Settings) {
         let key = self.profile.clone().unwrap_or_default();
-        self.editor.opened = settings.open_folders.get(&key).cloned().unwrap_or_default();
+        self.editor.opened = settings
+            .window
+            .open_folders
+            .get(&key)
+            .cloned()
+            .unwrap_or_default();
         self.editor.opened_for = Some(key);
         self.reveal_chosen();
     }
@@ -345,14 +350,16 @@ impl Tab {
 
     pub fn status(&self) -> (egui::Color32, String) {
         let theme = theme::current();
-        let place = format!("{}:{}", self.host.trim(), self.port.trim());
+        let place = format!("{}:{}", self.config.host.trim(), self.config.port.trim());
         match (&self.connection, self.reconnect_at) {
-            (Some(_), _) if self.tls => (theme.good, trf("Connected to {0}, encrypted", &[&place])),
+            (Some(_), _) if self.config.tls => {
+                (theme.good, trf("Connected to {0}, encrypted", &[&place]))
+            }
             (Some(_), _) => (theme.good, trf("Connected to {0}", &[&place])),
             (None, Some(at)) => {
                 let seconds = at.saturating_duration_since(Instant::now()).as_secs() + 1;
                 (
-                    theme.terminal[3],
+                    theme.warning,
                     crate::i18n::trn(
                         "Reconnecting in {0} second.",
                         "Reconnecting in {0} seconds.",
@@ -361,7 +368,7 @@ impl Tab {
                 )
             }
             (None, None) if self.plugin_wait.is_some() => {
-                (theme.terminal[3], tr("Downloading plugins…").to_owned())
+                (theme.warning, tr("Downloading plugins…").to_owned())
             }
             (None, None) => (theme.text_faint, tr("Not connected").to_owned()),
         }
@@ -383,7 +390,7 @@ impl Tab {
         let (colour, said) = self.status();
         let connected = self.connection.is_some();
         let shown = match connected {
-            true => format!("{}:{}", self.host.trim(), self.port.trim()),
+            true => format!("{}:{}", self.config.host.trim(), self.config.port.trim()),
             false => said.clone(),
         };
         ui.scope(|ui| {
@@ -391,7 +398,7 @@ impl Tab {
             let place = ui.label(small(&shown, theme.text_dim));
             let place = crate::widgets::name_tip(place, &said);
             (ui.ctx()).accesskit_node_builder(place.id, |node| node.set_label(said.clone()));
-            if connected && self.tls {
+            if connected && self.config.tls {
                 crate::widgets::glyph(ui, crate::widgets::Glyph::Lock, 10.5, theme.text_faint);
             }
             let (dot, _) = ui.allocate_exact_size(egui::vec2(8.0, 8.0), egui::Sense::hover());

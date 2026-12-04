@@ -415,7 +415,7 @@ fn ctrl_tab_goes_from_session_to_session_saying_which() {
     let mut harness = window(None);
     harness.key_press_modifiers(egui::Modifiers::COMMAND, Key::T);
     harness.run_steps(3);
-    harness.state_mut().tab_mut().host = "mud.example.org".into();
+    harness.state_mut().tab_mut().config.host = "mud.example.org".into();
     harness.state_mut().tab_mut().voice.force_voice();
     harness.key_press_modifiers(Modifiers::CTRL, Key::Tab);
     harness.run_steps(3);

@@ -205,7 +205,8 @@ impl Tab {
             .jobs
             .iter()
             .any(|(_, known, _)| *known == address);
-        if !self.prefs.media_downloads || busy || self.fetching.missing.contains(&address) {
+        if !self.config.session.media_downloads || busy || self.fetching.missing.contains(&address)
+        {
             return;
         }
         let Some(cache) = crate::media::cache_dir() else {

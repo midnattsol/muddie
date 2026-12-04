@@ -17,7 +17,7 @@ impl Tab {
             match plugins::switched_with(&all, plugin, true, |other| self.plugin_on(other)) {
                 Ok(switched) => {
                     for one in switched.iter().filter(|one| one.id != plugin.id) {
-                        one.switch(&mut self.plugins_on, &mut self.plugins_off, true);
+                        self.config.switch_plugin(one, true);
                         self.note(&trf(
                             "{0} is on too: {1} needs it.",
                             &[&one.shown_name(), &plugin.shown_name()],
@@ -26,7 +26,7 @@ impl Tab {
                     }
                 }
                 Err(why) => {
-                    plugin.switch(&mut self.plugins_on, &mut self.plugins_off, false);
+                    self.config.switch_plugin(plugin, false);
                     self.refuse(&trf("{0} cannot run: {1}", &[&plugin.shown_name(), &why]));
                     changed = true;
                 }

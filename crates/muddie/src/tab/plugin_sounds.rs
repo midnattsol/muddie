@@ -81,7 +81,7 @@ impl Tab {
         names: Vec<String>,
         then: Option<(String, Playing, (String, u64), Instant)>,
     ) {
-        if !self.prefs.media_downloads {
+        if !self.config.session.media_downloads {
             return;
         }
         // Those being fetched already: what is waiting waits for them.

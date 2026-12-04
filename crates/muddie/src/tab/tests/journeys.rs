@@ -69,14 +69,14 @@ fn escape_on_a_control_of_the_editor_goes_back_to_the_game() {
 #[test]
 fn closing_a_session_says_which_is_on_screen_now() {
     let mut harness = window(None);
-    harness.state_mut().tab_mut().host = "first.example.org".into();
+    harness.state_mut().tab_mut().config.host = "first.example.org".into();
     harness.state_mut().tab_mut().voice.force_voice();
     harness.key_press_modifiers(Modifiers::COMMAND, Key::T);
     harness.run_steps(3);
     {
         let tab = harness.state_mut().tab_mut();
         tab.started = true;
-        tab.host = "second.example.org".into();
+        tab.config.host = "second.example.org".into();
         tab.voice.force_voice();
     }
     harness.run_steps(3);
@@ -101,7 +101,7 @@ fn a_session_out_of_sight_says_which_was_disconnected() {
     let mut harness = window(None);
     let (events, _sent) = {
         let app = harness.state_mut().tab_mut();
-        app.host = "first.example.org".into();
+        app.config.host = "first.example.org".into();
         app.voice.force_voice();
         fake_connection(app)
     };
@@ -110,7 +110,7 @@ fn a_session_out_of_sight_says_which_was_disconnected() {
     harness.key_press_modifiers(Modifiers::COMMAND, Key::T);
     harness.run_steps(3);
     harness.state_mut().tab_mut().started = true;
-    harness.state_mut().tab_mut().host = "second.example.org".into();
+    harness.state_mut().tab_mut().config.host = "second.example.org".into();
     harness.run_steps(3);
     events
         .send(Event::Disconnected(Some("Connection reset".into())))
@@ -320,7 +320,7 @@ fn an_ai_sets_up_muddie_while_it_is_let() {
     let door = crate::mcp::door(&dir);
     harness.run_steps(2);
     assert!(!door.exists(), "listening before it is let");
-    harness.state_mut().settings_mut().ai_setup = true;
+    harness.state_mut().settings_mut().ai.ai_setup = true;
     harness.run_steps(2);
     assert!(door.is_file());
     #[cfg(unix)]
@@ -520,7 +520,7 @@ fn an_ai_sets_up_muddie_while_it_is_let() {
     };
     assert!(wrong.contains("not Muddie's"), "{wrong}");
     // Not let any more: it stops listening, and the door goes.
-    harness.state_mut().settings_mut().ai_setup = false;
+    harness.state_mut().settings_mut().ai.ai_setup = false;
     harness.run_steps(2);
     assert!(!door.exists());
     crate::shortcuts::configure(&std::collections::BTreeMap::new());

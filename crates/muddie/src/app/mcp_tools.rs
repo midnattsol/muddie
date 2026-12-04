@@ -59,7 +59,7 @@ const NOT_OF_PROFILES: [&str; 4] = [
 impl App {
     /// Listens while the settings say so, and does what was asked since.
     pub(super) fn serve_ai(&mut self) {
-        match (self.settings.ai_setup, self.ai.is_some()) {
+        match (self.settings.ai.ai_setup, self.ai.is_some()) {
             (true, false) if !self.ai_failed => self.start_ai(),
             (false, _) => {
                 self.ai = None;
@@ -112,7 +112,7 @@ impl App {
     pub(super) fn do_asked(&mut self, tool: &str, arguments: &Value) -> Result<String, String> {
         crate::mcp::check(tool, arguments)?;
         let reads = tool.ends_with("_list") || tool.ends_with("_get");
-        if self.settings.ai_only_looks && !reads {
+        if self.settings.ai.ai_only_looks && !reads {
             return Err("Muddie lets the AI only look, not change anything: the player chooses that in Settings, AI.".to_owned());
         }
         let plugin = (arguments["path"].as_str()).is_some_and(|path| {
@@ -122,7 +122,7 @@ impl App {
                 .is_some_and(|head| head.eq_ignore_ascii_case("plugins/"))
         });
         let writes = ["script_set", "script_remove"].contains(&tool);
-        if writes && plugin && !self.settings.ai_writes_plugins {
+        if writes && plugin && !self.settings.ai.ai_writes_plugins {
             return Err("Muddie does not let the AI write plugins: the player chooses that in Settings, AI. Scripts can be written outside plugins/.".to_owned());
         }
         let text = |name: &str| -> Result<String, String> {
@@ -234,10 +234,9 @@ impl App {
 
     /// The settings an AI sees, as their file has them.
     fn settings_shown(&self) -> Result<String, String> {
-        let mut whole = toml::Table::try_from(&self.settings).map_err(|error| error.to_string())?;
-        for (key, _) in NOT_SETTINGS {
-            whole.remove(key);
-        }
+        let mut whole =
+            toml::Table::try_from(&self.settings.prefs).map_err(|error| error.to_string())?;
+        whole.remove("font_file");
         toml::to_string_pretty(&whole).map_err(|error| error.to_string())
     }
 
@@ -255,12 +254,13 @@ impl App {
         {
             return Err((*why).to_owned());
         }
-        let mut whole = toml::Table::try_from(&self.settings).map_err(|error| error.to_string())?;
+        let mut whole =
+            toml::Table::try_from(&self.settings.prefs).map_err(|error| error.to_string())?;
         merged(&mut whole, changes.clone(), "")?;
-        let settings: Settings = whole
+        let prefs: crate::settings::Preferences = whole
             .try_into()
             .map_err(|error: toml::de::Error| error.to_string())?;
-        self.settings = settings;
+        self.settings.prefs = prefs;
         let ctx = self.ctx.clone();
         self.apply_settings(&ctx);
         let names: Vec<&str> = changes.keys().map(String::as_str).collect();

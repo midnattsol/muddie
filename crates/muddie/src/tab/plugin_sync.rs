@@ -65,7 +65,7 @@ impl Tab {
             .collect();
         let (mut installed, mut updated, mut kept) = (false, Vec::new(), false);
         for plugin in on {
-            let Some(mark) = self.plugins_installed.get(&plugin.id).cloned() else {
+            let Some(mark) = self.config.plugins_installed.get(&plugin.id).cloned() else {
                 installed |= self.install_plugin_files(&plugin, false);
                 continue;
             };
@@ -125,7 +125,7 @@ impl Tab {
     /// as it was, is put aside: of what was installed with nothing noted,
     /// all that is in its folder. What the player added stays.
     pub(super) fn clear_before(&mut self, plugin: &Plugin, folder: &Path, rules: &Rules) {
-        let Some(mark) = self.plugins_installed.get(&plugin.id).cloned() else {
+        let Some(mark) = self.config.plugins_installed.get(&plugin.id).cloned() else {
             return;
         };
         let before = Installed::read(&mark).1;
@@ -170,7 +170,7 @@ impl Tab {
     /// A plugin from git was brought up to date: installed again where it
     /// is installed, after what the player changed in its scripts is kept.
     pub(super) fn git_plugin_updated(&mut self, plugin: &Plugin) {
-        let Some(mark) = self.plugins_installed.get(&plugin.id).cloned() else {
+        let Some(mark) = self.config.plugins_installed.get(&plugin.id).cloned() else {
             return;
         };
         let before = Installed::read(&mark).1;
@@ -187,7 +187,7 @@ impl Tab {
     pub fn official_changed(&mut self) {
         self.find_plugins();
         if self.is_connected() {
-            let host = self.host.clone();
+            let host = self.config.host.clone();
             self.offer_plugin_for(&host, "");
         } else if self.profile.is_some() {
             self.load_scripts();
@@ -242,8 +242,8 @@ impl Tab {
     /// aside, and what else is there, the player's, stays; the folder goes
     /// only once nothing is left in it.
     pub(super) fn take_out(&mut self, plugin: &Plugin, folder: &Path) {
-        let before =
-            (self.plugins_installed.get(&plugin.id)).and_then(|mark| Installed::read(mark).1);
+        let before = (self.config.plugins_installed.get(&plugin.id))
+            .and_then(|mark| Installed::read(mark).1);
         let names: Vec<String> = match &before {
             Some(before) => before.scripts.keys().cloned().collect(),
             None => plugin

@@ -475,6 +475,7 @@ fn folders_are_closed_at_first_but_where_the_one_chosen_is() {
     let kept = harness
         .state()
         .settings()
+        .window
         .open_folders
         .get("")
         .cloned()

@@ -80,19 +80,20 @@ impl Tab {
 
     /// Whether a channel is kept from being read aloud.
     pub(in crate::tab) fn channel_quiet(&self, name: &str) -> bool {
-        (self.prefs.quiet_channels.iter()).any(|quiet| quiet.eq_ignore_ascii_case(name))
+        (self.config.session.quiet_channels.iter()).any(|quiet| quiet.eq_ignore_ascii_case(name))
     }
 
     /// Reads a channel aloud, or keeps it quiet, and keeps that with the
     /// profile.
     pub(in crate::tab) fn set_channel_quiet(&mut self, name: &str, quiet: bool) {
-        self.prefs
+        self.config
+            .session
             .quiet_channels
             .retain(|known| !known.eq_ignore_ascii_case(name));
         if quiet {
-            self.prefs.quiet_channels.push(name.to_owned());
+            self.config.session.quiet_channels.push(name.to_owned());
         }
-        let kept = self.prefs.quiet_channels.clone();
+        let kept = self.config.session.quiet_channels.clone();
         self.keep_in_profile(move |profile| profile.session.quiet_channels = kept);
         self.note(&match quiet {
             false => trf("The {0} channel is read aloud.", &[name]),

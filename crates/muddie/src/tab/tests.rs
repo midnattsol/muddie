@@ -160,9 +160,9 @@ fn demo<'a>(builder: egui_kittest::HarnessBuilder<App>) -> Harness<'a, App> {
         });
     let app = harness.state_mut().tab_mut();
     app.started = true;
-    app.host = "mud.example.org".into();
-    app.port = "4000".into();
-    app.tls = true;
+    app.config.host = "mud.example.org".into();
+    app.config.port = "4000".into();
+    app.config.tls = true;
     app.profile_name = "Reinos".into();
     app.note("Connected.");
     let text = "\x1b[1;32mPlaza Mayor\x1b[0m\n\

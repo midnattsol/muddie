@@ -90,7 +90,7 @@ impl Default for Output {
             rows: VecDeque::new(),
             partial: None,
             width: 0.0,
-            capacity: 20_000,
+            capacity: crate::settings::DEFAULT_SCROLLBACK,
             pushed: 0,
             timestamps: false,
             reading: false,

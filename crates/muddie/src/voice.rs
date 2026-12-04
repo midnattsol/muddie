@@ -714,7 +714,10 @@ mod tests {
     fn shared_speech_starts_once_across_multiple_tabs() {
         let shared = SharedSpeech::default();
         let mut settings = Settings {
-            speech: SpeechOutput::Reader,
+            prefs: crate::settings::Preferences {
+                speech: SpeechOutput::Reader,
+                ..crate::settings::Preferences::default()
+            },
             ..Settings::default()
         };
         let mut voices: Vec<Voice> = (0..3).map(|_| Voice::new(shared.clone())).collect();
@@ -736,8 +739,11 @@ mod tests {
     fn stale_pending_prompt_is_not_spoken_when_reader_connects_later() {
         let mut voice = Voice::default();
         let settings = Settings {
-            speech: SpeechOutput::Reader,
-            speech_prompts: true,
+            prefs: crate::settings::Preferences {
+                speech: SpeechOutput::Reader,
+                speech_prompts: true,
+                ..crate::settings::Preferences::default()
+            },
             ..Settings::default()
         };
         voice.configure(&settings);

@@ -233,8 +233,8 @@ fn reinos_is_followed_by_its_moves_after_connecting_opened_the_map() {
     // Connecting opens the map of where it leads; nothing listens there.
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let _inside = runtime.enter();
-    app.host = "127.0.0.1".into();
-    app.port = "9".into();
+    app.config.host = "127.0.0.1".into();
+    app.config.port = "9".into();
     app.connect(&ctx);
     let app = harness.state_mut().tab_mut();
     let (events, _sent) = fake_connection(app);

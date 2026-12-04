@@ -109,7 +109,7 @@ fn the_ais_page_lets_in_tells_how_and_changes_the_key() {
     assert!(!switch.accesskit_node().is_disabled());
     switch.click();
     harness.run_steps(2);
-    assert!(harness.state().settings().ai_writes_plugins);
+    assert!(harness.state().settings().ai.ai_writes_plugins);
     let door = crate::mcp::door(&dir);
     let key = || std::fs::read_to_string(&door).unwrap();
     let before = key();

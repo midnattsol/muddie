@@ -32,7 +32,7 @@ impl Tab {
 
     /// Whether a plugin is on in this session.
     pub(super) fn plugin_on(&self, plugin: &Plugin) -> bool {
-        plugin.is_on(&self.plugins_on, &self.plugins_off)
+        plugin.is_on(&self.config.plugins_on, &self.config.plugins_off)
     }
 
     /// Switches a plugin on or off, at once and without running the other
@@ -77,12 +77,12 @@ impl Tab {
 
     /// Switches one plugin on or off, as [`Tab::set_plugin`] does.
     fn set_one_plugin(&mut self, plugin: &Plugin, on: bool) {
-        plugin.switch(&mut self.plugins_on, &mut self.plugins_off, on);
+        self.config.switch_plugin(plugin, on);
         // Switched off, it is not switched on again by itself on
         // connecting to its MUD.
-        self.plugins_declined.retain(|id| *id != plugin.id);
+        self.config.plugins_declined.retain(|id| *id != plugin.id);
         if !on {
-            self.plugins_declined.push(plugin.id.clone());
+            self.config.plugins_declined.push(plugin.id.clone());
         }
         self.run_plugin(plugin, on);
         self.keep_plugins();
@@ -96,7 +96,7 @@ impl Tab {
         let Some(plugin) = plugins::for_mud(&self.plugins, host, "").cloned() else {
             return;
         };
-        if self.plugin_on(&plugin) || self.plugins_declined.contains(&plugin.id) {
+        if self.plugin_on(&plugin) || self.config.plugins_declined.contains(&plugin.id) {
             return;
         }
         // With what it needs, before it.
@@ -107,7 +107,7 @@ impl Tab {
             return;
         };
         for one in &switched {
-            one.switch(&mut self.plugins_on, &mut self.plugins_off, true);
+            self.config.switch_plugin(one, true);
             self.run_plugin(one, true);
             if one.id != plugin.id {
                 self.note(&trf(
@@ -141,7 +141,7 @@ impl Tab {
         // One made here runs from where it is made, as it is: it is never
         // installed among the scripts, where what it leaves would stay.
         if self.own_scripts_dir().is_some() && !plugin.is_own() {
-            if on && !self.plugins_installed.contains_key(&plugin.id) {
+            if on && !self.config.plugins_installed.contains_key(&plugin.id) {
                 self.install_plugin_files(plugin, false);
             }
             self.switch_installed(plugin, on);
@@ -196,7 +196,7 @@ impl Tab {
         // What it is and what it installed: to tell later what was changed
         // since, and what it no longer has.
         let mark = Installed::of(plugin, &folder, &theirs).mark(plugin);
-        (self.plugins_installed).insert(plugin.id.clone(), mark);
+        (self.config.plugins_installed).insert(plugin.id.clone(), mark);
         self.keep_plugins();
         true
     }
@@ -346,10 +346,10 @@ impl Tab {
     /// without one they are as set for as long as the session lasts.
     pub(super) fn keep_plugins(&mut self) {
         let (on, off, declined, installed) = (
-            self.plugins_on.clone(),
-            self.plugins_off.clone(),
-            self.plugins_declined.clone(),
-            self.plugins_installed.clone(),
+            self.config.plugins_on.clone(),
+            self.config.plugins_off.clone(),
+            self.config.plugins_declined.clone(),
+            self.config.plugins_installed.clone(),
         );
         self.keep_in_profile(move |profile| {
             profile.plugins_on = on;
@@ -365,7 +365,7 @@ impl Tab {
         let Some(plugin) = plugins::for_mud(&self.plugins, host, name).cloned() else {
             return;
         };
-        let declined = self.plugins_declined.contains(&plugin.id);
+        let declined = self.config.plugins_declined.contains(&plugin.id);
         if self.plugin_on(&plugin) || declined || self.plugin_offer.as_ref() == Some(&plugin) {
             return;
         }
@@ -388,7 +388,7 @@ impl Tab {
     /// again in this profile, and stays in the settings.
     pub(super) fn decline_plugin(&mut self) {
         if let Some(plugin) = self.plugin_offer.take() {
-            self.plugins_declined.push(plugin.id);
+            self.config.plugins_declined.push(plugin.id);
             self.keep_plugins();
         }
     }
@@ -443,13 +443,13 @@ impl Tab {
         let Some(plugin) = self.plugin(name).filter(|plugin| plugin.is_git()) else {
             return self.refuse(tr("No such plugin is installed."));
         };
-        plugin.switch(&mut self.plugins_on, &mut self.plugins_off, false);
+        self.config.switch_plugin(&plugin, false);
         // Only what it installed: a folder of the same name may hold the
         // player's own scripts too.
         if let Some(folder) = self.own_scripts_dir().map(|dir| dir.join(plugin.folder())) {
             self.take_out(&plugin, &folder);
         }
-        self.plugins_installed.remove(&plugin.id);
+        self.config.plugins_installed.remove(&plugin.id);
         self.keep_plugins();
         self.change_rules(|rules| rules.drop_folder(plugin.folder()));
         let elsewhere = self.profiles.as_ref().is_some_and(|profiles| {

@@ -1,8 +1,13 @@
 //! Preferences that apply to every session, kept in `settings.toml`.
 
+use std::collections::BTreeMap;
+use std::ops::{Deref, DerefMut};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+
+/// Default number of scrollback lines kept per session.
+pub const DEFAULT_SCROLLBACK: usize = 20_000;
 
 /// What speaks, if anything.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -52,11 +57,10 @@ pub enum ThemeName {
     Contrast,
 }
 
-/// Missing fields take their defaults: a file need have only what was
-/// changed.
+/// User-facing preferences shared across sessions.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
-pub struct Settings {
+pub struct Preferences {
     pub theme: ThemeName,
     /// The code of the interface's language, such as `es`; `en` for
     /// English, empty to follow the system.
@@ -105,26 +109,9 @@ pub struct Settings {
     pub update_plugins: bool,
     /// A newer Muddie is looked for each time it starts, and offered.
     pub update_muddie: bool,
-    /// An AI may set Muddie up through `muddie --mcp` (see crate::mcp).
-    pub ai_setup: bool,
-    /// The AI let in may only look: read what there is, change nothing.
-    pub ai_only_looks: bool,
-    /// The AI let in may write plugins of its own, never one installed.
-    pub ai_writes_plugins: bool,
-    /// The widths of the automation view's first two panes.
-    pub automation_panes: [f32; 2],
-    /// How tall the editors of commands and of scripts were made, in
-    /// points; 0 fits them to what they hold.
-    pub code_heights: [f32; 2],
-    /// The editor's folders left open, for each profile by its name (none
-    /// for a session with no profile): the others are closed.
-    pub open_folders: std::collections::BTreeMap<String, Vec<(crate::rules::Kind, String)>>,
-    /// Muddie's shortcuts pressed with other keys than their own, by their
-    /// name: see [`crate::shortcuts::configure`].
-    pub shortcuts: std::collections::BTreeMap<String, String>,
 }
 
-impl Default for Settings {
+impl Default for Preferences {
     fn default() -> Self {
         Self {
             theme: ThemeName::default(),
@@ -136,7 +123,7 @@ impl Default for Settings {
             font_family: String::new(),
             line_spacing: 1.0,
             ui_scale: 1.0,
-            scrollback_lines: 20_000,
+            scrollback_lines: DEFAULT_SCROLLBACK,
             speech_rate: 0,
             speech_language: String::new(),
             speech: SpeechOutput::default(),
@@ -147,14 +134,76 @@ impl Default for Settings {
             keep_command: false,
             update_plugins: true,
             update_muddie: true,
-            ai_setup: false,
-            ai_only_looks: false,
-            ai_writes_plugins: false,
+        }
+    }
+}
+
+/// Security policy controlling what an AI may do through `muddie --mcp`.
+/// Kept separate from [`Preferences`] so MCP `settings_set` cannot touch it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AiPolicy {
+    /// An AI may set Muddie up through `muddie --mcp` (see crate::mcp).
+    pub ai_setup: bool,
+    /// The AI let in may only look: read what there is, change nothing.
+    pub ai_only_looks: bool,
+    /// The AI let in may write plugins of its own, never one installed.
+    pub ai_writes_plugins: bool,
+}
+
+/// Persisted UI geometry and disclosure state remembered across sessions.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WindowState {
+    /// The widths of the automation view's first two panes.
+    pub automation_panes: [f32; 2],
+    /// How tall the editors of commands and of scripts were made, in
+    /// points; 0 fits them to what they hold.
+    pub code_heights: [f32; 2],
+    /// The editor's folders left open, for each profile by its name (none
+    /// for a session with no profile): the others are closed.
+    pub open_folders: BTreeMap<String, Vec<(crate::rules::Kind, String)>>,
+}
+
+impl Default for WindowState {
+    fn default() -> Self {
+        Self {
             automation_panes: [190.0, 320.0],
             code_heights: [0.0; 2],
-            open_folders: Default::default(),
-            shortcuts: Default::default(),
+            open_folders: BTreeMap::new(),
         }
+    }
+}
+
+/// Missing fields take their defaults: a file need have only what was
+/// changed. Flattened so `settings.toml` keeps its flat top-level schema;
+/// table-valued fields (`open_folders`, `shortcuts`) stay last so TOML
+/// never emits values after tables.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    #[serde(flatten)]
+    pub prefs: Preferences,
+    #[serde(flatten)]
+    pub ai: AiPolicy,
+    #[serde(flatten)]
+    pub window: WindowState,
+    /// Muddie's shortcuts pressed with other keys than their own, by their
+    /// name: see [`crate::shortcuts::configure`].
+    pub shortcuts: BTreeMap<String, String>,
+}
+
+impl Deref for Settings {
+    type Target = Preferences;
+
+    fn deref(&self) -> &Self::Target {
+        &self.prefs
+    }
+}
+
+impl DerefMut for Settings {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.prefs
     }
 }
 
@@ -196,10 +245,13 @@ mod tests {
         ));
         assert_eq!(Settings::load(&path).unwrap(), Settings::default());
         let settings = Settings {
-            theme: ThemeName::Contrast,
-            language: "es".to_owned(),
-            font_size: 18.5,
-            timestamps: true,
+            prefs: Preferences {
+                theme: ThemeName::Contrast,
+                language: "es".to_owned(),
+                font_size: 18.5,
+                timestamps: true,
+                ..Preferences::default()
+            },
             ..Settings::default()
         };
         settings.save(&path).unwrap();
@@ -225,5 +277,74 @@ mod tests {
             "theme = \"plaid\"\n"
         );
         std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn flat_toml_backwards_compatible_round_trip_across_split_structs() {
+        let legacy_toml = r#"
+theme = "nord"
+language = "es"
+mud_colours = "soft"
+font_size = 16.5
+scrollback_lines = 50000
+timestamps = true
+ai_setup = true
+ai_only_looks = true
+ai_writes_plugins = false
+automation_panes = [210.0, 360.0]
+code_heights = [120.0, 240.0]
+
+[open_folders]
+MyMUD = [["trigger", "Combat"]]
+
+[shortcuts]
+palette = "Ctrl+Shift+P"
+"#;
+        let parsed: Settings = toml::from_str(legacy_toml).unwrap();
+        assert_eq!(parsed.prefs.theme, ThemeName::Nord);
+        assert_eq!(parsed.theme, ThemeName::Nord);
+        assert_eq!(parsed.language, "es");
+        assert_eq!(parsed.mud_colours, MudColours::Soft);
+        assert_eq!(parsed.font_size, 16.5);
+        assert_eq!(parsed.scrollback_lines, 50_000);
+        assert!(parsed.timestamps);
+        assert!(parsed.ai.ai_setup);
+        assert!(parsed.ai.ai_only_looks);
+        assert!(!parsed.ai.ai_writes_plugins);
+        assert_eq!(parsed.window.automation_panes, [210.0, 360.0]);
+        assert_eq!(parsed.window.code_heights, [120.0, 240.0]);
+        assert_eq!(
+            parsed.window.open_folders.get("MyMUD"),
+            Some(&vec![(crate::rules::Kind::Trigger, "Combat".to_owned())])
+        );
+        assert_eq!(
+            parsed.shortcuts.get("palette").map(String::as_str),
+            Some("Ctrl+Shift+P")
+        );
+
+        // Serializing back must keep flat top-level keys (no [prefs]/[ai]/[window] tables)
+        // and round-trip identically even when both table fields are populated.
+        let serialized = toml::to_string_pretty(&parsed).unwrap();
+        assert!(!serialized.contains("[prefs]"), "{serialized}");
+        assert!(!serialized.contains("[ai]"), "{serialized}");
+        assert!(!serialized.contains("[window]"), "{serialized}");
+        assert!(serialized.contains("theme = \"nord\""), "{serialized}");
+        assert!(serialized.contains("ai_setup = true"), "{serialized}");
+        assert!(serialized.contains("automation_panes ="), "{serialized}");
+        assert!(serialized.contains("[open_folders]"), "{serialized}");
+        assert!(serialized.contains("[shortcuts]"), "{serialized}");
+
+        let reparsed: Settings = toml::from_str(&serialized).unwrap();
+        assert_eq!(reparsed, parsed);
+    }
+
+    #[test]
+    fn partial_toml_fills_defaults_for_each_group() {
+        let partial: Settings = toml::from_str("ai_setup = true\n").unwrap();
+        assert!(partial.ai.ai_setup);
+        assert!(!partial.ai.ai_only_looks);
+        assert_eq!(partial.scrollback_lines, DEFAULT_SCROLLBACK);
+        assert_eq!(partial.window, WindowState::default());
+        assert!(partial.shortcuts.is_empty());
     }
 }

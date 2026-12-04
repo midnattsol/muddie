@@ -74,7 +74,7 @@ impl Tab {
             }
             Mxp::User => self.mxp_user(),
             Mxp::Password => {
-                if !self.character.trim().is_empty() {
+                if !self.config.character.trim().is_empty() {
                     self.login = Login::Password(Instant::now());
                     self.login_password();
                 }
@@ -137,7 +137,7 @@ impl Tab {
     /// The profile's name, sent as when logging in by itself; the password
     /// follows when asked.
     fn mxp_user(&mut self) {
-        let name = self.character.trim().to_owned();
+        let name = self.config.character.trim().to_owned();
         if !name.is_empty() {
             self.send_as_is(name);
             self.login = Login::Password(Instant::now());

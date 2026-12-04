@@ -76,11 +76,79 @@ struct Connection {
     events: Receiver<Event>,
 }
 
+/// Active profile settings for this session, paired with the port text as
+/// typed so invalid drafts can be rejected with an error instead of silently
+/// clobbered.
+pub(super) struct SessionProfile {
+    pub(super) data: Profile,
+    /// Port as typed in the UI; parsed on connect/save.
+    pub(super) port: String,
+}
+
+impl Default for SessionProfile {
+    fn default() -> Self {
+        let data = Profile::default();
+        let port = data.port.to_string();
+        Self { data, port }
+    }
+}
+
+impl std::ops::Deref for SessionProfile {
+    type Target = Profile;
+
+    fn deref(&self) -> &Self::Target {
+        &self.data
+    }
+}
+
+impl std::ops::DerefMut for SessionProfile {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.data
+    }
+}
+
+impl SessionProfile {
+    pub(super) fn adopt(&mut self, profile: &Profile) {
+        self.data = profile.clone();
+        self.port = profile.port.to_string();
+    }
+
+    pub(super) fn parsed_port(&self) -> Option<u16> {
+        self.port
+            .trim()
+            .parse::<u16>()
+            .ok()
+            .filter(|&port| port != 0)
+    }
+
+    pub(super) fn to_profile(&self, language: &str) -> Option<Profile> {
+        let port = self.parsed_port()?;
+        let mut profile = self.data.clone();
+        profile.host = profile.host.trim().to_owned();
+        profile.port = port;
+        profile.character = profile.character.trim().to_owned();
+        profile.encoding = profile.encoding.trim().to_owned();
+        profile.language = language.to_owned();
+        Some(profile)
+    }
+
+    pub(super) fn clear_profile_extras(&mut self) {
+        self.data.session = crate::profile::SessionPrefs::default();
+        self.data.plugins_on.clear();
+        self.data.plugins_off.clear();
+        self.data.plugins_declined.clear();
+        self.data.plugins_installed.clear();
+    }
+
+    pub(super) fn switch_plugin(&mut self, plugin: &crate::plugins::Plugin, on: bool) {
+        plugin.switch(&mut self.data.plugins_on, &mut self.data.plugins_off, on);
+    }
+}
+
 pub struct Tab {
-    host: String,
-    port: String,
-    tls: bool,
-    verify_certificate: bool,
+    /// Connection, character, encoding, plugin switches, and session prefs
+    /// for this session (mirrors `Profile` + draft port string).
+    config: SessionProfile,
     profiles: Option<Profiles>,
     /// The profile in use, if any.
     profile: Option<String>,
@@ -178,9 +246,6 @@ pub struct Tab {
     /// What the client said, to be read again, and how many of those have not
     /// been looked at.
     messages: messages::Messages,
-    /// How its sessions go, kept with the profile: those of the settings
-    /// with none.
-    prefs: crate::profile::SessionPrefs,
     /// The session wrote its profile, for the settings to read it again.
     profile_written: bool,
     /// The settings its scripts set since the window last took them, for
@@ -226,19 +291,9 @@ pub struct Tab {
     sizes: panel_sizes::Sizes,
     /// The address typed on the welcome screen.
     address: String,
-    /// Label of the text encoding the server uses; `auto` for most.
-    encoding: String,
     /// The language the MUD is played in, and who said which.
     language: language::GameLanguage,
-    /// The plugins that come with Muddie: those switched on, those
-    /// switched off, those declined for this MUD, and the one being
-    /// offered for it now.
-    plugins_on: Vec<String>,
-    plugins_off: Vec<String>,
-    plugins_declined: Vec<String>,
-    /// The plugins that come with Muddie installed in the profile, each
-    /// with the mark of what it was made of.
-    plugins_installed: std::collections::BTreeMap<String, String>,
+    /// The plugin being offered for this MUD now.
     plugin_offer: Option<crate::plugins::Plugin>,
     /// The plugins there are, as last looked for.
     plugins: Vec<crate::plugins::Plugin>,
@@ -256,8 +311,6 @@ pub struct Tab {
     fetching: media::Fetching,
     /// What the MUD named with MXP, and the gauges that follow those values.
     mxp_state: mxp::MxpState,
-    /// Character to log in as, from the profile.
-    character: String,
     /// A new password typed in the bar, saved with the profile.
     new_password: String,
     login: Login,
@@ -329,10 +382,10 @@ impl Tab {
             None => app.load_scripts(),
         }
         if let Some(target) = startup.target {
-            app.host = target.host;
-            app.port = target.port.to_string();
-            app.tls = target.tls;
-            app.verify_certificate = target.verify_certificate;
+            app.config.host = target.host;
+            app.config.port = target.port.to_string();
+            app.config.tls = target.tls;
+            app.config.verify_certificate = target.verify_certificate;
             app.connect(ctx);
         }
         app.load_layout();
@@ -354,10 +407,7 @@ impl Tab {
     ) -> Self {
         let map = Rc::new(RefCell::new(Map::in_memory()));
         Self {
-            host: String::new(),
-            port: "23".into(),
-            tls: false,
-            verify_certificate: true,
+            config: SessionProfile::default(),
             profiles: profiles.clone(),
             profile: None,
             profile_name: String::new(),
@@ -404,7 +454,6 @@ impl Tab {
             palette: commands::Palette::default(),
             protocols: Vec::new(),
             reconnect_wanted: false,
-            prefs: crate::profile::SessionPrefs::default(),
             profile_written: false,
             settings_set: Vec::new(),
             connected_with: None,
@@ -424,12 +473,7 @@ impl Tab {
             script_errors: Vec::new(),
             sizes: panel_sizes::Sizes::default(),
             address: String::new(),
-            encoding: "auto".into(),
             language: language::GameLanguage::default(),
-            plugins_on: Vec::new(),
-            plugins_off: Vec::new(),
-            plugins_declined: Vec::new(),
-            plugins_installed: Default::default(),
             plugin_offer: None,
             plugins: crate::plugins::all(profiles.as_ref()),
             plugin_jobs: Vec::new(),
@@ -438,7 +482,6 @@ impl Tab {
             waited: false,
             fetching: media::Fetching::default(),
             mxp_state: mxp::MxpState::default(),
-            character: String::new(),
             new_password: String::new(),
             login: Login::Idle,
             keypad_pressed: Vec::new(),
@@ -469,7 +512,7 @@ impl Tab {
 
     /// What the session's tab is called: its profile, else its server.
     pub fn title(&self) -> String {
-        match (&self.profile, self.host.trim()) {
+        match (&self.profile, self.config.host.trim()) {
             (Some(profile), _) => profile.clone(),
             (None, "") => tr("New session").to_owned(),
             (None, host) => host.to_owned(),

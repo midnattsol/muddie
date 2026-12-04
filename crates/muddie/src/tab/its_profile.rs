@@ -22,38 +22,24 @@ impl Tab {
 
     /// The profile as this session has it.
     pub(super) fn profile_now(&self) -> Option<Profile> {
-        let port = self
-            .port
-            .trim()
-            .parse::<u16>()
-            .ok()
-            .filter(|&port| port != 0)?;
-        Some(Profile {
-            host: self.host.trim().to_owned(),
-            port,
-            tls: self.tls,
-            verify_certificate: self.verify_certificate,
-            character: self.character.trim().to_owned(),
-            encoding: self.encoding.trim().to_owned(),
-            language: self.language.chosen.clone(),
-            plugins_on: self.plugins_on.clone(),
-            plugins_off: self.plugins_off.clone(),
-            plugins_declined: self.plugins_declined.clone(),
-            plugins_installed: self.plugins_installed.clone(),
-            session: self.prefs.clone(),
-        })
+        self.config.to_profile(&self.language.chosen)
     }
 
     /// What a connection is made with, to tell when the profile says
     /// otherwise.
     pub(super) fn connection_key(&self) -> String {
-        let fields = [&self.host, &self.port, &self.encoding, &self.character];
+        let fields = [
+            &self.config.host,
+            &self.config.port,
+            &self.config.encoding,
+            &self.config.character,
+        ];
         let fields: Vec<&str> = fields.iter().map(|field| field.trim()).collect();
         format!(
             "{}|{}|{}",
             fields.join("|"),
-            self.tls,
-            self.verify_certificate
+            self.config.tls,
+            self.config.verify_certificate
         )
     }
 
@@ -83,19 +69,8 @@ impl Tab {
 
     /// What a profile has, put in the session: the one way it is taken.
     fn take_profile(&mut self, profile: &Profile) {
-        self.host.clone_from(&profile.host);
-        self.port = profile.port.to_string();
-        self.tls = profile.tls;
-        self.verify_certificate = profile.verify_certificate;
-        self.character.clone_from(&profile.character);
-        self.encoding.clone_from(&profile.encoding);
+        self.config.adopt(profile);
         self.language.chosen.clone_from(&profile.language);
-        self.prefs = profile.session.clone();
-        self.plugins_on.clone_from(&profile.plugins_on);
-        self.plugins_off.clone_from(&profile.plugins_off);
-        self.plugins_declined.clone_from(&profile.plugins_declined);
-        self.plugins_installed
-            .clone_from(&profile.plugins_installed);
     }
 
     /// Its profile was given another name, and went with all it has.
@@ -145,7 +120,7 @@ impl Tab {
     /// A name to keep this session under: the MUD's, as its address has
     /// it, or a plain one.
     pub fn suggested_profile_name(&self) -> String {
-        let host = self.host.trim().trim_start_matches("www.");
+        let host = self.config.host.trim().trim_start_matches("www.");
         let first = host.split('.').next().unwrap_or_default();
         let named: String = first
             .chars()
@@ -212,11 +187,7 @@ impl Tab {
         if let Some(profile) = profile {
             self.take_profile(&profile);
         } else {
-            self.prefs = crate::profile::SessionPrefs::default();
-            self.plugins_on.clear();
-            self.plugins_off.clear();
-            self.plugins_declined.clear();
-            self.plugins_installed.clear();
+            self.config.clear_profile_extras();
         }
         self.plugin_offer = None;
         self.profile_name = name.clone().unwrap_or_default();
@@ -301,8 +272,8 @@ mod port_and_rename_tests {
         let settings = Settings::default();
         let speech = crate::voice::SharedSpeech::default();
         let mut tab = Tab::new(&ctx, startup, &settings, speech);
-        tab.host = "example.org".into();
-        tab.port = "0".into();
+        tab.config.host = "example.org".into();
+        tab.config.port = "0".into();
         assert!(tab.profile_now().is_none());
         tab.connect(&ctx);
         assert!(tab.connection.is_none());

@@ -28,8 +28,8 @@ fn variables_are_the_sessions_and_kept_only_with_a_saved_profile() {
     assert!(other.state_mut().tab_mut().scripts.variables().is_empty());
     // Saved as a profile, they go with it, and are there the next time.
     let app = harness.state_mut().tab_mut();
-    app.host = "mud.example.org".into();
-    app.port = "4000".into();
+    app.config.host = "mud.example.org".into();
+    app.config.port = "4000".into();
     app.profile_name = "Reinos".into();
     app.save_profile();
     assert_eq!(app.profile.as_deref(), Some("Reinos"));

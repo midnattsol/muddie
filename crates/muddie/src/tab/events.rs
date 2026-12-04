@@ -132,7 +132,7 @@ impl Tab {
             Event::Prompt(line) => debug(&session, "PROMPT", &line.text()),
             Event::Partial(line) => debug(&session, "PARTIAL", &line.text()),
             Event::Sent(text) => debug(&session, "SENT", text),
-            Event::Connected => debug(&session, "CONNECTED", &self.host),
+            Event::Connected => debug(&session, "CONNECTED", &self.config.host),
             Event::Disconnected(error) => {
                 debug(&session, "DISCONNECTED", error.as_deref().unwrap_or(""))
             }
@@ -143,13 +143,13 @@ impl Tab {
     /// The connection is made: start afresh, log if asked, tell the
     /// scripts, and get ready to log in.
     fn on_connected(&mut self) {
-        self.offer_plugin_for(&self.host.clone(), "");
+        self.offer_plugin_for(&self.config.host.clone(), "");
         self.protocols.clear();
         // A new connection passes over what the last was told to say.
         self.data_view.trace_sent = Some(false);
         self.reconnect_attempts = 0;
         self.last_activity = Instant::now();
-        if self.prefs.log_sessions && self.log.is_none() {
+        if self.config.session.log_sessions && self.log.is_none() {
             self.start_log();
         }
         self.note(tr("Connected."));
@@ -160,7 +160,7 @@ impl Tab {
         self.tell_session(true);
         self.scripts.on_event("connect", "");
         self.run_actions();
-        self.login = if self.character.trim().is_empty() {
+        self.login = if self.config.character.trim().is_empty() {
             Login::Idle
         } else {
             Login::Name(Instant::now())
@@ -339,7 +339,7 @@ impl Tab {
             Some(error) => trf("Disconnected: {0}", &[error]),
             None => tr("Disconnected.").to_owned(),
         });
-        if lost && self.prefs.reconnect {
+        if lost && self.config.session.reconnect {
             self.retry_later();
         }
         // The log ends with what was said of it.
@@ -421,7 +421,11 @@ impl Tab {
                 "Could not start the log: no configuration folder was found.",
             ));
         };
-        match SessionLog::start(&profiles.logs_dir(), &self.title(), self.prefs.log_format) {
+        match SessionLog::start(
+            &profiles.logs_dir(),
+            &self.title(),
+            self.config.session.log_format,
+        ) {
             Ok(log) => {
                 let path = log.path().display().to_string();
                 self.log = Some(log);

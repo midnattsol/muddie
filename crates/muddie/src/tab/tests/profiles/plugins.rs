@@ -14,7 +14,7 @@ fn a_plugin_for_the_mud_is_offered_and_switched_on_without_the_rest_starting_ove
     harness.set_size(egui::vec2(1300.0, 800.0));
     let app = harness.state_mut().tab_mut();
     assert!(app.select_profile(Some("Reinos".into())));
-    app.host = "rlmud.org".into();
+    app.config.host = "rlmud.org".into();
     let reinos = &crate::plugins::fixture::reinos();
     let common = &crate::plugins::included(crate::plugins::STANDARD).unwrap();
     // What many MUDs send the same way is on to begin with; the plugin
@@ -286,7 +286,9 @@ fn a_plugin_that_comes_with_muddie_is_installed_in_sight_and_the_profiles() {
             .plugins_installed
             .insert(plugin.id.clone(), mark.into());
         profiles.save("Reinos", &saved).unwrap();
-        app.plugins_installed.insert(plugin.id.clone(), mark.into());
+        app.config
+            .plugins_installed
+            .insert(plugin.id.clone(), mark.into());
     };
     let app = harness.state_mut().tab_mut();
     older(app, "older");
@@ -308,7 +310,7 @@ fn a_plugin_that_comes_with_muddie_is_installed_in_sight_and_the_profiles() {
     // Scripts as they were installed are not kept: there is nothing of
     // the player's in them.
     std::fs::remove_file(&kept).unwrap();
-    let written = app.plugins_installed[&plugin.id]
+    let written = app.config.plugins_installed[&plugin.id]
         .split_once(':')
         .unwrap()
         .1

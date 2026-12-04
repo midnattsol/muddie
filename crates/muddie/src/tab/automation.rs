@@ -332,7 +332,7 @@ impl Default for Editor {
             tag_filter: None,
             opened: Vec::new(),
             opened_for: None,
-            panes: Settings::default().automation_panes,
+            panes: crate::settings::WindowState::default().automation_panes,
             detail_height: 600.0,
             code: widgets::CodeSizes::default(),
             history: history::History::default(),

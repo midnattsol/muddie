@@ -10,10 +10,10 @@ fn a_session_is_saved_as_a_profile_that_brings_its_scripts() {
     let _ = std::fs::remove_dir_all(&dir);
     let mut harness = window(Some(Profiles::at(dir.clone())));
     let app = harness.state_mut().tab_mut();
-    app.host = "mud.example.org".into();
-    app.port = "4000".into();
-    app.tls = true;
-    app.verify_certificate = false;
+    app.config.host = "mud.example.org".into();
+    app.config.port = "4000".into();
+    app.config.tls = true;
+    app.config.verify_certificate = false;
     // Asked for a name, with one made from the MUD's address.
     app.app_request = Some(AppRequest::SaveAsProfile);
     harness.run_steps(3);
@@ -32,9 +32,9 @@ fn a_session_is_saved_as_a_profile_that_brings_its_scripts() {
     .unwrap();
     let app = harness.state_mut().tab_mut();
     assert!(app.select_profile(None));
-    app.host.clear();
+    app.config.host.clear();
     assert!(app.select_profile(Some("Mud".into())));
-    assert_eq!(app.host, "mud.example.org");
+    assert_eq!(app.config.host, "mud.example.org");
     assert!(output_lines(app).contains(&"hola desde el perfil".to_owned()));
     assert!(!app.select_profile(Some("Missing".into())));
     std::fs::remove_dir_all(&dir).unwrap();
@@ -88,7 +88,7 @@ fn a_profile_keeps_what_is_changed_in_the_settings_as_it_is_changed() {
     // the session playing with the profile takes it.
     harness.get_by_label("Close").click();
     harness.run_steps(3);
-    assert_eq!(harness.state().tab().character, "Naylhena");
+    assert_eq!(harness.state().tab().config.character, "Naylhena");
     let saved = Profiles::at(dir.clone()).load("Reinos").unwrap();
     assert_eq!(saved.character, "Naylhena");
     // It was on, as it is to begin with: off in this profile only.

@@ -48,8 +48,8 @@ impl Tab {
         let target = Target {
             host,
             port,
-            tls: self.tls,
-            verify_certificate: self.verify_certificate,
+            tls: self.config.tls,
+            verify_certificate: self.config.verify_certificate,
         };
         let config = self.connection_config();
         self.supports.clone_from(&config.gmcp_supports);
@@ -66,14 +66,8 @@ impl Tab {
     /// The host and port to connect to, or nothing, said why, if they will
     /// not do. An encoding not known is said, and the automatic one used.
     fn address_to_connect(&mut self) -> Option<(String, u16)> {
-        let host = self.host.trim().to_owned();
-        let Some(port) = self
-            .port
-            .trim()
-            .parse::<u16>()
-            .ok()
-            .filter(|&port| port != 0)
-        else {
+        let host = self.config.host.trim().to_owned();
+        let Some(port) = self.config.parsed_port() else {
             self.refuse(tr("The port must be a number from 1 to 65535."));
             return None;
         };
@@ -81,8 +75,8 @@ impl Tab {
             self.note(tr("Enter a host to connect to."));
             return None;
         }
-        if muddie_core::decode::Decoder::for_label(&self.encoding).is_none() {
-            let unknown = self.encoding.clone();
+        if muddie_core::decode::Decoder::for_label(&self.config.encoding).is_none() {
+            let unknown = self.config.encoding.clone();
             self.note(&trf(
                 "Unknown text encoding {0}; using the automatic one.",
                 &[&unknown],
@@ -167,7 +161,7 @@ impl Tab {
     fn connection_config(&self) -> Config {
         Config {
             screen_reader: self.voice.screen_reader(),
-            encoding: self.encoding.clone(),
+            encoding: self.config.encoding.clone(),
             gmcp_supports: self.wanted_modules(),
             msdp_report: self.scripts.msdp_reports(),
             ..Config::default()
@@ -187,7 +181,7 @@ impl Tab {
     /// Connects again: at once if there is no connection, and if there
     /// is one, once it has been closed.
     pub fn reconnect(&mut self, ctx: &egui::Context) {
-        if self.host.trim().is_empty() {
+        if self.config.host.trim().is_empty() {
             return;
         }
         if self.connection.is_some() {
@@ -250,7 +244,7 @@ impl Tab {
             return;
         }
         self.login = Login::Password(Instant::now());
-        self.send_as_is(self.character.trim().to_owned());
+        self.send_as_is(self.config.character.trim().to_owned());
     }
 
     /// Answers a hidden prompt after the name with the password kept in
@@ -285,7 +279,7 @@ impl Tab {
                 ctx.request_repaint_after(at - now);
             }
         }
-        let keepalive = Duration::from_secs(self.prefs.keepalive_seconds.into());
+        let keepalive = Duration::from_secs(self.config.session.keepalive_seconds.into());
         if let (Some(connection), false) = (&self.connection, keepalive.is_zero()) {
             let idle = now.saturating_duration_since(self.last_activity);
             if idle >= keepalive {

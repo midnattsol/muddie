@@ -18,7 +18,7 @@ fn typed_commands_are_split_and_reach_the_server() {
 fn lost_connection_is_retried_but_a_closed_one_is_not() {
     let mut harness = window(None);
     let app = harness.state_mut().tab_mut();
-    app.host = "127.0.0.1".into();
+    app.config.host = "127.0.0.1".into();
     let (events, _sent) = fake_connection(app);
     events
         .send(Event::Disconnected(Some("connection reset".into())))
@@ -54,7 +54,7 @@ fn lost_connection_is_retried_but_a_closed_one_is_not() {
 fn idle_connection_gets_a_keep_alive() {
     let mut harness = window(None);
     let app = harness.state_mut().tab_mut();
-    app.prefs.keepalive_seconds = 1;
+    app.config.session.keepalive_seconds = 1;
     let (_events, mut sent) = fake_connection(app);
     app.last_activity = Instant::now() - Duration::from_secs(2);
     harness.run_steps(2);
@@ -66,8 +66,8 @@ fn idle_connection_gets_a_keep_alive() {
 fn reconnecting_closes_the_connection_and_opens_it_again() {
     let mut harness = window(None);
     let app = harness.state_mut().tab_mut();
-    app.host = "127.0.0.1".into();
-    app.port = "1".into();
+    app.config.host = "127.0.0.1".into();
+    app.config.port = "1".into();
     let (events, mut sent) = fake_connection(app);
     // Alt+R asks the connection to close...
     let (held, key) = crate::shortcuts::RECONNECT.first();
@@ -88,7 +88,7 @@ fn reconnecting_closes_the_connection_and_opens_it_again() {
 fn character_name_answers_the_first_prompt() {
     let mut harness = window(None);
     let app = harness.state_mut().tab_mut();
-    app.character = "Gandalf".into();
+    app.config.character = "Gandalf".into();
     let (events, mut sent) = fake_connection(app);
     events.send(Event::Connected).unwrap();
     events
@@ -141,7 +141,7 @@ fn session_is_logged_when_asked() {
     let _ = std::fs::remove_dir_all(&dir);
     let mut harness = window(Some(Profiles::at(dir.clone())));
     let app = harness.state_mut().tab_mut();
-    app.host = "mud.example.org".into();
+    app.config.host = "mud.example.org".into();
     app.toggle_log();
     let (events, _sent) = fake_connection(app);
     events
@@ -385,7 +385,7 @@ fn what_is_typed_when_a_password_is_asked_for_is_kept_secret() {
 fn the_name_is_sent_to_a_prompt_marked_as_one() {
     let mut harness = window(None);
     let app = harness.state_mut().tab_mut();
-    app.character = "ana".into();
+    app.config.character = "ana".into();
     let (events, mut sent) = fake_connection(app);
     events.send(Event::Connected).unwrap();
     harness.run_steps(2);

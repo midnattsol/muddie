@@ -30,10 +30,10 @@ fn sounds_a_mud_asks_for_are_played_from_the_players_own_or_fetched() {
     assert_eq!(app.media_file("script.sh", None), None);
     // With fetching switched off, nothing is asked of the web; nor is
     // what could not be had before.
-    app.prefs.media_downloads = false;
+    app.config.session.media_downloads = false;
     app.media_fetch(address.clone(), None);
     assert!(app.fetching.jobs.is_empty());
-    app.prefs.media_downloads = true;
+    app.config.session.media_downloads = true;
     app.fetching.missing.push(address.clone());
     app.media_fetch(address, None);
     assert!(app.fetching.jobs.is_empty());

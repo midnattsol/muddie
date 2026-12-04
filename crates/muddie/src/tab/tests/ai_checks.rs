@@ -34,7 +34,7 @@ fn let_in<'a>(name: &str) -> (Harness<'a, App>, std::path::PathBuf) {
             .tab_mut()
             .select_profile(Some("Test".into()))
     );
-    harness.state_mut().settings_mut().ai_setup = true;
+    harness.state_mut().settings_mut().ai.ai_setup = true;
     harness.run_steps(2);
     (harness, crate::mcp::door(&dir))
 }
@@ -261,7 +261,7 @@ fn sessions_are_named_looking_is_not_changing_and_all_is_logged() {
         ok && said.starts_with("Session of the profile Test:"),
         "{said}"
     );
-    harness.state_mut().settings_mut().ai_only_looks = true;
+    harness.state_mut().settings_mut().ai.ai_only_looks = true;
     let (ok, said) = call(
         &mut harness,
         &door,
@@ -304,7 +304,7 @@ fn plugins_are_written_only_when_let_and_never_as_another() {
         json!({"changes": "ai_writes_plugins = true"}),
     );
     assert!(!ok && said.contains("Only the player"), "{said}");
-    harness.state_mut().settings_mut().ai_writes_plugins = true;
+    harness.state_mut().settings_mut().ai.ai_writes_plugins = true;
     harness.run_steps(2);
     for (path, code, why) in [
         ("plugins/Mine/plugin.toml", "name = \"Mine\"\n", "api"),
@@ -434,7 +434,7 @@ fn scripts_and_plugins_made_here_are_removed_as_they_are_written() {
         !ok && said.contains("does not let the AI write plugins"),
         "{said}"
     );
-    harness.state_mut().settings_mut().ai_writes_plugins = true;
+    harness.state_mut().settings_mut().ai.ai_writes_plugins = true;
     for (path, code) in [
         ("plugins/Mine/plugin.toml", "name = \"Mine\"\napi = 1\n"),
         ("plugins/Mine/Mine.luau", "echo(1)"),
@@ -466,7 +466,7 @@ fn scripts_and_plugins_made_here_are_removed_as_they_are_written() {
     assert!(ok, "{said}");
     let (_, plugins) = ask(&mut harness, "plugins_list", json!({}));
     assert!(!plugins.contains("Mine"), "{plugins}");
-    harness.state_mut().settings_mut().ai_only_looks = true;
+    harness.state_mut().settings_mut().ai.ai_only_looks = true;
     let (ok, said) = ask(&mut harness, "script_remove", json!({"path": "x.luau"}));
     assert!(!ok && said.contains("only look"), "{said}");
 }
@@ -475,7 +475,7 @@ fn scripts_and_plugins_made_here_are_removed_as_they_are_written() {
 #[test]
 fn the_output_is_read_as_it_is_on_screen() {
     let (mut harness, door) = let_in("output");
-    harness.state_mut().settings_mut().ai_only_looks = true;
+    harness.state_mut().settings_mut().ai.ai_only_looks = true;
     for line in ["one", "two", "three"] {
         harness.state_mut().tab_mut().output.push_local(line);
     }
