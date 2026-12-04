@@ -280,10 +280,21 @@ impl Engine {
             !bound.is_empty()
         });
         state.tidy_paused();
-        // A module it is asks for it afresh next time.
+        // A module it is, or one only it required, is loaded afresh next time.
         let path = crate::owner_of(Path::new(owner));
         state.sources.forget(owner);
         state.modules.remove(&path);
+        if let Some(required) = state.required_by.remove(owner) {
+            for mod_path in required {
+                let still_used = state
+                    .required_by
+                    .values()
+                    .any(|paths| paths.contains(&mod_path));
+                if !still_used {
+                    state.modules.remove(&mod_path);
+                }
+            }
+        }
         // A module changed since it was loaded: all are loaded afresh, as
         // one may have taken another in.
         let stale = (state.modules.iter()).any(|(path, (code, _))| {
@@ -366,11 +377,15 @@ impl Engine {
         let state = self.state.borrow();
         let all = &state.map_actions;
         // Those switched off are not offered.
-        let on: Vec<&MapAction> = all.iter().filter(|tool| state.runs(tool.id)).collect();
+        let on: Vec<(String, &MapAction)> = all
+            .iter()
+            .filter(|tool| state.runs(tool.id))
+            .map(|tool| (in_interface_language(&tool.label).unwrap_or_default(), tool))
+            .collect();
         (on.iter().enumerate())
-            .filter(|(at, tool)| !on[at + 1..].iter().any(|later| later.label == tool.label))
-            .map(|(_, tool)| OfferedTool {
-                label: in_interface_language(&tool.label).unwrap_or_default(),
+            .filter(|(at, (label, _))| !on[at + 1..].iter().any(|(later, _)| later == label))
+            .map(|(_, (label, tool))| OfferedTool {
+                label: label.clone(),
                 owner: tool.owner.clone(),
                 checked: tool.checked,
                 on_map: tool.on_map,

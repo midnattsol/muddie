@@ -43,7 +43,9 @@ impl UserData for Made {
         methods.add_method("enable", |_, made, ()| Ok(made.switch(|_| true)));
         methods.add_method("disable", |_, made, ()| Ok(made.switch(|_| false)));
         methods.add_method("toggle", |_, made, ()| Ok(made.switch(|on| !on)));
-        methods.add_method("enabled", |_, made, ()| Ok(made.switch(|on| on)));
+        methods.add_method("enabled", |_, made, ()| {
+            Ok(made.state.borrow().runs(made.id))
+        });
         // An action that is a switch, ticked or not: what it is now; nil
         // for one that is no switch.
         methods.add_method("check", |_, made, on: bool| {

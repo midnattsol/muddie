@@ -98,6 +98,9 @@ impl Line {
     /// [`Self::text`], splitting spans where the range cuts through them.
     /// Offsets that fall inside a character are moved back to its start.
     pub fn restyle(&mut self, range: std::ops::Range<usize>, change: impl Fn(&mut Style)) {
+        if range.start >= range.end {
+            return;
+        }
         let mut spans = Vec::with_capacity(self.spans.len() + 2);
         let mut offset = 0;
         for span in self.spans.drain(..) {
@@ -180,18 +183,31 @@ impl Line {
     }
 
     /// Puts `text` in place of what is between two byte offsets of
-    /// [`Self::text`], which must be where characters start, in the style of
-    /// what begins there. Links keep to their words; those it cuts through go.
+    /// [`Self::text`], moving offsets inside a character back to its start,
+    /// in the style of what begins there. Links keep to their words; those
+    /// it cuts through go. An inverted range does nothing.
     pub fn replace(&mut self, range: std::ops::Range<usize>, text: &str) {
+        if range.start > range.end {
+            return;
+        }
+        let full = self.text();
+        let floor = |at: usize| {
+            let mut at = at.min(full.len());
+            while !full.is_char_boundary(at) {
+                at -= 1;
+            }
+            at
+        };
+        let (start, range_end) = (floor(range.start), floor(range.end));
         let mut spans: Vec<Span> = Vec::with_capacity(self.spans.len() + 2);
         let mut offset = 0;
         let mut put = false;
         for span in self.spans.drain(..) {
             let end = offset + span.text.len();
             let inside = |at: usize| at.clamp(offset, end) - offset;
-            let (from, to) = (inside(range.start), inside(range.end));
+            let (from, to) = (inside(start), inside(range_end));
             // Where it begins, or at the very end of the line.
-            let here = !put && (offset..end).contains(&range.start);
+            let here = !put && (offset..end).contains(&start);
             for (text, style) in [
                 (&span.text[..from], span.style),
                 (if here { text } else { "" }, span.style),
@@ -211,10 +227,10 @@ impl Line {
             spans.push(Span { text, style });
         }
         self.spans = spans;
-        let moved = |at: usize| at + text.len() - (range.end - range.start);
+        let moved = |at: usize| at + text.len() - (range_end - start);
         self.links.retain_mut(|link| {
-            let before = link.range.end <= range.start;
-            let after = link.range.start >= range.end;
+            let before = link.range.end <= start;
+            let after = link.range.start >= range_end;
             if after {
                 link.range = moved(link.range.start)..moved(link.range.end);
             }
@@ -310,5 +326,20 @@ mod tests {
             ("Nothing.".into(), vec![], vec![false])
         );
         assert_eq!(replaced(14..14, "!").0, "An orc is here!");
+    }
+
+    #[test]
+    fn replace_clamps_char_boundaries_and_ignores_inverted_ranges() {
+        let mut line = Line::default();
+        "un ñu"
+            .chars()
+            .for_each(|ch| line.push(ch, Style::default()));
+        // Inverted range is a no-op.
+        #[allow(clippy::reversed_empty_ranges)]
+        line.replace(5..2, "X");
+        assert_eq!(line.text(), "un ñu");
+        // Byte 4 is inside the two-byte 'ñ' (bytes 3..5); both ends floor cleanly.
+        line.replace(4..100, "oso");
+        assert_eq!(line.text(), "un oso");
     }
 }

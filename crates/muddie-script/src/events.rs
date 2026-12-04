@@ -54,9 +54,13 @@ impl Engine {
     pub fn macro_commands(&self, key: &str) -> Option<Vec<String>> {
         let state = self.state.borrow();
         let live = state.macro_of(key)?;
+        let separator = match state.separator.now() {
+            Some(chosen) => chosen.as_deref(),
+            None => Some(";"),
+        };
         match &live.action {
             MacroAction::Command(command) => Some(
-                (split_commands(command, Some(";")).into_iter())
+                (split_commands(command, separator).into_iter())
                     .filter(|command| !command.is_empty())
                     .map(|command| state.expand(&command))
                     .collect(),
@@ -71,11 +75,15 @@ impl Engine {
         let action = {
             let state = self.state.borrow();
             let live = state.macro_of(key);
+            let separator = match state.separator.now() {
+                Some(chosen) => chosen.as_deref(),
+                None => Some(";"),
+            };
             match live.map(|made| (&made.owner, &made.action)) {
                 // Its commands, sent as a rule's are: as written, with the
                 // variables put in, not through aliases.
                 Some((_, MacroAction::Command(command))) => {
-                    Ok((split_commands(command, Some(";")))
+                    Ok((split_commands(command, separator))
                         .into_iter()
                         .filter(|command| !command.is_empty())
                         .map(|command| state.expand(&command))
@@ -331,7 +339,12 @@ impl Engine {
                 continue;
             };
             match state.timers[index].period {
-                Some(period) if ok => state.timers[index].due = now + period,
+                Some(period) if ok => match now.checked_add(period) {
+                    Some(next) => state.timers[index].due = next,
+                    None => {
+                        state.timers.remove(index);
+                    }
+                },
                 // A repeating timer that fails would fail forever: it is
                 // taken away, and said.
                 Some(_) => {

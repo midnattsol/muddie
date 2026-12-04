@@ -187,14 +187,27 @@ async fn drive(
             },
         }
     };
+    drive_stream(stream, config, early, commands, events).await
+}
+
+async fn drive_stream<S: AsyncRead + AsyncWrite + Unpin>(
+    stream: S,
+    config: Config,
+    mut early: VecDeque<Command>,
+    mut commands: mpsc::UnboundedReceiver<Command>,
+    events: &mpsc::UnboundedSender<Event>,
+) -> io::Result<()> {
     let (mut reader, mut writer) = tokio::io::split(stream);
     let _ = events.send(Event::Connected);
 
     let mut pipeline = Pipeline::new(config);
     let mut buf = vec![0u8; 8192];
     let mut outgoing = Vec::new();
+    let mut written = 0usize;
+    let mut write_deadline = tokio::time::Instant::now() + PATIENCE;
     let mut batch = Vec::new();
     loop {
+        let was_empty = written == outgoing.len();
         tokio::select! {
             read = reader.read(&mut buf) => {
                 let n = read?;
@@ -226,20 +239,41 @@ async fn drive(
                 Some(Command::KeepAlive) => pipeline.keep_alive(&mut outgoing),
                 Some(Command::Trace(on)) => pipeline.set_trace(on),
                 Some(Command::Disconnect) | None => {
-                    let _ = writer.shutdown().await;
+                    let _ = tokio::time::timeout(Duration::from_secs(1), writer.shutdown()).await;
                     return Ok(());
                 }
             },
+            sent = writer.write(&outgoing[written..]), if written < outgoing.len() => {
+                let n = sent?;
+                if n == 0 {
+                    return Err(io::Error::new(
+                        io::ErrorKind::WriteZero,
+                        "connection closed while writing",
+                    ));
+                }
+                written += n;
+                if written == outgoing.len() {
+                    outgoing.clear();
+                    written = 0;
+                } else {
+                    write_deadline = tokio::time::Instant::now() + PATIENCE;
+                }
+            }
+            () = tokio::time::sleep_until(write_deadline), if written < outgoing.len() => {
+                return Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    "the server stopped reading",
+                ));
+            }
+        }
+        if was_empty && written < outgoing.len() {
+            write_deadline = tokio::time::Instant::now() + PATIENCE;
         }
         pipeline.take_told(&mut batch);
         for event in batch.drain(..) {
             if events.send(event).is_err() {
                 return Ok(());
             }
-        }
-        if !outgoing.is_empty() {
-            writer.write_all(&outgoing).await?;
-            outgoing.clear();
         }
     }
 }
@@ -252,5 +286,49 @@ async fn next_command(
     match early.pop_front() {
         Some(command) => Some(command),
         None => commands.recv().await,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn stalled_write_does_not_block_reads_or_disconnect() {
+        let (client, mut server) = tokio::io::duplex(16);
+        let (cmd_tx, cmd_rx) = mpsc::unbounded_channel();
+        let (evt_tx, mut evt_rx) = mpsc::unbounded_channel();
+
+        let task = tokio::spawn(async move {
+            drive_stream(client, Config::default(), VecDeque::new(), cmd_rx, &evt_tx).await
+        });
+
+        assert_eq!(evt_rx.recv().await, Some(Event::Connected));
+        // Fill the 16-byte duplex buffer while the server never reads.
+        cmd_tx
+            .send(Command::Send("a".repeat(4096)))
+            .expect("send command");
+        // The server can still send a line and the client still receives it.
+        server.write_all(b"hello\r\n").await.unwrap();
+        let line = tokio::time::timeout(Duration::from_secs(2), async {
+            loop {
+                match evt_rx.recv().await {
+                    Some(Event::Line(line)) => return line.text(),
+                    Some(_) => continue,
+                    None => panic!("channel closed before line"),
+                }
+            }
+        })
+        .await
+        .expect("read was blocked by stalled write");
+        assert_eq!(line, "hello");
+
+        // Disconnect still completes promptly even though the write is stalled.
+        cmd_tx.send(Command::Disconnect).unwrap();
+        let result = tokio::time::timeout(Duration::from_secs(3), task)
+            .await
+            .expect("disconnect was blocked by stalled write")
+            .unwrap();
+        assert!(result.is_ok());
     }
 }

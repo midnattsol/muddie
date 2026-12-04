@@ -13,6 +13,7 @@ mod listening;
 mod loading;
 mod map;
 mod parity;
+mod regressions;
 mod rules;
 mod sandbox;
 mod settings;

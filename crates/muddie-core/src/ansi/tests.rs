@@ -428,3 +428,25 @@ fn an_escape_cut_short_by_a_new_line_does_not_join_two_lines() {
     let seen: Vec<String> = out.iter().map(|line| line.text().to_string()).collect();
     assert_eq!(seen, ["one", "two"]);
 }
+
+#[test]
+fn mxp_entities_and_paragraphs_respect_longest_line_cap() {
+    let entities = "&lt;".repeat(LONGEST + 10);
+    let (out, _) = mxp(&[&format!("{entities}\n")]);
+    assert!(out.len() >= 2, "expected entity line to break at LONGEST");
+    assert!(
+        out.iter()
+            .all(|line| line.text().chars().count() <= LONGEST)
+    );
+
+    let para = format!("<p>{}</p>\n", "\n".repeat(LONGEST + 10));
+    let (out, _) = mxp(&[&para]);
+    assert!(
+        out.len() >= 2,
+        "expected paragraph line to break at LONGEST"
+    );
+    assert!(
+        out.iter()
+            .all(|line| line.text().chars().count() <= LONGEST)
+    );
+}

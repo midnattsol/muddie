@@ -172,7 +172,11 @@ fn worker(
     }
     let prism = match builder.build() {
         Ok(prism) => prism,
-        Err(error) => return eprintln!("muddie: speech unavailable: {error}"),
+        Err(error) => {
+            eprintln!("muddie: speech unavailable: {error}");
+            report(None, told);
+            return;
+        }
     };
     let mut settings = Settings::default();
     let mut backend = choose(&prism, through);
@@ -203,7 +207,12 @@ fn worker(
                 (settings.rate, &settings.language, &settings.announce),
                 told,
             ),
-            other => hear(other, chosen, &mut settings),
+            other => {
+                if hear(other, chosen, &mut settings) {
+                    backend = None;
+                    report(None, told);
+                }
+            }
         }
     }
 }
@@ -243,20 +252,27 @@ fn next_request(requests: &Receiver<Request>, found: bool) -> Option<Request> {
     }
 }
 
+/// Speaks `text` through `chosen`, sending it to braille as well when the
+/// backend supports combined output.
+fn speak_or_output(chosen: &Backend<'_>, text: &str, interrupt: bool) -> prismer::Result<()> {
+    match chosen.supports(Features::OUTPUT) {
+        // Spoken, and on the braille display too.
+        true => chosen.output(text, interrupt),
+        false => chosen.speak(text, interrupt),
+    }
+}
+
 /// Does a request other than looking again, through `chosen`.
-fn hear(request: Request, chosen: &Backend<'_>, settings: &mut Settings) {
+/// Returns `true` if speaking failed and the backend should be dropped.
+fn hear(request: Request, chosen: &Backend<'_>, settings: &mut Settings) -> bool {
     match request {
         Request::Say { at, .. } if at.elapsed() > STALE => {}
         Request::Say {
             text, interrupt, ..
         } => {
-            let said = match chosen.supports(Features::OUTPUT) {
-                // Spoken, and on the braille display too.
-                true => chosen.output(&text, interrupt),
-                false => chosen.speak(&text, interrupt),
-            };
-            if let Err(error) = said {
+            if let Err(error) = speak_or_output(chosen, &text, interrupt) {
                 eprintln!("muddie: speech failed: {error}");
+                return true;
             }
         }
         // Not speaking is no error here.
@@ -270,13 +286,22 @@ fn hear(request: Request, chosen: &Backend<'_>, settings: &mut Settings) {
             tune(Some(chosen), settings.rate, &settings.language);
         }
         Request::Announce { template, now } => {
-            if now {
-                let _ = chosen.speak(&template.replace("{0}", &chosen.name()), false);
-            }
+            let failed = now && {
+                let message = template.replace("{0}", &chosen.name());
+                match speak_or_output(chosen, &message, false) {
+                    Ok(()) => false,
+                    Err(error) => {
+                        eprintln!("muddie: speech failed: {error}");
+                        true
+                    }
+                }
+            };
             settings.announce = template;
+            return failed;
         }
         Request::Changed => {}
     }
+    false
 }
 
 /// Takes what speech now goes through, if it is another, and says so
@@ -296,7 +321,12 @@ fn switch<'a>(
     tune(backend.as_ref(), rate, language);
     report(backend.as_ref(), told);
     if let Some(chosen) = backend.as_ref().filter(|_| !announce.is_empty()) {
-        let _ = chosen.speak(&announce.replace("{0}", &chosen.name()), false);
+        let message = announce.replace("{0}", &chosen.name());
+        if let Err(error) = speak_or_output(chosen, &message, false) {
+            eprintln!("muddie: speech failed: {error}");
+            *backend = None;
+            report(None, told);
+        }
     }
 }
 

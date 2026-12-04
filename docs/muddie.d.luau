@@ -59,7 +59,7 @@ declare function speak(text: string | Texts, options: Heard?): ()
 declare function notify(text: string | Texts, options: { aloud: Aloud? }?): ()
 declare function log(text: string): ()
 declare function hush(): ()
-declare function tr(texts: Texts): string
+declare function tr(texts: string | Texts): string
 declare function expand(text: string): string
 
 -- Triggers, aliases, keys and timers.
@@ -133,9 +133,9 @@ type GaugeSet = {
     value: number?,
     on: boolean?,
     max: number?,
-    kind: string?,
-    colour: string?,
-    off_colour: string?,
+    kind: ("bar" | "cells" | "number" | "light" | "text" | "effects")?,
+    colour: Colour?,
+    off_colour: Colour?,
     text: (string | Texts)?,
     steps: { { under: number, colour: string } }?,
     -- Each effect: its name, or a table of what is told of it; or, by
@@ -214,7 +214,7 @@ declare sounds: Sounds
 declare output: { last: (count: number?) -> { string } }
 
 -- A list to choose from, and the clipboard.
-type Choosable = string | { text: string | Texts, about: (string | Texts)? }
+type Choosable = string | number | Texts | { text: string | Texts, about: (string | Texts)? }
 declare function choose(items: { Choosable }, fn: (index: number?, text: string?) -> (), options: { title: (string | Texts)? }?): ()
 declare clipboard: { set: (text: string) -> (), get: () -> string? }
 
@@ -274,7 +274,7 @@ type MapTable = {
     visit: (room: { [string]: any }) -> number,
     set_room: (room: { [string]: any }) -> number,
     arrive: (seen: Seen) -> number?,
-    add: (seen: Seen) -> (number?, string),
+    add: (seen: Seen) -> (number?, "made" | "found" | "lost" | "unnamed" | "known" | "alike"),
     set_here: (room: RoomRef) -> boolean,
     candidates: () -> { number },
     clear: () -> (),

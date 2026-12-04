@@ -78,7 +78,11 @@ impl Pos {
 
     /// How many whole `step`s away from here `other` lies, if one or more.
     fn steps_to(self, other: Pos, step: (i32, i32, i32)) -> Option<i32> {
-        let gaps = [other.x - self.x, other.y - self.y, other.z - self.z];
+        let gaps = [
+            other.x.checked_sub(self.x)?,
+            other.y.checked_sub(self.y)?,
+            other.z.checked_sub(self.z)?,
+        ];
         let steps = [step.0, step.1, step.2];
         let mut distance = None;
         for (gap, step) in gaps.into_iter().zip(steps) {
@@ -86,8 +90,14 @@ impl Pos {
                 if gap != 0 {
                     return None;
                 }
-            } else if gap % step != 0 || *distance.get_or_insert(gap / step) != gap / step {
-                return None;
+            } else {
+                if gap.checked_rem(step)? != 0 {
+                    return None;
+                }
+                let quotient = gap.checked_div(step)?;
+                if *distance.get_or_insert(quotient) != quotient {
+                    return None;
+                }
             }
         }
         distance.filter(|distance| *distance >= 1)
@@ -95,9 +105,9 @@ impl Pos {
 
     fn offset(self, (dx, dy, dz): (i32, i32, i32), sign: i32) -> Self {
         Self {
-            x: self.x + dx * sign,
-            y: self.y + dy * sign,
-            z: self.z + dz * sign,
+            x: self.x.saturating_add(dx.saturating_mul(sign)),
+            y: self.y.saturating_add(dy.saturating_mul(sign)),
+            z: self.z.saturating_add(dz.saturating_mul(sign)),
         }
     }
 }

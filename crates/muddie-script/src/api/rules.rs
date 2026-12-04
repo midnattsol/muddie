@@ -245,6 +245,9 @@ fn install_timers(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()> {
                     let delay = Duration::try_from_secs_f64(seconds)
                         .map_err(|_| mlua::Error::runtime("the time must be a positive number"))?
                         .max(MIN_TIMER_INTERVAL);
+                    let due = Instant::now()
+                        .checked_add(delay)
+                        .ok_or_else(|| mlua::Error::runtime("the time is too large"))?;
                     let mut state = shared.borrow_mut();
                     let id = state.next_id();
                     let owner = state.owner.clone();
@@ -252,7 +255,7 @@ fn install_timers(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()> {
                         id,
                         owner,
                         belongs,
-                        due: Instant::now() + delay,
+                        due,
                         period: repeats.then_some(delay),
                         callback,
                     });

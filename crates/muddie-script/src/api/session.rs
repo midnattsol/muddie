@@ -53,7 +53,7 @@ pub(crate) fn install(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()>
                 },
                 other => {
                     return Err(mlua::Error::runtime(format!(
-                        "there is no session.{other}; there are {} feed and completions",
+                        "there is no session.{other}; there are {}, feed and completions",
                         FIELDS.join(", ")
                     )));
                 }

@@ -105,14 +105,23 @@ pub fn names(json: &str) -> Vec<String> {
         .collect()
 }
 
+/// Appends `text` to an MSDP payload, stripping wire-framing marker bytes
+/// (`0x01..=0x06`) so a variable name or value cannot inject extra fields.
+fn push_clean(text: &str, payload: &mut Vec<u8>) {
+    payload.extend(
+        text.bytes()
+            .filter(|byte| !(VAR..=ARRAY_CLOSE).contains(byte)),
+    );
+}
+
 /// Appends the MSDP message `variable = values...` to `out`, for example
 /// `REPORT` with the names of the variables to report.
 pub fn write(variable: &str, values: &[String], out: &mut Vec<u8>) {
     let mut payload = vec![VAR];
-    payload.extend_from_slice(variable.as_bytes());
+    push_clean(variable, &mut payload);
     for value in values {
         payload.push(VAL);
-        payload.extend_from_slice(value.as_bytes());
+        push_clean(value, &mut payload);
     }
     telnet::write_subneg(opt::MSDP, &payload, out);
 }
@@ -209,6 +218,19 @@ mod tests {
         write("REPORT", &["HEALTH".into(), "MANA".into()], &mut out);
         let mut expected = Vec::new();
         telnet::write_subneg(opt::MSDP, b"\x01REPORT\x02HEALTH\x02MANA", &mut expected);
+        assert_eq!(out, expected);
+    }
+
+    #[test]
+    fn write_strips_marker_bytes() {
+        let mut out = Vec::new();
+        write(
+            "REP\x01ORT\x03",
+            &["HEAL\x02TH\x04\x05\x06".into()],
+            &mut out,
+        );
+        let mut expected = Vec::new();
+        telnet::write_subneg(opt::MSDP, b"\x01REPORT\x02HEALTH", &mut expected);
         assert_eq!(out, expected);
     }
 

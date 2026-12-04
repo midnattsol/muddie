@@ -267,7 +267,10 @@ impl Store {
 
     /// Removes every room.
     pub fn clear(&mut self) -> Result<()> {
-        (self.connection).execute_batch("BEGIN; DELETE FROM exits; DELETE FROM rooms; COMMIT;")
+        let transaction = self.connection.transaction()?;
+        transaction.execute("DELETE FROM exits", [])?;
+        transaction.execute("DELETE FROM rooms", [])?;
+        transaction.commit()
     }
 
     /// Removes a room and its exits.

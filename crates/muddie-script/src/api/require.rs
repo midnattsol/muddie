@@ -18,6 +18,12 @@ pub(crate) fn install(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()>
             };
             {
                 let mut state = shared.borrow_mut();
+                let owner = state.owner.clone();
+                let used = state.required_by.entry(owner.clone()).or_default();
+                if !used.contains(&path) {
+                    used.push(path.clone());
+                }
+                state.sources.keep(&owner, &name, &code);
                 if let Some((loaded, module)) = state.modules.get(&path)
                     && *loaded == code
                 {
@@ -27,7 +33,6 @@ pub(crate) fn install(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()>
                     return Err(mlua::Error::runtime(format!("circular require of {name}")));
                 }
                 state.loading.push(path.clone());
-                state.sources.keep("", &name, &code);
             }
             let loaded = lua
                 .load(code.as_str())

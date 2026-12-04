@@ -157,3 +157,83 @@ fn the_window_is_woken_when_what_speaks_is_known() {
     assert!(*woken.lock().unwrap() > 0);
     assert!(speech.status().known);
 }
+
+struct OutputReader(Heard);
+
+impl CustomBackend for OutputReader {
+    fn speak(&mut self, text: &str, _interrupt: bool) -> prismer::Result<()> {
+        self.0.lock().unwrap().push(format!("speak:{text}"));
+        Ok(())
+    }
+
+    fn output(&mut self, text: &str, _interrupt: bool) -> prismer::Result<()> {
+        self.0.lock().unwrap().push(format!("output:{text}"));
+        Ok(())
+    }
+}
+
+#[test]
+fn announce_uses_combined_output_when_supported() {
+    let heard = Heard::default();
+    let noted = Arc::clone(&heard);
+    let make: MakeRegistry = Box::new(move || {
+        let mut registry = RegistryBuilder::new().unwrap();
+        let features = Features::IS_SCREEN_READER | Features::SPEAK | Features::OUTPUT;
+        registry
+            .add_backend("Braille reader", 10_000, features, move || {
+                Some(OutputReader(Arc::clone(&noted)))
+            })
+            .unwrap();
+        registry.freeze().unwrap()
+    });
+    let speech = Speech::start_with(Through::ScreenReader, Some(make), Box::new(|| {}));
+    speech.announce_changes("Using {0}.", true);
+    hears(&heard, &["output:Using Braille reader."]);
+}
+
+struct FailingOnce {
+    failed: Arc<std::sync::atomic::AtomicBool>,
+    heard: Heard,
+}
+
+impl CustomBackend for FailingOnce {
+    fn speak(&mut self, text: &str, _interrupt: bool) -> prismer::Result<()> {
+        if !self.failed.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            return Err(prismer::Error::BackendNotAvailable);
+        }
+        self.heard.lock().unwrap().push(text.to_owned());
+        Ok(())
+    }
+}
+
+#[test]
+fn worker_recovers_after_speak_error() {
+    let heard = Heard::default();
+    let noted = Arc::clone(&heard);
+    let failed = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let flag = Arc::clone(&failed);
+    let make: MakeRegistry = Box::new(move || {
+        let mut registry = RegistryBuilder::new().unwrap();
+        let features = Features::IS_SCREEN_READER | Features::SPEAK;
+        registry
+            .add_backend("Flaky reader", 10_000, features, move || {
+                Some(FailingOnce {
+                    failed: Arc::clone(&flag),
+                    heard: Arc::clone(&noted),
+                })
+            })
+            .unwrap();
+        registry.freeze().unwrap()
+    });
+    let speech = Speech::start_with(Through::ScreenReader, Some(make), Box::new(|| {}));
+    speech.say("Will fail.", false);
+    // Wait for the backend to be dropped on error and then re-acquired after LOOK_AGAIN.
+    let until = Instant::now() + Duration::from_secs(10);
+    while !failed.load(std::sync::atomic::Ordering::SeqCst) && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    std::thread::sleep(LOOK_AGAIN + Duration::from_millis(300));
+    speech.say("Recovered.", false);
+    hears(&heard, &["Recovered."]);
+    assert_eq!(speech.status().name.as_deref(), Some("Flaky reader"));
+}

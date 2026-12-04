@@ -286,7 +286,46 @@ const APPEARANCE_SHAPE: &str = "appearance shape";
 
 /// A colour written `#rrggbb`.
 fn hex_colour(text: &str) -> Option<Colour> {
-    let value = u32::from_str_radix(text.strip_prefix('#')?, 16).ok()?;
-    let [_, red, green, blue] = value.to_be_bytes();
+    let hex = text.strip_prefix('#')?;
+    if hex.len() != 6 || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    let red = u8::from_str_radix(&hex[0..2], 16).ok()?;
+    let green = u8::from_str_radix(&hex[2..4], 16).ok()?;
+    let blue = u8::from_str_radix(&hex[4..6], 16).ok()?;
     Some([red, green, blue])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hex_colour_requires_six_hex_digits() {
+        assert_eq!(hex_colour("#1a2B3c"), Some([0x1a, 0x2b, 0x3c]));
+        assert_eq!(hex_colour("#fff"), None);
+        assert_eq!(hex_colour("#12345"), None);
+        assert_eq!(hex_colour("#1234567"), None);
+        assert_eq!(hex_colour("#+12345"), None);
+        assert_eq!(hex_colour("123456"), None);
+        assert_eq!(hex_colour("#gggggg"), None);
+    }
+
+    #[test]
+    fn pos_math_does_not_overflow() {
+        let min = Pos {
+            x: i32::MIN,
+            y: 0,
+            z: 0,
+        };
+        let max = Pos {
+            x: i32::MAX,
+            y: 0,
+            z: 0,
+        };
+        assert_eq!(min.steps_to(max, (1, 0, 0)), None);
+        assert_eq!(Pos::default().steps_to(min, (-1, 0, 0)), None);
+        assert_eq!(max.offset((10, 0, 0), 1), max);
+        assert_eq!(min.offset((10, 0, 0), -1), min);
+    }
 }

@@ -38,7 +38,7 @@ files and nothing else:
 | File | What it holds |
 |---|---|
 | `plugin.toml` | The plugin's name, what it does, and which MUDs it is for |
-| `*.luau` | Its scripts. You need at least one |
+| `*.luau` | Its scripts (top-level or in `lib/`). You need at least one |
 | `rules.toml` | Optional. Gauges, triggers, aliases, keys and timers, the same rules the editor makes |
 | `template.toml` | Optional. A profile ready to play the MUD, offered in **New profile** |
 

@@ -70,6 +70,9 @@ pub enum Event {
 
 /// Size of the chunks compressed data is inflated in.
 const INFLATE_BUFFER: usize = 16 * 1024;
+/// Most uncompressed bytes produced from a single `receive` call: caps
+/// decompression bombs so a small packet cannot exhaust memory.
+const MAX_INFLATE: usize = 1024 * 1024;
 
 pub struct Pipeline {
     /// Whether what is otherwise made nothing of is told, for debugging.
@@ -211,6 +214,7 @@ impl Pipeline {
     ) -> io::Result<bool> {
         let mut buffer = std::mem::take(&mut self.inflated);
         buffer.resize(INFLATE_BUFFER, 0);
+        let mut total_made = 0usize;
         let ended = loop {
             let (in_before, out_before) = (inflater.total_in(), inflater.total_out());
             let status = inflater
@@ -218,6 +222,14 @@ impl Pipeline {
                 .map_err(io::Error::other)?;
             let used = (inflater.total_in() - in_before) as usize;
             let made = (inflater.total_out() - out_before) as usize;
+            total_made = total_made.saturating_add(made);
+            if total_made > MAX_INFLATE {
+                self.inflated = buffer;
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "compressed stream expanded beyond limit",
+                ));
+            }
             *rest = &rest[used..];
             let mut plain = &buffer[..made];
             while !plain.is_empty() {

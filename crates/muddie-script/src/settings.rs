@@ -151,11 +151,7 @@ impl State {
         };
         let text =
             serde_json::to_string_pretty(&self.plugin_data).map_err(|error| error.to_string())?;
-        // Its own, as another Muddie open may be writing the same file.
-        let temporary = file.with_extension(format!("json.{}.tmp", std::process::id()));
-        std::fs::write(&temporary, text)
-            .and_then(|()| std::fs::rename(&temporary, file))
-            .map_err(|error| format!("could not save {}: {error}", file.display()))
+        crate::state::write_atomic(file, &text)
     }
 
     /// The setting of `group` called `name`, if it was declared.
@@ -274,8 +270,14 @@ impl Engine {
     /// The settings the scripts running declared, each as it is now.
     pub fn settings_declared(&self) -> Vec<SettingShown> {
         let state = self.state.borrow();
-        (state.declared_settings.iter())
-            .map(|declared| declared.shown(state.setting_now(declared)))
+        let all = &state.declared_settings;
+        (all.iter().enumerate())
+            .filter(|(at, declared)| {
+                !all[at + 1..]
+                    .iter()
+                    .any(|later| later.group == declared.group && later.name == declared.name)
+            })
+            .map(|(_, declared)| declared.shown(state.setting_now(declared)))
             .collect()
     }
 
@@ -361,6 +363,8 @@ fn install_settings(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()> {
     meta.set(
         "__newindex",
         lua.create_function(move |_, (_, name, value): (Table, String, Value)| {
+            keepable(&value)
+                .map_err(|why| mlua::Error::runtime(format!("settings.{name}: {why}")))?;
             let json = serde_json::to_value(&value).map_err(mlua::Error::runtime)?;
             let mut state = shared.borrow_mut();
             let group = state.group();
@@ -382,6 +386,13 @@ fn install_settings(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()> {
     lua.globals().set("settings", settings)
 }
 
+fn json_options() -> SerializeOptions {
+    SerializeOptions::new()
+        .serialize_none_to_null(false)
+        .serialize_unit_to_null(false)
+        .set_array_metatable(false)
+}
+
 fn install_store(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()> {
     let store = lua.create_table()?;
     let meta = lua.create_table()?;
@@ -394,7 +405,7 @@ fn install_store(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()> {
                 .kept(&state.group(), "store")
                 .and_then(|kept| kept.get(&name));
             match kept {
-                Some(value) => lua.to_value(value),
+                Some(value) => lua.to_value_with(value, json_options()),
                 None => Ok(Value::Nil),
             }
         })?,
@@ -425,7 +436,10 @@ fn install_store(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()> {
                 .cloned()
                 .unwrap_or_default();
             let next: Function = lua.globals().get("next")?;
-            Ok((next, lua.to_value(&serde_json::Value::Object(kept))?))
+            Ok((
+                next,
+                lua.to_value_with(&serde_json::Value::Object(kept), json_options())?,
+            ))
         })?,
     )?;
     store.set_metatable(Some(meta))?;
@@ -475,23 +489,7 @@ fn declared_of(state: &State, name: &str, spec: &Table) -> mlua::Result<Declared
             "choices are for a setting of the kind choice",
         ));
     }
-    let range = match kind.as_str() {
-        "number" => {
-            let number = |key: &str| spec.get::<Option<f64>>(key);
-            let (least, most) = (number("min")?, number("max")?);
-            let (Some(least), Some(most)) = (least, most) else {
-                return Err(mlua::Error::runtime("a number needs its min and max"));
-            };
-            let step = number("step")?.unwrap_or(1.0);
-            if !(step > 0.0 && step.is_finite() && least <= most) {
-                return Err(mlua::Error::runtime(
-                    "a number's step is more than 0, and its min no more than its max",
-                ));
-            }
-            Some((least, most, step))
-        }
-        _ => None,
-    };
+    let range = range_of(&kind, spec)?;
     let default =
         serde_json::to_value(spec.get::<Value>("default")?).map_err(mlua::Error::runtime)?;
     let declared = Declared {
@@ -509,4 +507,34 @@ fn declared_of(state: &State, name: &str, spec: &Table) -> mlua::Result<Declared
         .check(&declared.default)
         .map_err(|why| mlua::Error::runtime(format!("its default: {why}")))?;
     Ok(declared)
+}
+
+fn range_of(kind: &str, spec: &Table) -> mlua::Result<Option<(f64, f64, f64)>> {
+    if kind != "number" {
+        for key in ["min", "max", "step"] {
+            if spec.contains_key(key)? {
+                return Err(mlua::Error::runtime(format!(
+                    "{key} is for a setting of the kind number"
+                )));
+            }
+        }
+        return Ok(None);
+    }
+    let number = |key: &str| spec.get::<Option<f64>>(key);
+    let (least, most) = (number("min")?, number("max")?);
+    let (Some(least), Some(most)) = (least, most) else {
+        return Err(mlua::Error::runtime("a number needs its min and max"));
+    };
+    if !(least.is_finite() && most.is_finite()) {
+        return Err(mlua::Error::runtime(
+            "a number's min and max must be finite",
+        ));
+    }
+    let step = number("step")?.unwrap_or(1.0);
+    if !(step > 0.0 && step.is_finite() && least <= most) {
+        return Err(mlua::Error::runtime(
+            "a number's step is more than 0, and its min no more than its max",
+        ));
+    }
+    Ok(Some((least, most, step)))
 }

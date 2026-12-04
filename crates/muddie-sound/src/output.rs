@@ -67,8 +67,8 @@ mod pipe {
     use std::io::Write;
     use std::os::fd::AsRawFd;
     use std::process::{Child, ChildStdin, Command, Stdio};
-    use std::sync::Arc;
-    use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex};
     use std::thread::JoinHandle;
     use std::time::{Duration, Instant};
 
@@ -125,8 +125,9 @@ mod pipe {
     pub struct Pipe {
         stop: Arc<AtomicBool>,
         /// The player's process, to end it: one stuck would keep the
-        /// thread that feeds it waiting for good.
-        playing: Arc<AtomicU32>,
+        /// thread that feeds it waiting for good. Held behind a mutex so
+        /// `Drop` never signals a PID after `feed` has reaped it.
+        playing: Arc<Mutex<u32>>,
         thread: Option<JoinHandle<()>>,
     }
 
@@ -139,16 +140,24 @@ mod pipe {
                 thread: None,
             }
         }
+
+        #[cfg(test)]
+        pub(super) fn playing_pid(&self) -> u32 {
+            *self.playing.lock().unwrap_or_else(|e| e.into_inner())
+        }
     }
 
     impl Drop for Pipe {
         fn drop(&mut self) {
-            self.stop.store(true, Ordering::Relaxed);
+            self.stop.store(true, Ordering::Release);
             // Ended, a player waited on lets the thread go.
-            let pid = self.playing.load(Ordering::Relaxed);
-            if pid != 0 {
-                // SAFETY: a signal to a process of ours, by its id.
-                unsafe { libc::kill(pid as libc::pid_t, libc::SIGKILL) };
+            if let Ok(mut pid) = self.playing.lock()
+                && *pid != 0
+            {
+                // SAFETY: `feed` clears `*pid` under this lock before
+                // calling `wait()`, so this PID is still our unreaped child.
+                unsafe { libc::kill(*pid as libc::pid_t, libc::SIGKILL) };
+                *pid = 0;
             }
             if let Some(thread) = self.thread.take() {
                 let _ = thread.join();
@@ -167,7 +176,7 @@ mod pipe {
         let (mixer, source) = rodio::mixer::mixer(CHANNELS, RATE);
         let stop = Arc::new(AtomicBool::new(false));
         let stopped = Arc::clone(&stop);
-        let playing = Arc::new(AtomicU32::new(player.child.id()));
+        let playing = Arc::new(Mutex::new(player.child.id()));
         let fed = Arc::clone(&playing);
         let thread = std::thread::Builder::new()
             .name("sound".to_owned())
@@ -231,12 +240,12 @@ mod pipe {
         players: &[Player],
         player: Started,
         stop: &AtomicBool,
-        playing: &AtomicU32,
+        playing: &Mutex<u32>,
     ) {
         let mut player = player;
         let mut written: u64 = 0;
         let mut bytes = Vec::with_capacity(CHUNK * usize::from(CHANNELS.get()) * 4);
-        while !stop.load(Ordering::Relaxed) {
+        while !stop.load(Ordering::Acquire) {
             let due = ((player.at.elapsed() + AHEAD).as_secs_f64() * f64::from(RATE.get())) as u64;
             if written >= due {
                 std::thread::sleep(Duration::from_millis(5));
@@ -251,25 +260,50 @@ mod pipe {
                 written += CHUNK as u64;
                 continue;
             }
+            clear_playing(playing);
+            drop(player.input);
             let _ = player.child.kill();
             let _ = player.child.wait();
             // Ended because it was let go: not started again.
-            if stop.load(Ordering::Relaxed) {
+            if stop.load(Ordering::Acquire) {
                 return;
             }
             let next = match player.at.elapsed() < Duration::from_secs(1) {
                 true => player.which + 1,
                 false => player.which,
             };
-            let Ok(again) = start(players, next) else {
+            let Ok(mut again) = start(players, next) else {
                 return;
             };
-            playing.store(again.child.id(), Ordering::Relaxed);
+            if !record_playing(playing, stop, again.child.id()) {
+                drop(again.input);
+                let _ = again.child.kill();
+                let _ = again.child.wait();
+                return;
+            }
             (player, written) = (again, 0);
         }
+        clear_playing(playing);
         drop(player.input);
         let _ = player.child.kill();
         let _ = player.child.wait();
+    }
+
+    fn clear_playing(playing: &Mutex<u32>) {
+        if let Ok(mut pid) = playing.lock() {
+            *pid = 0;
+        }
+    }
+
+    fn record_playing(playing: &Mutex<u32>, stop: &AtomicBool, id: u32) -> bool {
+        let Ok(mut pid) = playing.lock() else {
+            return false;
+        };
+        if stop.load(Ordering::Acquire) {
+            return false;
+        }
+        *pid = id;
+        true
     }
 }
 
@@ -297,6 +331,18 @@ mod pipe_tests {
             "letting it go took {:?}",
             started.elapsed()
         );
+    }
+
+    #[test]
+    fn a_player_that_exits_clears_its_pid_before_drop() {
+        let (mixer, pipe) = open_with(&[("true", &[])]).unwrap();
+        let waited = Instant::now();
+        while pipe.playing_pid() != 0 && waited.elapsed() < Duration::from_secs(5) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(pipe.playing_pid(), 0);
+        drop(pipe);
+        drop(mixer);
     }
 
     /// A player that takes a while to start, as one does, hears sounds

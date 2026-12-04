@@ -33,12 +33,19 @@ local function stop(timeout, start)
 			error(wrong, 0)
 		end
 	end
-	made = start(go)
-	if timeout then
+	if timeout ~= nil then
 		timer = after(timeout, function()
 			go(nil)
 		end)
 	end
+	local ok, made_or_err = pcall(start, go)
+	if not ok then
+		if timer then
+			timer:remove()
+		end
+		error(made_or_err, 0)
+	end
+	made = made_or_err
 	return coroutine.yield(STOPPED)
 end
 

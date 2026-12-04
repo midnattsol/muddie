@@ -18,6 +18,9 @@ impl UserData for Sound {
             Ok(())
         });
         methods.add_method("volume", |_, sound, volume: f32| {
+            if volume.is_nan() {
+                return Err(mlua::Error::runtime("a volume is a number from 0 to 1"));
+            }
             let volume = volume.clamp(0.0, 1.0);
             let id = sound.id;
             sound
@@ -75,6 +78,7 @@ pub(crate) fn install(lua: &Lua, state: &Rc<RefCell<State>>) -> mlua::Result<()>
     sounds.set(
         "volume",
         lua.create_function(move |_, (group, volume): (String, Option<f32>)| {
+            crate::api::named(&group, "a sound group")?;
             let state = &mut *shared.borrow_mut();
             if let Some(volume) = volume {
                 if volume.is_nan() {
@@ -128,11 +132,18 @@ fn playing_of(options: Option<Table>) -> mlua::Result<Playing> {
     };
     let volume = level("volume", 1.0)?;
     let pan = level("pan", 0.0)?;
+    let start = seconds("start")?.unwrap_or_default();
+    let finish = seconds("finish")?;
+    if let Some(end) = finish
+        && end <= start
+    {
+        return Err(mlua::Error::runtime("finish must be after start"));
+    }
     Ok(Playing {
         volume: volume.clamp(0.0, 1.0),
         looped: flag(Some(&options), "loop")?.unwrap_or(false),
-        start: seconds("start")?.unwrap_or_default(),
-        finish: seconds("finish")?,
+        start,
+        finish,
         fade_in: seconds("fade_in")?.unwrap_or_default(),
         fade_out: seconds("fade_out")?.unwrap_or_default(),
         pan: pan.clamp(-1.0, 1.0),

@@ -228,7 +228,7 @@ impl Assembler {
             // Not an end of line if the server said the next is
             // not, or inside a paragraph, where it is a space.
             '\n' if std::mem::take(&mut self.no_break) => {}
-            '\n' if self.paragraph => self.line.push(' ', self.style),
+            '\n' if self.paragraph => self.push_char(' ', out),
             '\n' => self.end_line(out),
             '\x1b' => self.state = State::Esc,
             '<' if self.mxp && self.mode != MxpMode::Locked => {
@@ -240,13 +240,7 @@ impl Assembler {
                 self.state = State::Entity;
             }
             _ if ch.is_control() && ch != '\t' => {}
-            _ => {
-                self.line.push(ch, self.style);
-                self.length += 1;
-                if self.length >= LONGEST {
-                    self.end_line(out);
-                }
-            }
+            _ => self.push_char(ch, out),
         }
     }
 
@@ -281,13 +275,13 @@ impl Assembler {
             }
             // Not a tag after all: a lone `<` in ordinary text.
             '\n' | '\x1b' => {
-                self.literal('<');
+                self.literal('<', out);
                 self.state = State::Ground;
                 self.feed(ch.encode_utf8(&mut [0; 4]), out);
             }
             // Too long for a tag: text, this character too.
             _ if self.markup.len() >= MAX_TAG => {
-                self.literal('<');
+                self.literal('<', out);
                 self.state = State::Ground;
                 self.feed(ch.encode_utf8(&mut [0; 4]), out);
             }
@@ -302,11 +296,13 @@ impl Assembler {
                 self.state = State::Ground;
                 match self.entity_value(&self.markup) {
                     Some(value) => {
-                        value.chars().for_each(|ch| self.line.push(ch, self.style));
+                        for ch in value.chars() {
+                            self.push_char(ch, out);
+                        }
                     }
                     None => {
-                        self.literal('&');
-                        self.line.push(';', self.style);
+                        self.literal('&', out);
+                        self.push_char(';', out);
                     }
                 }
                 self.markup.clear();
@@ -318,18 +314,28 @@ impl Assembler {
             }
             // Not an entity after all: a lone `&` in ordinary text.
             _ => {
-                self.literal('&');
+                self.literal('&', out);
                 self.state = State::Ground;
                 self.feed(ch.encode_utf8(&mut [0; 4]), out);
             }
         }
     }
 
+    /// Appends one character to the current line, ending the line if it
+    /// reaches [`LONGEST`].
+    fn push_char(&mut self, ch: char, out: &mut Vec<Line>) {
+        self.line.push(ch, self.style);
+        self.length += 1;
+        if self.length >= LONGEST {
+            self.end_line(out);
+        }
+    }
+
     /// Puts back what looked like the start of markup, as ordinary text.
-    fn literal(&mut self, opener: char) {
-        self.line.push(opener, self.style);
+    fn literal(&mut self, opener: char, out: &mut Vec<Line>) {
+        self.push_char(opener, out);
         for ch in std::mem::take(&mut self.markup).chars() {
-            self.line.push(ch, self.style);
+            self.push_char(ch, out);
         }
     }
 

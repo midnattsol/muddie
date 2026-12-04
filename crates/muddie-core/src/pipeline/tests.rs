@@ -500,3 +500,21 @@ fn mccp2_twice_byte_by_byte() {
         ]
     );
 }
+
+#[test]
+fn mccp2_expansion_is_capped_per_call() {
+    use std::io::Write;
+    let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::best());
+    encoder
+        .write_all(&vec![b'A'; MAX_INFLATE + 64 * 1024])
+        .unwrap();
+    let bomb = encoder.finish().unwrap();
+    let mut stream = vec![IAC, crate::telnet::SB, opt::MCCP2, IAC, crate::telnet::SE];
+    stream.extend_from_slice(&bomb);
+    let mut pipeline = Pipeline::new(Config::default());
+    let (mut reply, mut events) = (Vec::new(), Vec::new());
+    let err = pipeline
+        .receive(&stream, &mut reply, &mut events)
+        .unwrap_err();
+    assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+}

@@ -354,6 +354,9 @@ pub(super) struct State {
     /// The modules loaded, by path: the code each was loaded from, and
     /// what it gave; one whose code changed is loaded again.
     pub(crate) modules: HashMap<String, (String, Value)>,
+    /// Which module paths each script required, so unloading a script can
+    /// evict modules no remaining script uses.
+    pub(crate) required_by: HashMap<String, Vec<String>>,
     /// Modules being loaded, to refuse circular requires.
     pub(crate) loading: Vec<String>,
     /// When the script currently running must be stopped.
@@ -474,11 +477,7 @@ impl State {
         // Written to a temporary file first, so a crash cannot leave the
         // real one half written.
         let text = serde_json::to_string_pretty(&self.memory).map_err(|error| error.to_string())?;
-        // Its own, as another Muddie open may be writing the same file.
-        let temporary = file.with_extension(format!("json.{}.tmp", std::process::id()));
-        std::fs::write(&temporary, text)
-            .and_then(|()| std::fs::rename(&temporary, file))
-            .map_err(|error| format!("could not save {}: {error}", file.display()))
+        write_atomic(file, &text)
     }
 
     /// `text` with each `$name` that is a remembered value replaced by
@@ -593,4 +592,18 @@ impl State {
         names.dedup();
         names
     }
+}
+
+/// Writes `text` to `file` via a unique temporary file in the same directory
+/// and renames it into place, cleaning up the temporary file on error.
+pub(crate) fn write_atomic(file: &Path, text: &str) -> Result<(), String> {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let temporary = file.with_extension(format!("json.{}.{n}.tmp", std::process::id()));
+    let written = std::fs::write(&temporary, text).and_then(|()| std::fs::rename(&temporary, file));
+    if let Err(error) = written {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(format!("could not save {}: {error}", file.display()));
+    }
+    Ok(())
 }
