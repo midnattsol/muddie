@@ -148,7 +148,11 @@ impl Tab {
     ) {
         let theme = theme::current();
         let painter = ui.painter_at(rect);
-        painter.rect_filled(rect, egui::CornerRadius::same(8), theme.field);
+        painter.rect_filled(
+            rect,
+            theme::tokens::corner(theme::tokens::RADIUS_MD),
+            theme.field,
+        );
         self.draw_places(ui, &painter, &theme, rect, drawn, lifted.is_some());
         let Some(lifted) = lifted else {
             return;
@@ -173,7 +177,7 @@ impl Tab {
             let id = ui.make_persistent_id(("miniature", key, part));
             ui.ctx().animate_value_with_time(id, value, 0.12)
         };
-        let round = egui::CornerRadius::same(5);
+        let round = theme::tokens::corner(theme::tokens::RADIUS_SM);
         for (block, ids, name) in drawn {
             let key = ids.first().copied().unwrap_or(u32::MAX);
             let (from, to) = (block.min - rect.min, block.max - rect.min);
@@ -199,13 +203,15 @@ impl Tab {
             } else {
                 theme.text_dim
             };
-            painter.with_clip_rect(inner.shrink(4.0)).text(
-                inner.center(),
-                egui::Align2::CENTER_CENTER,
-                name,
-                theme::font(Weight::Regular, 11.5),
-                colour,
-            );
+            painter
+                .with_clip_rect(inner.shrink(theme::tokens::SPACE_XS))
+                .text(
+                    inner.center(),
+                    egui::Align2::CENTER_CENTER,
+                    name,
+                    theme::text::caption(),
+                    colour,
+                );
         }
     }
 }
@@ -219,7 +225,7 @@ fn draw_lifted(
     rect: egui::Rect,
     (corner, size, band, name): Lifted,
 ) {
-    let round = egui::CornerRadius::same(5);
+    let round = theme::tokens::corner(theme::tokens::RADIUS_SM);
     let band = band.intersect(rect).shrink(2.0);
     painter.rect_filled(band, round, theme.accent.gamma_multiply(0.18));
     let edge = egui::Stroke::new(1.5, theme.accent.gamma_multiply(0.8));
@@ -230,22 +236,14 @@ fn draw_lifted(
         (rect.top() - card.top()).max(0.0) + (rect.bottom() - card.bottom()).min(0.0),
     ));
     let floating = ui.painter();
-    floating.add(
-        egui::epaint::Shadow {
-            offset: [0, 4],
-            blur: 12,
-            spread: 0,
-            color: egui::Color32::from_black_alpha(90),
-        }
-        .as_shape(card, round),
-    );
+    floating.add(theme::frame::shadow(theme, 4, 12, 90, 40).as_shape(card, round));
     floating.rect_filled(card, round, theme.accent.gamma_multiply(0.85));
     floating.text(
         card.center(),
         egui::Align2::CENTER_CENTER,
         name,
-        theme::font(Weight::Medium, 11.5),
-        theme.background,
+        theme::text::caption_medium(),
+        theme.on_accent,
     );
 }
 

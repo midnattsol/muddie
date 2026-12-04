@@ -79,14 +79,8 @@ pub(in crate::tab) fn try_pattern(
 
 /// The colours the groups of a match are shown in, in turn.
 fn group_colour(number: usize) -> egui::Color32 {
-    let terminal = theme::current().terminal;
-    [
-        terminal[4],
-        terminal[5],
-        terminal[2],
-        terminal[3],
-        terminal[6],
-    ][(number - 1) % 5]
+    let categorical = theme::current().categorical;
+    categorical[(number - 1) % categorical.len()]
 }
 
 /// A pattern to type: coloured by what each part does when it is a regular
@@ -101,7 +95,7 @@ pub(in crate::tab) fn pattern_field(
     invalid: Option<&str>,
 ) {
     let theme = theme::current();
-    let font = egui::FontId::monospace(13.5);
+    let font = theme::text::code();
     widgets::sub_label(ui, label);
     let mut coloured = |ui: &egui::Ui, text: &dyn egui::TextBuffer, wrap_width: f32| {
         let tokens = match regex {
@@ -152,7 +146,7 @@ pub(in crate::tab) fn pattern_field(
             let text = trf("The pattern is not valid: {0}", &[reason]);
             ui.label(
                 RichText::new(text)
-                    .font(theme::font(Weight::Regular, 12.0))
+                    .font(theme::text::caption())
                     .color(theme.danger),
             );
         });
@@ -175,7 +169,7 @@ pub(in crate::tab) fn try_block(
         ui.horizontal(|ui| {
             widgets::glyph(ui, widgets::Glyph::Try, 12.0, theme.text_dim);
             let title = RichText::new(tr("Try it"))
-                .font(theme::font(Weight::Medium, 12.5))
+                .font(theme::text::caption_medium())
                 .color(theme.text_dim);
             ui.add(egui::Label::new(title).selectable(false));
         });
@@ -198,7 +192,7 @@ pub(in crate::tab) fn try_block(
 /// colour, a chip for what each group holds, and what the rule would do.
 fn show_match(ui: &mut egui::Ui, sample: &str, matched: &Matched) {
     let theme = theme::current();
-    let font = egui::FontId::monospace(13.0);
+    let font = theme::text::code();
     // Where each byte is: in a group, in the match, or outside it.
     let mut job = egui::text::LayoutJob::default();
     let mut cuts: Vec<usize> = vec![0, sample.len(), matched.whole.start, matched.whole.end];
@@ -255,15 +249,14 @@ fn show_match(ui: &mut egui::Ui, sample: &str, matched: &Matched) {
 fn group_chip(ui: &mut egui::Ui, number: usize, held: &str) {
     let colour = group_colour(number);
     let text = format!("%{number} = {held}");
-    egui::Frame::new()
-        .fill(colour.gamma_multiply(0.16))
+    theme::frame::inset(colour.gamma_multiply(0.16))
         .stroke(egui::Stroke::new(1.0, colour.gamma_multiply(0.7)))
-        .corner_radius(egui::CornerRadius::same(u8::MAX))
-        .inner_margin(egui::Margin::symmetric(9, 2))
+        .corner_radius(theme::tokens::corner(theme::tokens::RADIUS_PILL))
+        .inner_margin(egui::Margin::symmetric(theme::tokens::SPACE_MD as i8, 2))
         .show(ui, |ui| {
             ui.label(
                 RichText::new(text)
-                    .font(egui::FontId::monospace(12.0))
+                    .font(theme::text::code_small())
                     .color(colour),
             );
         });

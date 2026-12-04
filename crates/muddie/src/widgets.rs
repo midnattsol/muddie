@@ -207,6 +207,52 @@ mod tests {
         );
     }
 
+    /// All elevation shadows must come from `theme::frame::shadow` (or its
+    /// frame builders) so dark/light alpha scaling stays consistent.
+    #[test]
+    fn shadows_are_made_only_in_theme() {
+        let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut files = vec![];
+        let mut folders = vec![source];
+        while let Some(folder) = folders.pop() {
+            for entry in std::fs::read_dir(folder).unwrap().flatten() {
+                let path = entry.path();
+                if path.ends_with("theme")
+                    || path.ends_with("theme.rs")
+                    || path.ends_with("widgets.rs")
+                {
+                    continue;
+                }
+                if path.is_dir() {
+                    folders.push(path);
+                } else if path.extension().is_some_and(|kind| kind == "rs") {
+                    files.push(path);
+                }
+            }
+        }
+        assert!(files.len() > 20, "the sources were not found");
+        let raw = ["egui::Shadow", "epaint::Shadow", "Shadow {"];
+        let mut found = vec![];
+        for path in files {
+            let text = std::fs::read_to_string(&path).unwrap();
+            for (number, line) in text.lines().enumerate() {
+                if raw.iter().any(|pattern| line.contains(pattern)) {
+                    found.push(format!(
+                        "{}:{}: {}",
+                        path.display(),
+                        number + 1,
+                        line.trim()
+                    ));
+                }
+            }
+        }
+        assert!(
+            found.is_empty(),
+            "use theme::frame::shadow or theme::frame builders instead of raw Shadow:\n{}",
+            found.join("\n")
+        );
+    }
+
     /// `widgets/` is a lower UI layer and must never depend on `crate::panels`.
     #[test]
     fn widgets_never_depend_on_panels() {

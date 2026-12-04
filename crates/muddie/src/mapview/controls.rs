@@ -22,7 +22,7 @@ impl MapView {
         let several_levels = levels.len() > 1 || !levels.contains(&level);
         let layer = egui::LayerId::new(ui.layer_id().order, ui.scope_id().with("map corners"));
         ui.ctx().set_sublayer(ui.layer_id(), layer);
-        let inside = rect.shrink(8.0);
+        let inside = rect.shrink(theme::tokens::SPACE_MD);
         let corner = |align| {
             egui::UiBuilder::new()
                 .layer_id(layer)
@@ -38,12 +38,12 @@ impl MapView {
         if several_levels {
             // A narrow column at the right edge, the floors centred in it.
             let column =
-                Rect::from_min_max(egui::pos2(inside.right() - 32.0, inside.top()), inside.max);
+                Rect::from_min_max(egui::pos2(inside.right() - 36.0, inside.top()), inside.max);
             let mut right = ui.new_child(corner(egui::Align::Max).max_rect(column));
-            let said = egui::Frame::new()
-                .fill(theme::current().raised)
-                .corner_radius(egui::CornerRadius::same(8))
-                .inner_margin(egui::Margin::same(3))
+            let theme = theme::current();
+            let said = theme::frame::popover(&theme)
+                .fill(theme.raised)
+                .inner_margin(egui::Margin::same(theme::tokens::SPACE_XS as i8))
                 .show(&mut right, |ui| level_steps(ui, &levels, &mut level));
             if let Some(said) = said.inner {
                 self.level_said = Some(said);

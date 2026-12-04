@@ -187,17 +187,10 @@ impl Tab {
         let place = egui::pos2(screen.center().x, screen.top() + 64.0 - (1.0 - shown) * 8.0);
         // As tall as the window leaves it, beneath the bar at the top.
         let most = (screen.height() - 220.0).clamp(4.0 * ROW, ROWS as f32 * ROW);
-        let card = egui::Frame::new()
+        let card = theme::frame::modal(&theme)
             .fill(theme.raised)
-            .stroke(egui::Stroke::new(1.0, theme.border))
-            .corner_radius(egui::CornerRadius::same(14))
-            .inner_margin(egui::Margin::same(6))
-            .shadow(egui::Shadow {
-                offset: [0, 12],
-                blur: 36,
-                spread: 0,
-                color: egui::Color32::from_black_alpha(if theme.dark { 120 } else { 40 }),
-            });
+            .inner_margin(egui::Margin::same(theme::tokens::SPACE_SM as i8))
+            .shadow(theme::frame::shadow(&theme, 12, 36, 120, 40));
         let mut clicked = None;
         let area = egui::Area::new(egui::Id::unique("palette"))
             .order(egui::Order::Foreground)
@@ -210,7 +203,7 @@ impl Tab {
                     ui.spacing_mut().item_spacing.y = 0.0;
                     self.palette_field(ui);
                     rule(ui, theme.border);
-                    ui.add_space(6.0);
+                    ui.add_space(theme::tokens::SPACE_SM);
                     // As tall whatever it shows, a list or a line: it does
                     // not jump as it changes.
                     let body = egui::vec2(ui.available_width(), most);
@@ -218,7 +211,7 @@ impl Tab {
                     ui.allocate_ui_with_layout(body, top, |ui| {
                         clicked = self.palette_body(ui, items, most);
                     });
-                    ui.add_space(4.0);
+                    ui.add_space(theme::tokens::SPACE_XS);
                     rule(ui, theme.border);
                     keys_at_the_foot(
                         ui,
@@ -319,13 +312,8 @@ impl Tab {
             None => tr("Search for something to do, or a place"),
         };
 
-        let edit = egui::Frame::new()
-            .inner_margin(egui::Margin {
-                left: 12,
-                right: 12,
-                top: 10,
-                bottom: 10,
-            })
+        let edit = egui::Frame::NONE
+            .inner_margin(egui::Margin::symmetric(theme::tokens::SPACE_LG as i8, 10))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 10.0;

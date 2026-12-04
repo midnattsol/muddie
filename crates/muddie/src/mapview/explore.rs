@@ -97,6 +97,12 @@ impl MapView {
         if !response.has_focus() {
             return None;
         }
+        let inset = theme::tokens::FOCUS_RING_OFFSET + theme::tokens::FOCUS_RING_WIDTH;
+        widgets::paint_focus_ring(
+            ui.painter(),
+            response.rect.shrink(inset),
+            theme::tokens::corner(theme::tokens::RADIUS_SM),
+        );
         if let Some(ask) = self.typed_leaves(ui, response) {
             return Some(ask);
         }

@@ -8,14 +8,14 @@ pub(super) fn heading(ui: &mut Ui, map: &Map, current: &Room) {
     let palette = theme::current();
     let (name, region) = place_parts(map, current);
     let mut text = RichText::new(name)
-        .font(theme::font(Weight::Medium, 14.0))
+        .font(theme::text::body_medium())
         .color(palette.text);
     let shown = ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing.x = 6.0;
+        ui.spacing_mut().item_spacing.x = theme::tokens::SPACE_SM;
         let named = ui.add(eframe::egui::Label::new(std::mem::take(&mut text)).selectable(false));
         if let Some(region) = region {
             let region = RichText::new(region)
-                .font(theme::font(Weight::Regular, 12.5))
+                .font(theme::text::caption())
                 .color(palette.text_faint);
             ui.add(eframe::egui::Label::new(region).selectable(false));
         }
@@ -30,7 +30,7 @@ pub(super) fn heading(ui: &mut Ui, map: &Map, current: &Room) {
     ui.add_space(2.0);
     let chips = exit_chips(ui, map, current, ui.available_width());
     show_chips(ui, chips);
-    ui.add_space(4.0);
+    ui.add_space(theme::tokens::SPACE_XS);
 }
 
 /// A room's exits laid out as chips, each the arrow of its way, where it
@@ -68,9 +68,9 @@ pub(super) fn exit_chips(ui: &Ui, map: &Map, room: &Room, width: f32) -> Chips {
     const HEIGHT: f32 = 20.0;
     const PAD: f32 = 9.0;
     const ARROW: f32 = 13.0;
-    const GAP: f32 = 4.0;
+    const GAP: f32 = theme::tokens::SPACE_XS;
     let palette = theme::current();
-    let font = theme::font(Weight::Regular, 12.0);
+    let font = theme::text::caption();
     let ways = ordered_exits(room);
     let mut words: Vec<(Option<&'static str>, String)> = (ways.iter())
         .map(|way| (way_arrow(way), direction_words(map, way)))
@@ -115,7 +115,7 @@ pub(super) fn show_chips(ui: &mut Ui, chips: Chips) {
         let place = place.translate(rect.min.to_vec2());
         painter.rect_filled(
             place,
-            eframe::egui::CornerRadius::same(u8::MAX),
+            theme::tokens::corner(theme::tokens::RADIUS_PILL),
             palette.raised,
         );
         let mut x = place.min.x + 9.0;
@@ -124,7 +124,7 @@ pub(super) fn show_chips(ui: &mut Ui, chips: Chips) {
                 Pos2::new(x, place.center().y),
                 eframe::egui::Align2::LEFT_CENTER,
                 arrow,
-                theme::font(Weight::Regular, 11.0),
+                theme::text::micro(),
                 palette.text_faint,
             );
             x += 13.0;
@@ -167,7 +167,7 @@ pub(super) fn level_steps(ui: &mut Ui, levels: &[i32], level: &mut i32) -> Optio
         let level_said = crate::i18n::trf("Level {0}", &[&level.to_string()]);
         let shown = ui.label(
             RichText::new(level.to_string())
-                .font(theme::font(Weight::Medium, 12.5))
+                .font(theme::text::caption_medium())
                 .color(theme::current().text),
         );
         let shown = crate::widgets::name_tip(shown, &level_said);
