@@ -95,6 +95,7 @@ pub fn check(tool: &str, arguments: &Value) -> Result<(), String> {
                 Some(one_of) => {
                     format!("{tool}: {key} is one of {}.", Value::Array(one_of.clone()))
                 }
+                None if wanted == "integer" => format!("{tool}: {key} is an integer >= 1."),
                 None => format!("{tool}: {key} is a {wanted}."),
             });
         }

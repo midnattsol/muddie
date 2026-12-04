@@ -65,10 +65,63 @@ pub fn languages() -> Vec<(String, String)> {
     codes.sort();
     codes.dedup();
     let named = codes.into_iter().filter_map(|code| {
-        let name = catalogue(&code)?.name.clone();
+        let name = language_name(&code)?;
         Some((code.clone(), if name.is_empty() { code } else { name }))
     });
     named.collect()
+}
+
+/// Reads only the `X-Language-Name` header of `code` without loading or
+/// leaking its entire catalogue.
+fn language_name(code: &str) -> Option<String> {
+    {
+        let loaded = LOADED.lock().expect("locale lock");
+        if let Some((_, catalogue)) = loaded.iter().find(|(known, _)| known == code) {
+            return Some(catalogue.name.clone());
+        }
+    }
+    let text = match user_file(code) {
+        Some(file) => std::fs::read_to_string(file).ok()?,
+        None => BUILT_IN
+            .iter()
+            .find(|(known, _)| *known == code)?
+            .1
+            .to_owned(),
+    };
+    Some(header_name(&text))
+}
+
+/// Extracts `X-Language-Name` from the header entry (`msgid ""`) of a `.po`
+/// file without allocating or leaking any translation entries.
+fn header_name(text: &str) -> String {
+    let mut in_header_id = false;
+    let mut in_header_str = false;
+    let mut header = String::new();
+    for line in text.lines().map(str::trim) {
+        if let Some(rest) = line.strip_prefix("msgid ") {
+            if in_header_str {
+                break;
+            }
+            in_header_id = unquote(rest).is_empty();
+        } else if let Some(rest) = line.strip_prefix("msgstr ") {
+            if in_header_id {
+                in_header_str = true;
+                header.push_str(&unquote(rest));
+            }
+        } else if line.starts_with('"') {
+            if in_header_str {
+                header.push_str(&unquote(line));
+            } else if in_header_id && !unquote(line).is_empty() {
+                in_header_id = false;
+            }
+        }
+    }
+    header
+        .lines()
+        .find_map(|line| line.strip_prefix("X-Language-Name:"))
+        .unwrap_or_default()
+        .trim()
+        .to_owned()
 }
 
 /// The catalogue of a language, read once.
@@ -434,6 +487,21 @@ msgstr[1] "{0} salas"
     #[test]
     fn values_are_put_in_place() {
         assert_eq!(fill("{1} before {0}", &["a", "b"]), "b before a");
+    }
+
+    #[test]
+    fn header_name_reads_language_name_without_leaking_catalogue() {
+        let po = r#"
+msgid ""
+msgstr ""
+"Language: fr\n"
+"X-Language-Name: Français\n"
+
+msgid "Save"
+msgstr "Enregistrer"
+"#;
+        assert_eq!(header_name(po), "Français");
+        assert_eq!(header_name("msgid \"Save\"\nmsgstr \"Guardar\"\n"), "");
     }
 
     /// The texts of the interface: every string given to `tr`, `trf` or

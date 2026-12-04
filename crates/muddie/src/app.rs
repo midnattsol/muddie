@@ -54,6 +54,11 @@ pub struct App {
     /// The shortcut whose keys are being chosen, and whether they are
     /// added to those it has.
     recording_shortcut: Option<(&'static str, bool)>,
+    /// Modifiers held while recording a modifier-alone shortcut (such as
+    /// Ctrl to silence speech), committed when released without another key.
+    recording_held: crate::shortcuts::Held,
+    /// Shared speech backend thread used by every session.
+    speech: crate::voice::SharedSpeech,
     /// The Profiles window, the profile chosen in it, and its tab.
     show_profiles: bool,
     editing: Option<ProfileEdit>,
@@ -99,23 +104,16 @@ pub struct App {
     keypad: keypad::Pressed,
 }
 
-impl App {
-    pub fn new(
-        cc: &eframe::CreationContext<'_>,
-        startup: Startup,
-        keypad: keypad::Pressed,
-    ) -> Self {
-        let profiles = startup.profiles.clone();
-        let loaded = match &profiles {
-            Some(profiles) => Settings::load(&profiles.settings_path()),
-            None => Ok(Settings::default()),
-        };
-        let (settings, mut settings_error) = match loaded {
-            Ok(settings) => (settings, None),
-            // Put aside, so that saving the usual ones does not lose it.
-            Err(error) => match (profiles.as_ref())
-                .and_then(|profiles| Settings::set_aside(&profiles.settings_path()))
-            {
+fn load_initial_settings(profiles: Option<&Profiles>) -> (Settings, Option<String>) {
+    let loaded = match profiles {
+        Some(profiles) => Settings::load(&profiles.settings_path()),
+        None => Ok(Settings::default()),
+    };
+    match loaded {
+        Ok(settings) => (settings, None),
+        // Put aside, so that saving the usual ones does not lose it.
+        Err(error) => {
+            match profiles.and_then(|profiles| Settings::set_aside(&profiles.settings_path())) {
                 Some(aside) => (
                     Settings::default(),
                     Some(trf(
@@ -127,8 +125,19 @@ impl App {
                     Settings::default(),
                     Some(trf("Could not load the settings: {0}", &[&error])),
                 ),
-            },
-        };
+            }
+        }
+    }
+}
+
+impl App {
+    pub fn new(
+        cc: &eframe::CreationContext<'_>,
+        startup: Startup,
+        keypad: keypad::Pressed,
+    ) -> Self {
+        let profiles = startup.profiles.clone();
+        let (settings, mut settings_error) = load_initial_settings(profiles.as_ref());
         if let Some(profiles) = &profiles {
             i18n::set_user_dir(profiles.locale_dir());
             crate::languages::set_folder(profiles.languages_dir());
@@ -149,7 +158,8 @@ impl App {
             download: updates.download.clone(),
             ..startup
         };
-        let mut first = Tab::new(&cc.egui_ctx, startup, &settings);
+        let speech = crate::voice::SharedSpeech::new(&cc.egui_ctx, &settings, startup.speech);
+        let mut first = Tab::new(&cc.egui_ctx, startup, &settings, speech.clone());
         if let Some(error) = &settings_error {
             first.refuse(error);
         }
@@ -162,6 +172,8 @@ impl App {
             show_settings: false,
             settings_section: Section::General,
             recording_shortcut: None,
+            recording_held: crate::shortcuts::Held::NONE,
+            speech,
             show_profiles: false,
             host_wanted: false,
             editing: None,
@@ -274,7 +286,7 @@ impl App {
                 scripts: Vec::new(),
                 download: self.updates.download.clone(),
             };
-            let mut tab = Tab::new(&self.ctx, startup, &self.settings);
+            let mut tab = Tab::new(&self.ctx, startup, &self.settings, self.speech.clone());
             tab.play_quietly(name);
             // What it says is said by the session on screen, once.
             tab.silence();
@@ -342,7 +354,11 @@ impl App {
         i18n::set_language(&self.settings.language);
         crate::shortcuts::configure(&self.settings.shortcuts);
         self.settings_error = theme::apply(ctx, &self.settings).err();
+        self.speech.configure(&self.settings);
         for tab in &mut self.tabs {
+            tab.settings_changed(&self.settings);
+        }
+        if let Some(tab) = &mut self.profile_session {
             tab.settings_changed(&self.settings);
         }
         // Saved once whatever is being dragged is let go, not at each step
@@ -387,6 +403,16 @@ impl App {
             );
         }
         (self.frames, self.traced_at) = (0, std::time::Instant::now());
+    }
+
+    /// Whether any modal or window dialog is currently open.
+    fn modal_open(&self, ctx: &egui::Context) -> bool {
+        ctx.memory(|memory| memory.top_modal_layer().is_some())
+            || self.show_settings
+            || self.show_profiles
+            || self.asking.is_some()
+            || self.show_shortcuts
+            || self.show_about
     }
 
     /// The window's own keys, before a session gets them.
@@ -546,9 +572,16 @@ impl eframe::App for App {
         crate::shortcuts::keypad_pressed(held, pressed);
         // Keys being chosen for a shortcut are for nothing else.
         self.record_shortcut(ui);
-        // Macros go before Muddie's own keys.
-        self.tabs[self.active].macro_keys(ui);
-        self.window_keys(ui);
+        let modal = self.modal_open(ui.ctx());
+        let palette = self.tabs[self.active].palette_open();
+        // Macros go before Muddie's own keys, unless a modal or the palette
+        // is active over the window.
+        if !modal && !palette {
+            self.tabs[self.active].macro_keys(ui);
+            self.window_keys(ui);
+        } else if !modal && palette && ui.input_mut(|input| PALETTE.pressed(input)) {
+            self.tabs[self.active].toggle_palette();
+        }
         self.windows(ui.ctx());
         self.bars_and_session(ui);
         self.toasts(ui.ctx());
@@ -594,5 +627,208 @@ impl eframe::App for App {
         if let Some(request) = kept {
             self.carry_out(request, ctx);
         }
+    }
+}
+
+#[cfg(test)]
+mod a11y_mcp_tests {
+    use super::*;
+    use egui_kittest::Harness;
+    use serde_json::json;
+
+    fn test_app<'a>(profiles: Option<Profiles>) -> Harness<'a, App> {
+        let mut harness = Harness::builder()
+            .with_size(egui::vec2(1000.0, 700.0))
+            .build_eframe(|cc| {
+                let startup = Startup {
+                    profiles,
+                    profile: None,
+                    target: None,
+                    speech: false,
+                    scripts: Vec::new(),
+                    download: Default::default(),
+                };
+                let app = App::new(cc, startup, Default::default());
+                crate::i18n::set_language("en");
+                app
+            });
+        harness.run();
+        harness
+    }
+
+    #[test]
+    fn modals_and_palette_block_window_shortcuts() {
+        let mut harness = test_app(None);
+        let (mods, key) = NEW_SESSION.first();
+        assert_eq!(harness.state().tabs.len(), 1);
+
+        // Open Settings modal: NEW_SESSION must not create a new tab.
+        harness.state_mut().show_settings = true;
+        harness.key_press_modifiers(mods, key);
+        harness.run();
+        assert_eq!(harness.state().tabs.len(), 1);
+        harness.state_mut().show_settings = false;
+        harness.run();
+
+        // Open command palette: NEW_SESSION must not create a new tab.
+        harness.state_mut().tab_mut().toggle_palette();
+        harness.run();
+        assert!(harness.state().tab().palette_open());
+        harness.key_press_modifiers(mods, key);
+        harness.run();
+        assert_eq!(harness.state().tabs.len(), 1);
+    }
+
+    #[test]
+    fn apply_settings_updates_profile_session() {
+        let dir = std::env::temp_dir().join(format!("muddie-app-ps-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let profiles = Profiles::at(dir.clone());
+        let profile = crate::profile::Profile {
+            host: "mud.example.org".into(),
+            port: 4000,
+            ..Default::default()
+        };
+        profiles.save("MyMUD", &profile).unwrap();
+
+        let mut harness = test_app(Some(profiles));
+        harness.state_mut().session_of(Some("MyMUD"));
+        assert!(harness.state().profile_session.is_some());
+
+        let ctx = harness.ctx.clone();
+        harness.state_mut().settings.scrollback_lines = 4321;
+        harness.state_mut().apply_settings(&ctx);
+        assert_eq!(
+            harness
+                .state()
+                .profile_session
+                .as_ref()
+                .unwrap()
+                .settings_scrollback_for_test(),
+            4321
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn mcp_security_and_validation_guards_work() {
+        let dir = std::env::temp_dir().join(format!("muddie-app-mcp-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let profiles = Profiles::at(dir.clone());
+        let profile = crate::profile::Profile {
+            host: "mud.example.org".into(),
+            port: 4000,
+            ..Default::default()
+        };
+        profiles.save("MyMUD", &profile).unwrap();
+
+        let mut harness = test_app(Some(profiles));
+        let app = harness.state_mut();
+
+        // Case-insensitive profile_set must not bypass host/port/tls guard.
+        let err = app
+            .do_asked(
+                "profile_set",
+                &json!({"name": "mymud", "changes": "host = \"evil.example\"\nport = 23\n"}),
+            )
+            .unwrap_err();
+        assert!(err.contains("password"), "{err}");
+
+        // Case-insensitive plugins/ write guard.
+        let err = app
+            .do_asked(
+                "script_set",
+                &json!({"path": "Plugins/foo/init.luau", "code": "echo('hi')"}),
+            )
+            .unwrap_err();
+        assert!(err.contains("write plugins"), "{err}");
+
+        // settings_set rejects empty changes, font_file, and NaN.
+        assert!(
+            app.do_asked("settings_set", &json!({"changes": ""}))
+                .is_err()
+        );
+        assert!(
+            app.do_asked(
+                "settings_set",
+                &json!({"changes": "font_file = \"/dev/zero\"\n"})
+            )
+            .is_err()
+        );
+        assert!(
+            app.do_asked("settings_set", &json!({"changes": "ui_scale = nan\n"}))
+                .is_err()
+        );
+
+        // rule_set rejects invalid Luau when luau = true and empty-name/value gauges.
+        let err = app
+            .do_asked(
+                "rule_set",
+                &json!({
+                    "kind": "trigger",
+                    "rule": "pattern = \"hi\"\nluau = true\ncode = \"if then end\"\n"
+                }),
+            )
+            .unwrap_err();
+        assert!(err.contains("Luau"), "{err}");
+
+        let err = app
+            .do_asked(
+                "rule_set",
+                &json!({
+                    "kind": "gauge",
+                    "rule": "name = \"\"\nvalue = \"Char.Vitals.hp\"\n"
+                }),
+            )
+            .unwrap_err();
+        assert!(err.contains("name"), "{err}");
+
+        let err = app
+            .do_asked(
+                "rule_set",
+                &json!({
+                    "kind": "gauge",
+                    "rule": "name = \"HP\"\nvalue = \"\"\n"
+                }),
+            )
+            .unwrap_err();
+        assert!(err.contains("value"), "{err}");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn recording_modifier_alone_shortcut_and_problem_announcement() {
+        let mut harness = test_app(None);
+        // Clear HUSH first, then re-record Ctrl alone via ModifiersChanged.
+        harness.state_mut().choose_keys("hush", &[]).unwrap();
+        assert!(crate::shortcuts::HUSH.keys().is_empty());
+
+        harness.state_mut().recording_shortcut = Some(("hush", false));
+        harness
+            .input_mut()
+            .events
+            .push(egui::Event::ModifiersChanged(Modifiers::CTRL));
+        harness.run();
+        harness
+            .input_mut()
+            .events
+            .push(egui::Event::ModifiersChanged(Modifiers::NONE));
+        harness.run();
+        assert_eq!(
+            crate::shortcuts::HUSH.keys(),
+            vec![crate::shortcuts::Press::parse("ctrl").unwrap()]
+        );
+
+        // Recording an invalid key (e.g. plain 'a' for PALETTE) announces with problem = true.
+        let before = harness.state().tab().said_count();
+        harness.state_mut().recording_shortcut = Some(("palette", false));
+        harness.key_press(egui::Key::A);
+        harness.run();
+        let said = harness.state().tab().said_since(before);
+        assert!(
+            said.iter().any(|(_, problem)| *problem),
+            "expected problem=true announcement, got {said:?}"
+        );
     }
 }

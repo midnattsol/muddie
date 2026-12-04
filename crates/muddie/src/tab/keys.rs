@@ -19,7 +19,7 @@ impl Tab {
     /// Muddie's own shortcuts too; but while the map is explored, the keys
     /// it takes are its own, and while a macro's key is recorded, none.
     pub fn macro_keys(&mut self, ui: &mut egui::Ui) {
-        if self.editor.recording_key {
+        if self.editor.recording_key || self.overlay_open(ui.ctx()) {
             return;
         }
         self.keypad_macros(ui);

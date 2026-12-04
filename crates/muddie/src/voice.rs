@@ -3,7 +3,9 @@
 //! in use, and so to a braille display too, or through the system's voice,
 //! as the settings say; it is the same on every system.
 
+use std::cell::RefCell;
 use std::collections::VecDeque;
+use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -42,111 +44,125 @@ pub enum Reviewed {
     Follow(usize),
 }
 
+/// One shared line to the speech thread, owned by the window and shared by
+/// every session so that settings changes and screen-reader switches are
+/// handled and announced once, not once per tab.
+#[derive(Clone, Default)]
+pub struct SharedSpeech(Rc<RefCell<SpeechLine>>);
+
 #[derive(Default)]
-pub struct Voice {
-    /// What speaks, as the settings say, unless this session asked for
-    /// the system's voice.
+struct SpeechLine {
     output: SpeechOutput,
     forced: bool,
-    /// The game is not read aloud in this session; what Muddie says of
-    /// itself still is.
-    muted: bool,
-    /// Nothing is ever said: the session is kept out of sight.
-    silent: bool,
-    /// Prompts are not read.
-    quiet_prompts: bool,
-    /// The session is not the one on screen: only that one is heard.
-    pub away: bool,
-    /// When a line of the game was last read, and when the burst it is
-    /// of began: the start of a burst interrupts, the rest of it waits.
-    last_read: Option<(Instant, Instant)>,
-    /// What was read lately, and whether it was a line of the game.
-    recent: VecDeque<(String, Instant, bool)>,
-    /// The line to speech, while there is one to keep, and where it goes.
     speech: Option<Speech>,
     opened: Option<Through>,
-    narrator: Narrator,
-    /// A new line of the game cuts short what is being said.
-    interrupts: bool,
-    /// The lines last read with the review keys, by their serial (see
-    /// [`Output::total_pushed`]), so that dropping old ones does not move
-    /// them: in the output, and in the panel reviewed.
-    review: [Option<u64>; 2],
-    /// The text panel reviewed with Alt+Shift, by its name.
-    panel: Option<String>,
-    ctrl_was_down: bool,
-    /// Speech rate from -100 to 100, and the language code to speak in.
     rate: i32,
     language: String,
-    /// The window, to be woken when what speaks changes; known from its
-    /// first frame.
     window: Arc<OnceLock<eframe::egui::Context>>,
-    /// Speech was opened before: opened again, it says what it speaks
-    /// with, as it was the player who changed it.
     reopened: bool,
-    /// What was said, in tests, which speak to nothing.
     #[cfg(test)]
-    pub said: Vec<String>,
-    /// What of that cut short what was being said, in tests.
-    #[cfg(test)]
-    pub cut: Vec<String>,
-    /// How many times what was being said was silenced, in tests.
-    #[cfg(test)]
-    pub stopped: usize,
-    /// A screen reader is taken to be running, in tests.
-    #[cfg(test)]
-    pub pretend_reader: bool,
+    starts: usize,
 }
 
-impl Voice {
-    /// Takes what the settings say of speech.
-    pub fn configure(&mut self, settings: &Settings) {
-        let tuned = self.rate != settings.speech_rate || self.language != settings.speech_language;
-        self.rate = settings.speech_rate;
-        self.language = settings.speech_language.clone();
-        self.interrupts = settings.speech_interrupts;
-        self.quiet_prompts = !settings.speech_prompts;
-        self.output = settings.speech;
-        let opened = self.opened;
-        self.open();
+impl SharedSpeech {
+    /// Creates the shared speech line for the window and configures it.
+    pub fn new(ctx: &eframe::egui::Context, settings: &Settings, force_voice: bool) -> Self {
+        let shared = Self::default();
+        shared.set_window(ctx);
+        if force_voice {
+            shared.force_voice();
+        }
+        shared.configure(settings);
+        shared
+    }
+
+    pub fn set_window(&self, ctx: &eframe::egui::Context) {
+        let _ = self.0.borrow().window.set(ctx.clone());
+    }
+
+    pub fn configure(&self, settings: &Settings) {
+        let mut line = self.0.borrow_mut();
+        let tuned = line.rate != settings.speech_rate || line.language != settings.speech_language;
+        line.rate = settings.speech_rate;
+        line.language = settings.speech_language.clone();
+        line.output = settings.speech;
+        let opened = line.opened;
+        line.open();
         // A line just opened was told them already.
-        if let Some(speech) = self
+        if let Some(speech) = line
             .speech
             .as_ref()
-            .filter(|_| tuned && opened == self.opened)
+            .filter(|_| tuned && opened == line.opened)
         {
-            speech.set_rate(self.rate);
-            speech.set_language(&self.language);
+            speech.set_rate(line.rate);
+            speech.set_language(&line.language);
         }
     }
 
-    /// This session speaks with the system's voice, whatever the settings
-    /// say: as `--speech` asks.
-    pub fn force_voice(&mut self) {
-        self.forced = true;
-        self.open();
+    pub fn force_voice(&self) {
+        let mut line = self.0.borrow_mut();
+        line.forced = true;
+        line.open();
     }
 
-    /// Where speech goes, or nothing.
     fn wanted(&self) -> Option<Through> {
-        match (self.forced, self.output, self.silent) {
-            (_, _, true) => None,
-            (true, ..) | (false, SpeechOutput::Voice, _) => Some(Through::Voice),
-            (false, SpeechOutput::Reader, _) => Some(Through::ScreenReader),
-            (false, SpeechOutput::Off, _) => None,
+        self.0.borrow().wanted()
+    }
+
+    fn enabled(&self) -> bool {
+        #[cfg(test)]
+        return self.wanted().is_some();
+        #[cfg(not(test))]
+        self.0
+            .borrow()
+            .speech
+            .as_ref()
+            .is_some_and(|speech| speech.status().name.is_some())
+    }
+
+    fn through(&self) -> Option<String> {
+        self.0
+            .borrow()
+            .speech
+            .as_ref()
+            .and_then(|speech| speech.status().name)
+    }
+
+    fn screen_reader(&self) -> bool {
+        self.0
+            .borrow()
+            .speech
+            .as_ref()
+            .is_some_and(|speech| speech.status().screen_reader)
+    }
+
+    fn say(&self, text: &str, interrupt: bool) {
+        if let Some(speech) = &self.0.borrow().speech {
+            speech.say(text, interrupt);
         }
     }
 
-    /// This session says nothing, ever: one kept out of sight, whose
-    /// messages are said by the session on screen.
-    pub fn silence(&mut self) {
-        self.silent = true;
-        self.open();
+    fn stop(&self) {
+        if let Some(speech) = &self.0.borrow().speech {
+            speech.stop();
+        }
     }
 
-    /// Starts or stops the line to speech when where it is wanted to go
-    /// changes. In tests there is none: they speak to nothing, and note
-    /// what is said.
+    #[cfg(test)]
+    pub fn starts(&self) -> usize {
+        self.0.borrow().starts
+    }
+}
+
+impl SpeechLine {
+    fn wanted(&self) -> Option<Through> {
+        match (self.forced, self.output) {
+            (true, _) | (false, SpeechOutput::Voice) => Some(Through::Voice),
+            (false, SpeechOutput::Reader) => Some(Through::ScreenReader),
+            (false, SpeechOutput::Off) => None,
+        }
+    }
+
     fn open(&mut self) {
         let wanted = self.wanted();
         if wanted == self.opened {
@@ -172,33 +188,139 @@ impl Voice {
             }
         }
         #[cfg(test)]
-        let _ = now;
+        {
+            let _ = now;
+            if wanted.is_some() {
+                self.starts += 1;
+            }
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct Voice {
+    /// Shared line to the speech thread, owned by the window.
+    speech: SharedSpeech,
+    /// Where this session last saw speech going, to reset narration on switch.
+    opened: Option<Through>,
+    /// The game is not read aloud in this session; what Muddie says of
+    /// itself still is.
+    muted: bool,
+    /// Nothing is ever said: the session is kept out of sight.
+    silent: bool,
+    /// Prompts are not read.
+    quiet_prompts: bool,
+    /// The session is not the one on screen: only that one is heard.
+    pub away: bool,
+    /// When a line of the game was last read, and when the burst it is
+    /// of began: the start of a burst interrupts, the rest of it waits.
+    last_read: Option<(Instant, Instant)>,
+    /// What was read lately, and whether it was a line of the game.
+    recent: VecDeque<(String, Instant, bool)>,
+    narrator: Narrator,
+    /// A new line of the game cuts short what is being said.
+    interrupts: bool,
+    /// The lines last read with the review keys, by their serial (see
+    /// [`Output::total_pushed`]), so that dropping old ones does not move
+    /// them: in the output, and in the panel reviewed.
+    review: [Option<u64>; 2],
+    /// The text panel reviewed with Alt+Shift, by its name.
+    panel: Option<String>,
+    ctrl_was_down: bool,
+    /// What was said, in tests, which speak to nothing.
+    #[cfg(test)]
+    pub said: Vec<String>,
+    /// What of that cut short what was being said, in tests.
+    #[cfg(test)]
+    pub cut: Vec<String>,
+    /// How many times what was being said was silenced, in tests.
+    #[cfg(test)]
+    pub stopped: usize,
+    /// A screen reader is taken to be running, in tests.
+    #[cfg(test)]
+    pub pretend_reader: bool,
+    /// Overrides `enabled()` in tests to simulate a screen reader starting later.
+    #[cfg(test)]
+    pub pretend_unavailable: bool,
+}
+
+impl Voice {
+    /// A voice that speaks through the window's shared speech line.
+    pub fn new(speech: SharedSpeech) -> Self {
+        Self {
+            speech,
+            ..Self::default()
+        }
+    }
+
+    /// Takes what the settings say of speech.
+    pub fn configure(&mut self, settings: &Settings) {
+        self.interrupts = settings.speech_interrupts;
+        self.quiet_prompts = !settings.speech_prompts;
+        self.speech.configure(settings);
+        let wanted = self.wanted();
+        if wanted != self.opened {
+            self.opened = wanted;
+            self.narrator = Narrator::default();
+        }
+    }
+
+    /// This session speaks with the system's voice, whatever the settings
+    /// say: as `--speech` asks.
+    pub fn force_voice(&mut self) {
+        self.speech.force_voice();
+        let wanted = self.wanted();
+        if wanted != self.opened {
+            self.opened = wanted;
+            self.narrator = Narrator::default();
+        }
+    }
+
+    /// Where speech goes, or nothing.
+    fn wanted(&self) -> Option<Through> {
+        if self.silent {
+            None
+        } else {
+            self.speech.wanted()
+        }
+    }
+
+    /// This session says nothing, ever: one kept out of sight, whose
+    /// messages are said by the session on screen.
+    pub fn silence(&mut self) {
+        self.silent = true;
+        self.opened = None;
         self.narrator = Narrator::default();
     }
 
     /// Whether anything is being said: speech is on, and there is a screen
     /// reader or a voice to say it.
     pub fn enabled(&self) -> bool {
+        if self.silent {
+            return false;
+        }
         #[cfg(test)]
-        return self.wanted().is_some();
-        #[cfg(not(test))]
-        self.speech
-            .as_ref()
-            .is_some_and(|speech| speech.status().name.is_some())
+        if self.pretend_unavailable {
+            return false;
+        }
+        self.speech.enabled()
     }
 
     /// What speaks now, by its name: the screen reader or the voice.
     pub fn through(&self) -> Option<String> {
-        self.speech.as_ref().and_then(|speech| speech.status().name)
+        (!self.silent).then(|| self.speech.through()).flatten()
     }
 
     /// Whether a screen reader is what speaks: the MUD is told of one.
     pub fn screen_reader(&self) -> bool {
+        if self.silent {
+            return false;
+        }
         #[cfg(test)]
         if self.pretend_reader {
             return true;
         }
-        (self.speech.as_ref()).is_some_and(|speech| speech.status().screen_reader)
+        self.speech.screen_reader()
     }
 
     /// Stops reading the game in this session, or reads it again. What
@@ -247,6 +369,9 @@ impl Voice {
     }
 
     fn speak(&mut self, text: &str, interrupt: bool) {
+        if self.silent {
+            return;
+        }
         #[cfg(test)]
         if self.wanted().is_some() {
             self.said.push(text.to_owned());
@@ -254,9 +379,7 @@ impl Voice {
                 self.cut.push(text.to_owned());
             }
         }
-        if let Some(speech) = &self.speech {
-            speech.say(text, interrupt);
-        }
+        self.speech.say(text, interrupt);
     }
 
     /// Pressing Ctrl silences speech, as it does in screen readers: of
@@ -291,13 +414,14 @@ impl Voice {
 
     /// Silences what is being said and all that is waiting.
     pub fn stop(&mut self) {
+        if self.silent {
+            return;
+        }
         #[cfg(test)]
         {
             self.stopped += 1;
         }
-        if let Some(speech) = &self.speech {
-            speech.stop();
-        }
+        self.speech.stop();
     }
 
     /// A line from the server was completed.
@@ -393,6 +517,9 @@ impl Voice {
 
     /// The unterminated text at the end of the output changed.
     pub fn partial(&mut self, text: &str) {
+        if !self.enabled() {
+            return;
+        }
         self.narrator.partial(text, Instant::now());
     }
 
@@ -404,11 +531,13 @@ impl Voice {
         ui: &mut Ui,
         output: &Output,
         panels: &[(&str, &Output)],
+        allow_keys: bool,
     ) -> Option<Reviewed> {
         // What speaks can change at any time: the speech thread wakes the
         // window then, so the status bar and the MUD learn of it.
-        let _ = self.window.set(ui.ctx().clone());
+        self.speech.set_window(ui.ctx());
         if !self.enabled() {
+            self.narrator = Narrator::default();
             return None;
         }
         let now = Instant::now();
@@ -421,6 +550,10 @@ impl Voice {
         if let Some(deadline) = self.narrator.deadline() {
             ui.ctx()
                 .request_repaint_after(deadline.saturating_duration_since(now));
+        }
+
+        if !allow_keys {
+            return None;
         }
 
         // Shift first: Alt alone would take Alt+Shift too.
@@ -559,7 +692,7 @@ fn same_words(read: &str, text: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::same_words;
+    use super::*;
 
     #[test]
     fn a_tell_is_the_same_words_as_its_line_and_not_as_a_word_in_it() {
@@ -575,5 +708,48 @@ mod tests {
         assert!(!same_words("Ok.", "[Chat] Ana: Ok."));
         assert!(!same_words(">", "[Chat] Ana: a > b"));
         assert!(!same_words("¿Qué tal?", "[Chat] Ana: ¿Qué tal?"));
+    }
+
+    #[test]
+    fn shared_speech_starts_once_across_multiple_tabs() {
+        let shared = SharedSpeech::default();
+        let mut settings = Settings {
+            speech: SpeechOutput::Reader,
+            ..Settings::default()
+        };
+        let mut voices: Vec<Voice> = (0..3).map(|_| Voice::new(shared.clone())).collect();
+        for voice in &mut voices {
+            voice.configure(&settings);
+        }
+        assert_eq!(shared.starts(), 1);
+
+        // Switching speech output in settings restarts the shared backend once, not N times.
+        settings.speech = SpeechOutput::Voice;
+        shared.configure(&settings);
+        for voice in &mut voices {
+            voice.configure(&settings);
+        }
+        assert_eq!(shared.starts(), 2);
+    }
+
+    #[test]
+    fn stale_pending_prompt_is_not_spoken_when_reader_connects_later() {
+        let mut voice = Voice::default();
+        let settings = Settings {
+            speech: SpeechOutput::Reader,
+            speech_prompts: true,
+            ..Settings::default()
+        };
+        voice.configure(&settings);
+        voice.pretend_unavailable = true;
+
+        // Partial arrives while no screen reader is connected.
+        voice.partial("stale> ");
+        assert!(voice.said.is_empty());
+
+        // Later, screen reader becomes available; narrator must not speak the stale prompt.
+        voice.pretend_unavailable = false;
+        let future = Instant::now() + Duration::from_secs(5);
+        assert_eq!(voice.narrator.poll(future), None);
     }
 }

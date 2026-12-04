@@ -259,7 +259,7 @@ impl Press {
             Pressed::Keypad(_) => return Ok(()),
             Pressed::Key(key) => key,
         };
-        let kept = matches!(key, Key::Tab | Key::Escape) && !held.any_but_shift()
+        let kept = matches!(key, Key::Tab | Key::Escape | Key::Menu) && !held.any_but_shift()
             || (key == Key::F10 && held == Held::SHIFT);
         if kept {
             return Err(Wrong::Kept);

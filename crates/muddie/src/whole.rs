@@ -2,14 +2,48 @@
 //! them, then put in their place, so that Muddie closed halfway through,
 //! or a full disk, never leaves one cut short.
 
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static PARTIAL_SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// Writes `contents` to `path`, in place of what was there only once all
 /// of it is written.
 pub fn write(path: &Path, contents: impl AsRef<[u8]>) -> io::Result<()> {
     let partial = partial(path);
     let written = std::fs::write(&partial, contents).and_then(|()| std::fs::rename(&partial, path));
+    if written.is_err() {
+        let _ = std::fs::remove_file(&partial);
+    }
+    written
+}
+
+/// Writes `contents` to `path` atomically, readable only by the current user
+/// on Unix (`0o600`), making parent folders first.
+pub fn write_private(path: &Path, contents: impl AsRef<[u8]>) -> io::Result<()> {
+    if let Some(folder) = path.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
+    let partial = partial(path);
+    let written = (|| -> io::Result<()> {
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut file = options.open(&partial)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+        }
+        file.write_all(contents.as_ref())?;
+        drop(file);
+        std::fs::rename(&partial, path)
+    })();
     if written.is_err() {
         let _ = std::fs::remove_file(&partial);
     }
@@ -78,7 +112,8 @@ pub fn reserved(name: &str) -> bool {
 /// another open may be writing the same file.
 fn partial(path: &Path) -> PathBuf {
     let mut name = path.file_name().unwrap_or_default().to_owned();
-    name.push(format!(".{}.part", std::process::id()));
+    let seq = PARTIAL_SEQ.fetch_add(1, Ordering::Relaxed);
+    name.push(format!(".{}.{seq}.part", std::process::id()));
     path.with_file_name(name)
 }
 
@@ -94,13 +129,38 @@ mod tests {
         std::fs::write(&path, "old").unwrap();
         write(&path, "new").unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "new");
-        let part = format!("settings.toml.{}.part", std::process::id());
-        assert_eq!(partial(&path), dir.join(part));
+        let p1 = partial(&path);
+        let p2 = partial(&path);
+        assert_ne!(p1, p2);
+        assert_eq!(p1.parent(), Some(dir.as_path()));
         // Two that differ only in their ending are not written to one place.
         assert_ne!(partial(&dir.join("hit.wav")), partial(&dir.join("hit.ogg")));
-        assert!(!partial(&path).exists());
+        assert!(!p1.exists());
         // Where it cannot be written, what was there is left.
         assert!(write(&dir.join("none").join("x.toml"), "x").is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn concurrent_writes_do_not_collide_on_temp_files() {
+        let dir = std::env::temp_dir().join(format!("muddie-whole-conc-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("shared.toml");
+        let handles: Vec<_> = (0..8)
+            .map(|i| {
+                let path = path.clone();
+                std::thread::spawn(move || {
+                    for j in 0..10 {
+                        write(&path, format!("worker-{i}-iter-{j}")).unwrap();
+                    }
+                })
+            })
+            .collect();
+        for handle in handles {
+            handle.join().unwrap();
+        }
+        let final_text = std::fs::read_to_string(&path).unwrap();
+        assert!(final_text.starts_with("worker-"), "{final_text}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

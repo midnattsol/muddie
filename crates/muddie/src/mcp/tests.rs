@@ -213,7 +213,8 @@ fn long_lists_come_in_pages_and_the_reference_in_the_language() {
         "{}",
         &first[first.len() - 80..]
     );
-    assert!(check("rules_list", &json!({"from": 0})).is_err());
+    let err = check("rules_list", &json!({"from": 0})).unwrap_err();
+    assert!(err.contains("an integer >= 1"), "{err}");
     // What changes is marked so, what only reads is not.
     for tool in tools().as_array().unwrap() {
         let name = tool["name"].as_str().unwrap();

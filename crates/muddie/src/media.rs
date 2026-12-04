@@ -4,7 +4,6 @@
 //! What a server names is not trusted: only sound files are fetched, only
 //! over HTTP or HTTPS, of no more than a size, into a folder of their own.
 
-use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
@@ -172,13 +171,24 @@ pub fn cache_dir() -> Option<PathBuf> {
     Some(user_dir(UserDir::Cache)?.join("media"))
 }
 
+/// Deterministic 64-bit FNV-1a hash so disk cache folders stay stable
+/// across Rust versions and builds.
+fn stable_hash(text: &str) -> u64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in text.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    hash
+}
+
 /// Where the file at `address` is kept once fetched: a folder for each
 /// folder of the web, so that two servers' files of one name do not meet.
 pub fn kept_at(cache: &Path, address: &str) -> PathBuf {
     let (folder, file) = address.rsplit_once('/').unwrap_or(("", address));
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    folder.hash(&mut hasher);
-    cache.join(format!("{:016x}", hasher.finish())).join(file)
+    cache
+        .join(format!("{:016x}", stable_hash(folder)))
+        .join(file)
 }
 
 /// Fetches the file at `address` into `cache`, away from the thread that
@@ -194,19 +204,9 @@ pub fn fetch(cache: &Path, address: &str) -> Receiver<Result<PathBuf, String>> {
 
 fn download(address: &str, path: &Path) -> Result<PathBuf, String> {
     let said = |error: &dyn std::fmt::Display| format!("{address}: {error}");
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(30)))
-        .max_redirects(3)
-        .user_agent("muddie")
-        .build()
-        .into();
-    let mut response = agent.get(address).call().map_err(|error| said(&error))?;
-    let bytes = (response
-        .body_mut()
-        .with_config()
-        .limit(LARGEST)
-        .read_to_vec())
-    .map_err(|error| said(&error))?;
+    let (bytes, _) = crate::webfetch::get(address, None, LARGEST, Duration::from_secs(30))
+        .map_err(|error| said(&error))?
+        .ok_or_else(|| said(&"empty response"))?;
     let folder = path
         .parent()
         .ok_or_else(|| said(&"no folder to keep it in"))?;
@@ -322,10 +322,21 @@ mod tests {
         }
         assert_eq!(address("file:///home/me/", "a.wav"), None);
         assert_eq!(address("ftp://mud.example.org/", "a.wav"), None);
-        // Two servers' files of one name are kept apart.
+        // Two servers' files of one name are kept apart, with a deterministic hash.
         let cache = Path::new("/cache");
         let one = kept_at(cache, "https://a.example/s/hit.wav");
         let other = kept_at(cache, "https://b.example/s/hit.wav");
         assert!(one != other && one.ends_with("hit.wav") && one.starts_with(cache));
+        assert_eq!(one, kept_at(cache, "https://a.example/s/hit.wav"));
+        assert_eq!(
+            stable_hash("https://a.example/s"),
+            stable_hash("https://a.example/s")
+        );
+        assert_eq!(
+            one,
+            cache
+                .join(format!("{:016x}", stable_hash("https://a.example/s")))
+                .join("hit.wav")
+        );
     }
 }

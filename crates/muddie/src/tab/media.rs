@@ -237,7 +237,7 @@ impl Tab {
                 (Ok(path), Some(play)) => self.media_start(&path, &play),
                 (Ok(_), None) => {}
                 (Err(error), _) => {
-                    self.fetching.missing.push(address);
+                    self.fetching.remember_missing(address);
                     self.refuse(&trf("A sound could not be fetched: {0}", &[&error]));
                 }
             }
@@ -269,6 +269,9 @@ impl Tab {
     }
 }
 
+/// Maximum failed media URLs remembered per session.
+const MAX_MISSING: usize = 512;
+
 /// The sounds being fetched for the MUD, where it said they are, and those
 /// that could not be had.
 #[derive(Default)]
@@ -279,4 +282,44 @@ pub(super) struct Fetching {
     pub(super) base: Option<String>,
     pub(super) jobs: Vec<MediaJob>,
     pub(super) missing: Vec<String>,
+}
+
+impl Fetching {
+    pub(super) fn remember_missing(&mut self, address: String) {
+        if self.missing.contains(&address) {
+            return;
+        }
+        if self.missing.len() >= MAX_MISSING {
+            self.missing.remove(0);
+        }
+        self.missing.push(address);
+    }
+}
+
+#[cfg(test)]
+mod missing_tests {
+    use super::*;
+
+    #[test]
+    fn missing_cache_is_bounded_and_deduplicated() {
+        let mut fetching = Fetching::default();
+        for i in 0..(MAX_MISSING + 20) {
+            fetching.remember_missing(format!("https://mud.example/s/{i}.wav"));
+        }
+        assert_eq!(fetching.missing.len(), MAX_MISSING);
+        assert!(
+            !fetching
+                .missing
+                .contains(&"https://mud.example/s/0.wav".to_owned())
+        );
+        assert!(
+            fetching
+                .missing
+                .contains(&format!("https://mud.example/s/{}.wav", MAX_MISSING + 19))
+        );
+        // Duplicates do not evict or grow.
+        let last = fetching.missing.last().unwrap().clone();
+        fetching.remember_missing(last);
+        assert_eq!(fetching.missing.len(), MAX_MISSING);
+    }
 }

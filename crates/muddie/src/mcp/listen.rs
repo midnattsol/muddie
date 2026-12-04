@@ -75,15 +75,11 @@ impl Listening {
                     asking.fetch_sub(1, Ordering::SeqCst);
                     continue;
                 }
-                let (tell, key, wake, asking) = (
-                    tell.clone(),
-                    their_key.clone(),
-                    Arc::clone(&wake),
-                    Arc::clone(&asking),
-                );
+                let slot = Slot(Arc::clone(&asking));
+                let (tell, key, wake) = (tell.clone(), their_key.clone(), Arc::clone(&wake));
                 std::thread::spawn(move || {
+                    let _slot = slot;
                     answer(stream, &key, &tell, &*wake);
-                    asking.fetch_sub(1, Ordering::SeqCst);
                 });
             }
         });
@@ -114,6 +110,14 @@ impl Drop for Listening {
     }
 }
 
+struct Slot(Arc<AtomicUsize>);
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 /// Reads what one asks, no more than it may weigh, and answers it.
 fn answer(mut stream: TcpStream, key: &str, tell: &Sender<Asked>, wake: &dyn Fn()) {
     let Some(line) = said_in_time(&mut stream) else {
@@ -123,6 +127,7 @@ fn answer(mut stream: TcpStream, key: &str, tell: &Sender<Asked>, wake: &dyn Fn(
         Ok(text) => json!({"ok": true, "text": text}),
         Err(why) => json!({"ok": false, "text": why}),
     };
+    let _ = stream.set_write_timeout(Some(SAYING));
     let _ = writeln!(stream, "{said}");
 }
 
@@ -181,28 +186,9 @@ fn same_key(given: &str, key: &str) -> bool {
     given.len() == key.len() && differ == 0
 }
 
-/// Leaves `text` at `door`, which only the user can read.
+/// Leaves `text` at `door`, atomically and readable only by the user.
 fn leave(door: &std::path::Path, text: &str) -> Result<(), String> {
-    if let Some(folder) = door.parent() {
-        std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
-    }
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let mut file = options.open(door).map_err(|error| error.to_string())?;
-    // Left before with other permissions, it is made the user's alone.
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        (file.set_permissions(std::fs::Permissions::from_mode(0o600)))
-            .map_err(|error| error.to_string())?;
-    }
-    file.write_all(text.as_bytes())
-        .map_err(|error| error.to_string())
+    crate::whole::write_private(door, text).map_err(|error| error.to_string())
 }
 
 #[cfg(test)]

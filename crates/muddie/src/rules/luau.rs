@@ -162,7 +162,7 @@ impl Gauge {
         let name = self.shown_name();
         let mut code = format!(
             "{PRELUDE}local shown = false\nlocal function update()\n{shown}end\n",
-            shown = self.shown(name, &self.belonging(place)),
+            shown = self.shown(name, place),
         );
         // What it follows: its value, and its maximum where that is not a
         // number, as a level gained changes it alone; each once.
@@ -193,9 +193,11 @@ impl Gauge {
 
     /// How it is shown, by its kind: lit or not, as text, or as a value
     /// against its maximum.
-    fn shown(&self, name: &str, belonging: &str) -> String {
+    fn shown(&self, name: &str, place: &str) -> String {
         let (name, value) = (quoted(name), quoted(self.value.trim()));
-        let look = format!("{}, {belonging}", self.look());
+        let set_belonging = self.belonging(place);
+        let remove_belonging = belonging(place, &self.tags);
+        let look = format!("{}, {set_belonging}", self.look());
         match self.kind {
             GaugeKind::Light => {
                 format!(
@@ -227,7 +229,7 @@ impl Gauge {
                  \tif value and max and max > 0 then\n\
                  \t\tgauges.set({name}, {{value = value, max = max, {look}}})\n\
                  \telseif value and max then\n\
-                 \t\tgauges.remove({name}, {{{belonging}}})\n\
+                 \t\tgauges.remove({name}, {{{remove_belonging}}})\n\
                  \tend\n",
                 max = quoted(self.maximum()),
             ),
@@ -292,5 +294,30 @@ impl Gauge {
             _ => {}
         }
         look
+    }
+}
+
+#[cfg(test)]
+mod panel_remove_tests {
+    use super::*;
+
+    #[test]
+    fn gauge_with_panel_omits_panel_from_gauges_remove() {
+        let gauge = Gauge {
+            name: "Shield".into(),
+            enabled: true,
+            value: "Char.Vitals.shield".into(),
+            max: "Char.Vitals.shield_max".into(),
+            kind: GaugeKind::Bar,
+            panel: "Vitals".into(),
+            ..Gauge::default()
+        };
+        let (_, code) = gauge.chunk("Shield");
+        assert!(code.contains("panel = \"Vitals\""), "{code}");
+        let remove_line = code
+            .lines()
+            .find(|line| line.contains("gauges.remove"))
+            .expect("gauges.remove call");
+        assert!(!remove_line.contains("panel"), "{remove_line}");
     }
 }

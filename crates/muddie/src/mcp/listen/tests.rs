@@ -80,3 +80,29 @@ fn one_that_says_too_slowly_is_let_go() {
     assert!(answered.is_empty(), "{answered}");
     assert!(started.elapsed() < Duration::from_secs(5));
 }
+
+#[test]
+fn slot_guard_releases_on_panic_and_door_is_written_atomically() {
+    let asking = Arc::new(AtomicUsize::new(1));
+    let cloned = Arc::clone(&asking);
+    let panicked = std::panic::catch_unwind(move || {
+        let _slot = Slot(cloned);
+        panic!("boom");
+    });
+    assert!(panicked.is_err());
+    assert_eq!(asking.load(Ordering::SeqCst), 0);
+
+    let path = door("atomic-door");
+    leave(&path, "{\"port\":1,\"key\":\"k\"}").unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "{\"port\":1,\"key\":\"k\"}"
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+    }
+    let _ = std::fs::remove_file(&path);
+}

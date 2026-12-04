@@ -16,7 +16,7 @@ impl Tab {
         crate::shortcuts::exploring(self.map_view.exploring());
         if self.editor.recording_key {
             self.record_key(ui);
-        } else {
+        } else if !self.overlay_open(ui.ctx()) {
             self.session_keys(ui);
         }
         self.gauge_window(ui.ctx());
@@ -27,8 +27,11 @@ impl Tab {
         if self.show_page(ui) {
             return;
         }
-        self.say_on_shortcut(ui);
-        self.read_back(ui);
+        let blocked = self.overlay_open(ui.ctx());
+        if !blocked {
+            self.say_on_shortcut(ui);
+        }
+        self.read_back(ui, !blocked);
         if !self.started {
             return self.welcome(ui);
         }
@@ -79,7 +82,7 @@ impl Tab {
 
     /// Lets the voice read the output and the text panels back, and
     /// copies or follows what it asks for.
-    fn read_back(&mut self, ui: &mut egui::Ui) {
+    fn read_back(&mut self, ui: &mut egui::Ui, allow_keys: bool) {
         // The text panels to read back, by name: that of the channels
         // first, as Alt+Shift reads it unless another is chosen.
         let mut texts: Vec<(String, u32)> = (self.layout.panels.iter())
@@ -97,7 +100,7 @@ impl Tab {
                 )
             })
             .collect();
-        let reviewed = self.voice.update(ui, &self.output, &logs);
+        let reviewed = self.voice.update(ui, &self.output, &logs, allow_keys);
         match reviewed {
             Some(crate::voice::Reviewed::Copy(text)) => {
                 self.scripts.copied(&text);
@@ -151,10 +154,12 @@ impl Tab {
                     .height()
             },
         );
-        self.next_zone(ui);
-        if ui.input_mut(|input| crate::shortcuts::KEYS_HELP.pressed(input)) {
-            let keys = self.keys_help();
-            self.voice.say_now(&keys);
+        if !self.overlay_open(ui.ctx()) {
+            self.next_zone(ui);
+            if ui.input_mut(|input| crate::shortcuts::KEYS_HELP.pressed(input)) {
+                let keys = self.keys_help();
+                self.voice.say_now(&keys);
+            }
         }
     }
 

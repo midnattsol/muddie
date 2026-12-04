@@ -81,6 +81,7 @@ impl App {
                 true => None,
                 false => Some((shortcut.id, add)),
             };
+            self.recording_held = crate::shortcuts::Held::NONE;
             let said = match recording && !add {
                 true => trf("{0} kept: {1}.", &[does, &shortcut.all_written()]),
                 false => trf("Press the keys for {0}; Escape keeps them.", &[does]),
@@ -93,6 +94,7 @@ impl App {
                 false => self.settings.shortcuts.remove(shortcut.id),
             };
             self.recording_shortcut = None;
+            self.recording_held = crate::shortcuts::Held::NONE;
             self.apply_settings(ui.ctx());
             let said = trf("{0}: {1}.", &[does, &shortcut.all_written()]);
             self.tabs[self.active].say_again(&said, false);
@@ -109,16 +111,21 @@ impl App {
         };
         let Some(shortcut) = crate::shortcuts::named(id) else {
             self.recording_shortcut = None;
+            self.recording_held = crate::shortcuts::Held::NONE;
             return;
         };
-        let Some(keys) = self.next_press(ui) else {
+        let Some(keys) = self.next_press(ui, shortcut.can_be_alone()) else {
             return;
         };
         let does = shortcut.about();
         let escape = keys == crate::shortcuts::Press::parse("escape").expect("a key");
-        let said = if escape {
+        let (said, problem) = if escape {
             self.recording_shortcut = None;
-            trf("{0} kept: {1}.", &[does, &shortcut.all_written()])
+            self.recording_held = crate::shortcuts::Held::NONE;
+            (
+                trf("{0} kept: {1}.", &[does, &shortcut.all_written()]),
+                false,
+            )
         } else {
             let mut now = match adding {
                 true => shortcut.chosen_keys(),
@@ -130,23 +137,27 @@ impl App {
             match self.choose_keys(id, &now) {
                 Ok(()) => {
                     self.recording_shortcut = None;
-                    trf("{0}: {1}.", &[does, &shortcut.all_written()])
+                    self.recording_held = crate::shortcuts::Held::NONE;
+                    (trf("{0}: {1}.", &[does, &shortcut.all_written()]), false)
                 }
-                Err(wrong) => wrong,
+                Err(wrong) => (wrong, true),
             }
         };
-        self.tabs[self.active].say_again(&said, false);
+        self.tabs[self.active].say_again(&said, problem);
     }
 
     /// The next keys pressed, of the keypad or of the main block, taken
-    /// so that nothing else acts on them.
-    fn next_press(&mut self, ui: &mut Ui) -> Option<crate::shortcuts::Press> {
-        let held = ui.input(|input| crate::shortcuts::Held::of(input.modifiers));
+    /// so that nothing else acts on them. When `can_be_alone` is true, a
+    /// single modifier pressed and released without another key is also
+    /// captured (for example Ctrl alone for silencing speech).
+    fn next_press(&mut self, ui: &mut Ui, can_be_alone: bool) -> Option<crate::shortcuts::Press> {
+        use crate::shortcuts::{Held, Press, Pressed};
+        let held = ui.input(|input| Held::of(input.modifiers));
         let keypad = crate::shortcuts::keypad_left();
-        let pressed = match keypad.first() {
-            Some((_, name)) => Some(crate::shortcuts::Press {
+        let mut pressed = match keypad.first() {
+            Some((_, name)) => Some(Press {
                 held,
-                key: crate::shortcuts::Pressed::Keypad(name),
+                key: Pressed::Keypad(name),
             }),
             None => ui.input(|input| {
                 input.events.iter().find_map(|event| match event {
@@ -155,18 +166,74 @@ impl App {
                         pressed: true,
                         modifiers,
                         ..
-                    } => Some(crate::shortcuts::Press {
-                        held: crate::shortcuts::Held::of(*modifiers),
-                        key: crate::shortcuts::Pressed::Key(*key),
+                    } => Some(Press {
+                        held: Held::of(*modifiers),
+                        key: Pressed::Key(*key),
                     }),
                     _ => None,
                 })
             }),
         };
+        if pressed.is_some() {
+            self.recording_held = Held::NONE;
+        } else if can_be_alone {
+            pressed = self.next_modifier_alone(ui, held);
+        }
         // Nothing else acts on keys being chosen.
         if pressed.is_some() {
             ui.input_mut(|input| input.events.clear());
         }
         pressed
+    }
+
+    /// Captures a single modifier pressed and released without another key.
+    fn next_modifier_alone(
+        &mut self,
+        ui: &Ui,
+        held: crate::shortcuts::Held,
+    ) -> Option<crate::shortcuts::Press> {
+        use crate::shortcuts::{Held, Press, Pressed};
+        let changes: Vec<Held> = ui.input(|input| {
+            input
+                .events
+                .iter()
+                .filter_map(|event| match event {
+                    egui::Event::ModifiersChanged(modifiers) => Some(Held::of(*modifiers)),
+                    _ => None,
+                })
+                .collect()
+        });
+        let merge = |current: Held, next: Held| Held {
+            ctrl: current.ctrl || next.ctrl,
+            alt: current.alt || next.alt,
+            shift: current.shift || next.shift,
+            cmd: current.cmd || next.cmd,
+        };
+        let single = |h: Held| {
+            [h.ctrl, h.alt, h.shift, h.cmd]
+                .into_iter()
+                .filter(|down| *down)
+                .count()
+                == 1
+        };
+        let steps: Vec<Held> = if changes.is_empty() {
+            vec![held]
+        } else {
+            changes
+        };
+        for changed in steps {
+            if changed != Held::NONE {
+                self.recording_held = merge(self.recording_held, changed);
+            } else if self.recording_held != Held::NONE {
+                let released = std::mem::replace(&mut self.recording_held, Held::NONE);
+                if single(released) {
+                    return Some(Press {
+                        held: released,
+                        key: Pressed::Alone,
+                    });
+                }
+            }
+        }
+        None
     }
 }

@@ -2,11 +2,16 @@
 //! date, with the system's `git`, into the folder of the plugins
 //! downloaded.
 
+use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, Output, Stdio};
 use std::sync::mpsc::{Receiver, channel};
+use std::time::{Duration, Instant};
 
 use crate::profile::valid_name;
+
+/// Maximum time a `git` subprocess may run before being terminated.
+const GIT_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// The name a plugin gets from the address it is installed from: the last
 /// part of the address, without `.git`. `None` if that is not a usable
@@ -70,7 +75,7 @@ fn check_plugin(folder: PathBuf) -> Result<(), String> {
 /// reports through the returned channel.
 fn run(
     name: &str,
-    mut git: Command,
+    git: Command,
     before: impl FnOnce() -> Result<(), String> + Send + 'static,
     after: fn(PathBuf) -> Result<(), String>,
 ) -> Receiver<Outcome> {
@@ -79,12 +84,7 @@ fn run(
     std::thread::spawn(move || {
         let folder = git.get_args().last().map(PathBuf::from).unwrap_or_default();
         let outcome = before().and_then(|()| {
-            let output = git
-                .stdin(Stdio::null())
-                // Never stop to ask for a password: fail instead.
-                .env("GIT_TERMINAL_PROMPT", "0")
-                .output()
-                .map_err(|error| format!("could not run git: {error}"))?;
+            let output = run_with_timeout(git, GIT_TIMEOUT)?;
             if output.status.success() {
                 after(folder)
             } else {
@@ -100,6 +100,65 @@ fn run(
         let _ = sender.send(outcome.map(|()| name));
     });
     receiver
+}
+
+/// Runs a subprocess with a wall-clock timeout, draining stdout and stderr on
+/// helper threads so pipes never fill and deadlock.
+fn run_with_timeout(mut command: Command, timeout: Duration) -> Result<Output, String> {
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        // Never stop to ask for a password: fail instead.
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .spawn()
+        .map_err(|error| format!("could not run git: {error}"))?;
+    let mut stdout_pipe = child.stdout.take();
+    let mut stderr_pipe = child.stderr.take();
+    let out_thread = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(mut pipe) = stdout_pipe.take() {
+            let _ = pipe.read_to_end(&mut buf);
+        }
+        buf
+    });
+    let err_thread = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(mut pipe) = stderr_pipe.take() {
+            let _ = pipe.read_to_end(&mut buf);
+        }
+        buf
+    });
+    let started = Instant::now();
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) => {
+                if started.elapsed() >= timeout {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    let _ = out_thread.join();
+                    let _ = err_thread.join();
+                    return Err("git timed out".to_owned());
+                }
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            Err(error) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = out_thread.join();
+                let _ = err_thread.join();
+                return Err(format!("could not wait for git: {error}"));
+            }
+        }
+    };
+    let stdout = out_thread.join().unwrap_or_default();
+    let stderr = err_thread.join().unwrap_or_default();
+    Ok(Output {
+        status,
+        stdout,
+        stderr,
+    })
 }
 
 #[cfg(test)]
@@ -189,5 +248,25 @@ mod tests {
         );
         assert!(wait(update(&folder, "missing")).is_err());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn subprocess_times_out_and_is_terminated() {
+        #[cfg(unix)]
+        let cmd = {
+            let mut c = Command::new("sleep");
+            c.arg("10");
+            c
+        };
+        #[cfg(windows)]
+        let cmd = {
+            let mut c = Command::new("cmd");
+            c.args(["/C", "ping -n 10 127.0.0.1 >nul"]);
+            c
+        };
+        let started = Instant::now();
+        let err = run_with_timeout(cmd, Duration::from_millis(100)).unwrap_err();
+        assert!(err.contains("timed out"), "{err}");
+        assert!(started.elapsed() < Duration::from_secs(3));
     }
 }

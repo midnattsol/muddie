@@ -270,6 +270,8 @@ pub struct Tab {
     copying: Option<String>,
     /// Whether the MUD was last told a screen reader reads the session.
     told_screen_reader: bool,
+    /// Current recursion depth inside `run_actions`, capped to prevent stack overflow.
+    action_depth: usize,
 }
 
 /// How far an automatic login has got.
@@ -298,12 +300,18 @@ pub struct Startup {
 }
 
 impl Tab {
-    pub fn new(ctx: &egui::Context, startup: Startup, settings: &Settings) -> Self {
+    pub fn new(
+        ctx: &egui::Context,
+        startup: Startup,
+        settings: &Settings,
+        speech: crate::voice::SharedSpeech,
+    ) -> Self {
         let mut app = Self::blank(
             startup.profiles,
             startup.scripts,
             startup.download,
             settings,
+            speech,
         );
         app.share_layout(settings);
         // Speech first: what is said from here on, connecting included, is
@@ -342,6 +350,7 @@ impl Tab {
         scripts: Vec<PathBuf>,
         download: crate::plugins::official::Download,
         settings: &Settings,
+        speech: crate::voice::SharedSpeech,
     ) -> Self {
         let map = Rc::new(RefCell::new(Map::in_memory()));
         Self {
@@ -362,7 +371,7 @@ impl Tab {
             asks_password: false,
             line_focused: false,
             history: History::default(),
-            voice: Voice::default(),
+            voice: Voice::new(speech),
             scripts: Engine::new(Rc::clone(&map)).expect("failed to start the script runtime"),
             gauges: Gauges::default(),
             layout: layout::Layout::default(),
@@ -436,7 +445,26 @@ impl Tab {
             copying: None,
             plugin_sound_jobs: Vec::new(),
             told_screen_reader: false,
+            action_depth: 0,
         }
+    }
+
+    /// Whether the command palette is currently open.
+    pub fn palette_open(&self) -> bool {
+        self.palette.open
+    }
+
+    #[cfg(test)]
+    pub(crate) fn settings_scrollback_for_test(&self) -> usize {
+        self.settings.scrollback_lines
+    }
+
+    /// Whether a modal dialog or the command palette is open over the session.
+    pub(super) fn overlay_open(&self, ctx: &egui::Context) -> bool {
+        ctx.memory(|memory| memory.top_modal_layer().is_some())
+            || self.palette.open
+            || self.look.is_some()
+            || self.tidy_asked.is_some()
     }
 
     /// What the session's tab is called: its profile, else its server.

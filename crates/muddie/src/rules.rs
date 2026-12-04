@@ -37,7 +37,7 @@ pub fn fill(template: &str, captures: &regex::Captures) -> String {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct Rules {
     /// The tags switched off, as they are compared.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -206,4 +206,45 @@ fn regex_escape(text: &str) -> String {
         escaped.push(ch);
     }
     escaped
+}
+
+#[cfg(test)]
+mod schema_and_standard_tests {
+    use super::*;
+
+    #[test]
+    fn rules_reject_unknown_top_level_fields() {
+        let parsed: Result<Rules, _> = toml::from_str("unknown_key = true\n");
+        assert!(parsed.is_err());
+    }
+
+    #[test]
+    fn standard_plugin_guards_empty_channel_and_idless_room() {
+        let map = std::rc::Rc::new(std::cell::RefCell::new(muddie_mapper::Map::in_memory()));
+        let mut engine = muddie_script::Engine::new(map).unwrap();
+        let code = include_str!("../plugins/standard/standard.luau");
+        engine.exec("standard", code);
+        let errors = |engine: &mut muddie_script::Engine| -> Vec<String> {
+            engine
+                .take_actions()
+                .into_iter()
+                .filter_map(|action| match action {
+                    muddie_script::Action::Error(err) => Some(err),
+                    _ => None,
+                })
+                .collect()
+        };
+        assert!(errors(&mut engine).is_empty());
+
+        // Empty or whitespace channel must not throw.
+        engine.on_gmcp("Comm.Channel.Text", r#"{"channel": "", "text": "hi"}"#);
+        engine.on_gmcp("Comm.Channel.Text", r#"{"channel": "   ", "text": "hi"}"#);
+        engine.on_gmcp("Comm.Channel.Text", r#"{"text": "hi"}"#);
+        assert!(errors(&mut engine).is_empty());
+
+        // Id-less Room.Info and MSDP ROOM must not throw.
+        engine.on_gmcp("Room.Info", r#"{"name": "Void"}"#);
+        engine.on_gmcp("Room.Info", r#"{"num": "   ", "name": "Void"}"#);
+        assert!(errors(&mut engine).is_empty());
+    }
 }

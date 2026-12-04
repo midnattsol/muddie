@@ -67,7 +67,13 @@ impl Tab {
     /// not do. An encoding not known is said, and the automatic one used.
     fn address_to_connect(&mut self) -> Option<(String, u16)> {
         let host = self.host.trim().to_owned();
-        let Ok(port) = self.port.trim().parse::<u16>() else {
+        let Some(port) = self
+            .port
+            .trim()
+            .parse::<u16>()
+            .ok()
+            .filter(|&port| port != 0)
+        else {
             self.refuse(tr("The port must be a number from 1 to 65535."));
             return None;
         };
@@ -108,6 +114,32 @@ impl Tab {
             None => {
                 self.note(tr("The map will not be saved: no data folder was found."));
                 Map::in_memory()
+            }
+        }
+    }
+
+    /// Reopens the profile's map at its current path (for example after the
+    /// profile folder is renamed), preserving in-memory map settings.
+    pub(super) fn reopen_profile_map(&mut self) {
+        if !self.scripts.persist_map() {
+            return;
+        }
+        let (Some(profiles), Some(name)) = (&self.profiles, &self.profile) else {
+            return;
+        };
+        let path = profiles.map_path(name);
+        if path.exists() || self.connection.is_some() {
+            match Map::open(&path) {
+                Ok(mut map) => {
+                    map.take_settings_from(&self.map.borrow());
+                    *self.map.borrow_mut() = map;
+                }
+                Err(error) => {
+                    self.note(&trf(
+                        "The map will not be saved: {0}",
+                        &[&error.to_string()],
+                    ));
+                }
             }
         }
     }

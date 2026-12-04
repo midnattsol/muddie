@@ -22,7 +22,12 @@ impl Tab {
 
     /// The profile as this session has it.
     pub(super) fn profile_now(&self) -> Option<Profile> {
-        let port = self.port.trim().parse::<u16>().ok()?;
+        let port = self
+            .port
+            .trim()
+            .parse::<u16>()
+            .ok()
+            .filter(|&port| port != 0)?;
         Some(Profile {
             host: self.host.trim().to_owned(),
             port,
@@ -97,6 +102,7 @@ impl Tab {
     pub fn profile_renamed(&mut self, to: &str) {
         self.profile = Some(to.to_owned());
         self.profile_name = to.to_owned();
+        self.reopen_profile_map();
         // Its remembered values are now in the new folder.
         self.load_scripts();
         self.welcome_profiles = None;
@@ -274,5 +280,31 @@ impl Tab {
                 &[&error.to_string()],
             )),
         }
+    }
+}
+
+#[cfg(test)]
+mod port_and_rename_tests {
+    use super::*;
+
+    #[test]
+    fn port_zero_is_rejected_in_profile_and_connection() {
+        let ctx = egui::Context::default();
+        let startup = Startup {
+            profiles: None,
+            profile: None,
+            target: None,
+            speech: false,
+            scripts: Vec::new(),
+            download: Default::default(),
+        };
+        let settings = Settings::default();
+        let speech = crate::voice::SharedSpeech::default();
+        let mut tab = Tab::new(&ctx, startup, &settings, speech);
+        tab.host = "example.org".into();
+        tab.port = "0".into();
+        assert!(tab.profile_now().is_none());
+        tab.connect(&ctx);
+        assert!(tab.connection.is_none());
     }
 }

@@ -25,7 +25,8 @@ impl App {
             scripts: self.extra_scripts.clone(),
             download: self.updates.download.clone(),
         };
-        self.tabs.push(Tab::new(ctx, startup, &self.settings));
+        self.tabs
+            .push(Tab::new(ctx, startup, &self.settings, self.speech.clone()));
         self.active = self.tabs.len() - 1;
     }
 

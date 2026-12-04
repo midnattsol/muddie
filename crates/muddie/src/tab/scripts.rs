@@ -306,6 +306,16 @@ impl Tab {
     }
 
     pub(super) fn run_actions(&mut self) {
+        const MAX_ACTION_DEPTH: usize = 32;
+        if self.action_depth >= MAX_ACTION_DEPTH {
+            return;
+        }
+        self.action_depth += 1;
+        self.run_actions_once();
+        self.action_depth -= 1;
+    }
+
+    fn run_actions_once(&mut self) {
         // What was said on each channel, in this one round of actions.
         let mut said = Vec::new();
         for action in self.scripts.take_actions() {

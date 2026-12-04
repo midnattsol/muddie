@@ -48,6 +48,9 @@ fn keys_are_taken_where_they_do_not_get_in_the_way() {
     assert_eq!(PALETTE.check(&keys("tab")), Err(Wrong::Kept));
     assert_eq!(MAP_NORTH.check(&keys("escape")), Err(Wrong::Kept));
     assert_eq!(MAP_NORTH.check(&keys("shift+f10")), Err(Wrong::Kept));
+    assert_eq!(PALETTE.check(&keys("menu")), Err(Wrong::Kept));
+    assert_eq!(MAP_NORTH.check(&keys("menu")), Err(Wrong::Kept));
+    assert_eq!(HISTORY_PREVIOUS.check(&keys("menu")), Err(Wrong::Kept));
     // The map, explored, has the keyboard: any other key will do.
     assert_eq!(MAP_NORTH.check(&keys("k")), Ok(()));
     assert_eq!(MAP_NORTH.check(&keys("shift+up")), Ok(()));

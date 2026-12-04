@@ -12,7 +12,7 @@ use crate::mcp::listen::{Asked, Listening};
 /// Settings an AI neither sees nor sets: the keys of shortcuts, which have
 /// tools of their own; whether an AI may set Muddie up, which the player
 /// alone decides; and how the window was left.
-const NOT_SETTINGS: [(&str, &str); 7] = [
+const NOT_SETTINGS: [(&str, &str); 8] = [
     (
         "ai_only_looks",
         "Only the player chooses whether an AI may only look.",
@@ -28,6 +28,10 @@ const NOT_SETTINGS: [(&str, &str); 7] = [
     (
         "ai_setup",
         "Only the player lets an AI set Muddie up, or not.",
+    ),
+    (
+        "font_file",
+        "Only the player chooses a font file from their computer.",
     ),
     (
         "open_folders",
@@ -105,14 +109,18 @@ impl App {
     }
 
     /// Does one thing asked: what came of it, or why not.
-    fn do_asked(&mut self, tool: &str, arguments: &Value) -> Result<String, String> {
+    pub(super) fn do_asked(&mut self, tool: &str, arguments: &Value) -> Result<String, String> {
         crate::mcp::check(tool, arguments)?;
         let reads = tool.ends_with("_list") || tool.ends_with("_get");
         if self.settings.ai_only_looks && !reads {
             return Err("Muddie lets the AI only look, not change anything: the player chooses that in Settings, AI.".to_owned());
         }
-        let plugin =
-            (arguments["path"].as_str()).is_some_and(|path| path.trim().starts_with("plugins/"));
+        let plugin = (arguments["path"].as_str()).is_some_and(|path| {
+            let trimmed = path.trim();
+            trimmed
+                .get(..8)
+                .is_some_and(|head| head.eq_ignore_ascii_case("plugins/"))
+        });
         let writes = ["script_set", "script_remove"].contains(&tool);
         if writes && plugin && !self.settings.ai_writes_plugins {
             return Err("Muddie does not let the AI write plugins: the player chooses that in Settings, AI. Scripts can be written outside plugins/.".to_owned());
@@ -208,7 +216,7 @@ impl App {
             "script_remove" => tab.remove_script(&text("path")?),
             "output_get" => {
                 let lines = arguments["lines"].as_u64().unwrap_or(100).clamp(1, 1000);
-                Ok(tab.output_lines(lines as usize))
+                Ok(cap_output(tab.output_lines(lines as usize)))
             }
             "variables_list" => Ok(tab.variables_listed()),
             "variable_set" => tab.put_variable(&text("name")?, arguments["value"].clone()),
@@ -237,6 +245,10 @@ impl App {
     /// there are, and all read as the settings file is, or none changed.
     fn change_settings(&mut self, changes: &str) -> Result<String, String> {
         let changes: toml::Table = toml::from_str(changes).map_err(|error| error.to_string())?;
+        if changes.is_empty() {
+            return Err("No settings to change.".to_owned());
+        }
+        check_finite(&toml::Value::Table(changes.clone()), "")?;
         if let Some((_, why)) = NOT_SETTINGS
             .iter()
             .find(|(not, _)| changes.contains_key(*not))
@@ -355,6 +367,66 @@ fn shortcuts_listed() -> String {
         .join("\n")
 }
 
+/// Rejects non-finite TOML floats (`NaN`, `inf`, `-inf`).
+fn check_finite(value: &toml::Value, inside: &str) -> Result<(), String> {
+    match value {
+        toml::Value::Float(number) if !number.is_finite() => {
+            Err(format!("{inside} must be a finite number."))
+        }
+        toml::Value::Table(table) => {
+            for (key, item) in table {
+                let named = if inside.is_empty() {
+                    key.clone()
+                } else {
+                    format!("{inside}.{key}")
+                };
+                check_finite(item, &named)?;
+            }
+            Ok(())
+        }
+        toml::Value::Array(items) => {
+            for item in items {
+                check_finite(item, inside)?;
+            }
+            Ok(())
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Caps `output_get` text to at most [`crate::mcp::MOST_BYTES`], keeping the
+/// most recent lines.
+fn cap_output(text: String) -> String {
+    let limit = crate::mcp::MOST_BYTES;
+    if text.len() <= limit {
+        return text;
+    }
+    let mut kept = Vec::new();
+    let mut bytes = 0usize;
+    for line in text.lines().rev() {
+        let extra = if kept.is_empty() {
+            line.len()
+        } else {
+            line.len() + 1
+        };
+        if !kept.is_empty() && bytes + extra > limit {
+            break;
+        }
+        if kept.is_empty() && line.len() > limit {
+            let mut start = line.len() - limit;
+            while !line.is_char_boundary(start) {
+                start += 1;
+            }
+            kept.push(&line[start..]);
+            break;
+        }
+        bytes += extra;
+        kept.push(line);
+    }
+    kept.reverse();
+    kept.join("\n")
+}
+
 /// `changes` put over `whole`, key by key and inside tables, as a
 /// profile's session: only keys there are, or what is not.
 fn merged(whole: &mut toml::Table, changes: toml::Table, inside: &str) -> Result<(), String> {
@@ -411,10 +483,15 @@ impl App {
             .clone()
             .ok_or("There is no configuration folder.")?;
         let changes: toml::Table = toml::from_str(changes).map_err(|error| error.to_string())?;
-        let made = !profiles.names().iter().any(|known| known == name);
+        let existing = profiles
+            .names()
+            .into_iter()
+            .find(|known| known.eq_ignore_ascii_case(name));
+        let made = existing.is_none();
+        let target = existing.as_deref().unwrap_or(name);
         let profile = match made {
             true => crate::profile::Profile::default(),
-            false => profiles.load(name)?,
+            false => profiles.load(target)?,
         };
         let mut whole = toml::Table::try_from(&profile).map_err(|error| error.to_string())?;
         if NOT_OF_PROFILES.iter().any(|not| changes.contains_key(*not)) {
@@ -444,16 +521,16 @@ impl App {
             .try_into()
             .map_err(|error: toml::de::Error| error.to_string())?;
         sound_profile(&profile)?;
-        profiles.save(name, &profile)?;
-        self.hand_profile(name, &profile);
+        profiles.save(target, &profile)?;
+        self.hand_profile(target, &profile);
         let said = match made {
-            true => trf("An AI made the profile {0}.", &[name]),
-            false => trf("An AI changed the profile {0}.", &[name]),
+            true => trf("An AI made the profile {0}.", &[target]),
+            false => trf("An AI changed the profile {0}.", &[target]),
         };
         self.tabs[self.active].say_again(&said, false);
         Ok(match made {
-            true => format!("The profile {name} is made."),
-            false => format!("The profile {name} is changed."),
+            true => format!("The profile {target} is made."),
+            false => format!("The profile {target} is changed."),
         })
     }
 }
@@ -476,6 +553,44 @@ impl App {
         self.change_plugin_setting(&profile, &group, setting, value.clone())?;
         let said = trf("An AI changed {0} of {1}.", &[setting, plugin]);
         self.tabs[self.active].say_again(&said, false);
-        Ok(format!("{setting} of {plugin} is now {value}."))
+        Ok(format!(
+            "Session of the profile {profile}:\n{setting} of {plugin} is now {value}."
+        ))
+    }
+}
+
+#[cfg(test)]
+mod validation_tests {
+    use super::*;
+
+    #[test]
+    fn settings_validation_rejects_nan_inf_and_font_file() {
+        assert!(NOT_SETTINGS.iter().any(|(key, _)| *key == "font_file"));
+
+        let nan_table: toml::Table = toml::from_str("ui_scale = nan\n").unwrap();
+        assert!(check_finite(&toml::Value::Table(nan_table), "").is_err());
+
+        let inf_table: toml::Table = toml::from_str("font_size = inf\n").unwrap();
+        assert!(check_finite(&toml::Value::Table(inf_table), "").is_err());
+
+        let neg_inf: toml::Table = toml::from_str("line_spacing = -inf\n").unwrap();
+        assert!(check_finite(&toml::Value::Table(neg_inf), "").is_err());
+
+        let ok_table: toml::Table = toml::from_str("ui_scale = 1.25\n").unwrap();
+        assert!(check_finite(&toml::Value::Table(ok_table), "").is_ok());
+    }
+
+    #[test]
+    fn output_get_is_capped_to_most_bytes_keeping_recent_lines() {
+        let line = "a".repeat(1000);
+        let big = (0..100)
+            .map(|i| format!("{i:03}:{line}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(big.len() > crate::mcp::MOST_BYTES);
+        let capped = cap_output(big);
+        assert!(capped.len() <= crate::mcp::MOST_BYTES);
+        assert!(capped.ends_with(&format!("099:{line}")));
+        assert!(!capped.contains("000:"));
     }
 }

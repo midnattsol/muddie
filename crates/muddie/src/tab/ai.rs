@@ -303,21 +303,40 @@ impl Tab {
     /// Puts one rule, as its TOML, in place of the one of its folder and
     /// name, or adds it: read first, saved, and run at once.
     pub(crate) fn put_rule(&mut self, kind: &str, text: &str) -> Result<String, String> {
+        let check_luau = |luau: bool, code: &str| -> Result<(), String> {
+            if luau && let Some((line, error)) = self.scripts.check(code) {
+                return Err(format!("its Luau has an error on line {line}: {error}"));
+            }
+            Ok(())
+        };
         match kind_of(kind)? {
-            Kind::Trigger => checked::<crate::rules::Trigger>(text, |rule| {
-                matching(&rule.when.pattern, &rule.when.regex_source())
+            Kind::Trigger => checked::<crate::rules::Trigger>(text, TRIGGER_KEYS, |rule| {
+                matching(&rule.when.pattern, &rule.when.regex_source())?;
+                check_luau(rule.luau, &rule.code)
             }),
-            Kind::Alias => checked::<crate::rules::Alias>(text, |rule| {
-                matching(&rule.when.pattern, &rule.when.regex_source())
+            Kind::Alias => checked::<crate::rules::Alias>(text, ALIAS_KEYS, |rule| {
+                matching(&rule.when.pattern, &rule.when.regex_source())?;
+                check_luau(rule.luau, &rule.code)
             }),
-            Kind::Macro => checked::<crate::rules::Macro>(text, |rule| {
-                muddie_script::bindable(&rule.when.key).map_err(|why| format!("its key {why}"))
+            Kind::Macro => checked::<crate::rules::Macro>(text, MACRO_KEYS, |rule| {
+                muddie_script::bindable(&rule.when.key).map_err(|why| format!("its key {why}"))?;
+                check_luau(rule.luau, &rule.code)
             }),
-            Kind::Timer => checked::<crate::rules::Timer>(text, |rule| match rule.when.tenths {
-                0 => Err("it needs seconds, more than none".to_owned()),
-                _ => Ok(()),
+            Kind::Timer => checked::<crate::rules::Timer>(text, TIMER_KEYS, |rule| {
+                if rule.when.tenths == 0 {
+                    return Err("it needs seconds, more than none".to_owned());
+                }
+                check_luau(rule.luau, &rule.code)
             }),
-            _ => checked::<crate::rules::Gauge>(text, |_| Ok(())),
+            _ => checked::<crate::rules::Gauge>(text, GAUGE_KEYS, |rule| {
+                if rule.name.trim().is_empty() {
+                    return Err("it needs a name".to_owned());
+                }
+                if rule.value.trim().is_empty() {
+                    return Err("it needs a value".to_owned());
+                }
+                Ok(())
+            }),
         }
         .map_err(|why| format!("The {kind} cannot be put: {why}"))?;
         let replaced = match kind_of(kind)? {
@@ -460,31 +479,83 @@ impl Tab {
     }
 }
 
+const TRIGGER_KEYS: &[&str] = &[
+    "name",
+    "enabled",
+    "folder",
+    "tags",
+    "send",
+    "code",
+    "luau",
+    "pattern",
+    "regex",
+    "gag",
+    "silence",
+    "highlight",
+    "speak",
+    "sound",
+    "panel",
+];
+const ALIAS_KEYS: &[&str] = &[
+    "name", "enabled", "folder", "tags", "send", "code", "luau", "pattern", "regex",
+];
+const MACRO_KEYS: &[&str] = &[
+    "name", "enabled", "folder", "tags", "send", "code", "luau", "key",
+];
+const TIMER_KEYS: &[&str] = &[
+    "name", "enabled", "folder", "tags", "send", "code", "luau", "seconds", "repeat",
+];
+const GAUGE_KEYS: &[&str] = &[
+    "name",
+    "enabled",
+    "folder",
+    "tags",
+    "value",
+    "max",
+    "colour",
+    "kind",
+    "off_colour",
+    "steps",
+    "aloud",
+    "always",
+    "panel",
+    "shown_in",
+];
+const STEP_KEYS: &[&str] = &["under", "colour"];
+
 /// Whether `text` is a rule of its kind as the editor would make it: of
 /// keys it has, each it needs, and as `sound` says of what it is made of.
-fn checked<R>(text: &str, sound: impl Fn(&R) -> Result<(), String>) -> Result<(), String>
+fn checked<R>(
+    text: &str,
+    known_keys: &[&str],
+    sound: impl Fn(&R) -> Result<(), String>,
+) -> Result<(), String>
 where
     R: serde::de::DeserializeOwned + serde::Serialize,
 {
     let given: toml::Table = toml::from_str(text).map_err(|error| error.to_string())?;
+    if let Some((key, _)) = given
+        .iter()
+        .find(|(key, _)| !known_keys.contains(&key.as_str()))
+    {
+        return Err(format!("it has no {key}"));
+    }
+    if let Some(toml::Value::Array(steps)) = given.get("steps") {
+        for step in steps {
+            if let Some(table) = step.as_table()
+                && let Some((key, _)) = table
+                    .iter()
+                    .find(|(key, _)| !STEP_KEYS.contains(&key.as_str()))
+            {
+                return Err(format!("steps has no {key}"));
+            }
+        }
+    }
     let rule: R = given
         .clone()
         .try_into()
         .map_err(|error: toml::de::Error| error.to_string())?;
     let read = toml::Table::try_from(&rule).map_err(|error| error.to_string())?;
-    // What is not read back is a key it has not, or one left empty.
-    let empty = |value: &toml::Value| match value {
-        toml::Value::String(text) => text.is_empty(),
-        toml::Value::Array(items) => items.is_empty(),
-        toml::Value::Boolean(on) => !on,
-        _ => false,
-    };
-    if let Some((key, _)) = given
-        .iter()
-        .find(|(key, value)| !read.contains_key(*key) && !empty(value))
-    {
-        return Err(format!("it has no {key}"));
-    }
     if given.contains_key("seconds") || !read.contains_key("seconds") {
         return sound(&rule);
     }
@@ -499,4 +570,44 @@ fn matching(pattern: &str, source: &str) -> Result<(), String> {
     regex::Regex::new(source)
         .map(drop)
         .map_err(|error| format!("its pattern cannot be read: {error}"))
+}
+
+#[cfg(test)]
+mod rule_validation_tests {
+    use super::*;
+
+    #[test]
+    fn checked_rejects_unknown_falsy_empty_and_nested_keys() {
+        let err = checked::<crate::rules::Trigger>(
+            "pattern = \"hi\"\nbogus = \"\"\n",
+            TRIGGER_KEYS,
+            |_| Ok(()),
+        )
+        .unwrap_err();
+        assert!(err.contains("bogus"), "{err}");
+
+        let err = checked::<crate::rules::Trigger>(
+            "pattern = \"hi\"\nnope = false\n",
+            TRIGGER_KEYS,
+            |_| Ok(()),
+        )
+        .unwrap_err();
+        assert!(err.contains("nope"), "{err}");
+
+        let err = checked::<crate::rules::Trigger>(
+            "pattern = \"hi\"\nempty_list = []\n",
+            TRIGGER_KEYS,
+            |_| Ok(()),
+        )
+        .unwrap_err();
+        assert!(err.contains("empty_list"), "{err}");
+
+        let err = checked::<crate::rules::Gauge>(
+            "name = \"HP\"\nvalue = \"Char.Vitals.hp\"\n[[steps]]\nunder = 30\ncolor = \"red\"\n",
+            GAUGE_KEYS,
+            |_| Ok(()),
+        )
+        .unwrap_err();
+        assert!(err.contains("color"), "{err}");
+    }
 }
