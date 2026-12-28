@@ -132,7 +132,7 @@ impl Tab {
             Event::Prompt(line) => debug(&session, "PROMPT", &line.text()),
             Event::Partial(line) => debug(&session, "PARTIAL", &line.text()),
             Event::Sent(text) => debug(&session, "SENT", text),
-            Event::Connected => debug(&session, "CONNECTED", &self.config.host),
+            Event::Connected => debug(&session, "CONNECTED", self.session_host()),
             Event::Disconnected(error) => {
                 debug(&session, "DISCONNECTED", error.as_deref().unwrap_or(""))
             }
@@ -143,7 +143,11 @@ impl Tab {
     /// The connection is made: start afresh, log if asked, tell the
     /// scripts, and get ready to log in.
     fn on_connected(&mut self) {
-        self.offer_plugin_for(&self.config.host.clone(), "");
+        if let Some(connection) = &mut self.connection {
+            connection.established = true;
+        }
+        let host = self.session_host().to_owned();
+        self.offer_plugin_for(&host, "");
         self.protocols.clear();
         // A new connection passes over what the last was told to say.
         self.data_view.trace_sent = Some(false);
@@ -309,7 +313,7 @@ impl Tab {
             .iter()
             .find(|(field, _)| field.eq_ignore_ascii_case("NAME"));
         if let Some((_, name)) = named {
-            self.offer_plugin_for("", &name.clone());
+            self.offer_plugin_for("", name);
         }
         self.announce_language(status);
         if recording {

@@ -60,6 +60,7 @@ impl Held {
     }
 
     /// As egui says keys are held.
+    #[cfg(test)]
     pub fn modifiers(self) -> Modifiers {
         Modifiers {
             alt: self.alt,
@@ -184,6 +185,26 @@ impl Press {
             });
         }
         Some(press(held, key_named(name)?))
+    }
+
+    /// One press from the main keyboard, without auto-repeat.
+    pub fn from_event(event: &eframe::egui::Event) -> Option<Self> {
+        match event {
+            eframe::egui::Event::Key {
+                key,
+                modifiers,
+                pressed: true,
+                repeat: false,
+                ..
+            } => Some(press(Held::of(*modifiers), *key)),
+            _ => None,
+        }
+    }
+
+    /// Macros work even while typing. The script engine names Ctrl, Alt
+    /// and Shift, and the window keeps the context menu and navigation.
+    pub fn for_macro(&self) -> bool {
+        !self.held.cmd && self.check(Typing::Anywhere, false).is_ok()
     }
 
     /// How the keys are written to be kept, and given to scripts: as

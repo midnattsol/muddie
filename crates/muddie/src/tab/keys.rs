@@ -3,6 +3,10 @@
 use super::*;
 
 impl Tab {
+    pub(crate) fn recording_macro(&self) -> bool {
+        self.editor.recording_key
+    }
+
     /// The shortcuts of the session that go before the rest of it.
     pub(super) fn session_keys(&mut self, ui: &mut egui::Ui) {
         if ui.input_mut(|input| crate::shortcuts::RECONNECT.pressed(input)) {
@@ -19,46 +23,29 @@ impl Tab {
     /// Muddie's own shortcuts too; but while the map is explored, the keys
     /// it takes are its own, and while a macro's key is recorded, none.
     pub fn macro_keys(&mut self, ui: &mut egui::Ui) {
-        if self.editor.recording_key || self.overlay_open(ui.ctx()) {
-            return;
-        }
         self.keypad_macros(ui);
-        let pressed: Vec<(Key, Modifiers)> = ui.input(|input| {
-            let keys = input.events.iter().filter_map(|event| match event {
-                egui::Event::Key {
-                    key,
-                    pressed: true,
-                    repeat: false,
-                    modifiers,
-                    ..
-                } => Some((*key, *modifiers)),
-                _ => None,
-            });
-            keys.collect()
+        use crate::shortcuts::Press;
+        let pressed: Vec<_> = ui.input(|input| {
+            input
+                .events
+                .iter()
+                .filter_map(Press::from_event)
+                .filter(Press::for_macro)
+                .collect()
         });
-        for (key, modifiers) in pressed {
-            let name = key.name().to_lowercase();
-            let is_function_key =
-                name.len() > 1 && name.starts_with('f') && name[1..].parse::<u8>().is_ok();
-            if !(modifiers.ctrl || modifiers.alt || is_function_key) {
-                continue;
-            }
-            let macro_name = key_name(modifiers, &name);
+        for keys in pressed {
+            let macro_name = keys.stored();
             // On the map explored, a key that walks moves there.
             if let Some(way) = self.walking_way(&macro_name) {
-                ui.input_mut(|input| input.consume_key(modifiers, key));
+                ui.input_mut(|input| crate::shortcuts::take(input, &keys));
                 self.map_view.walk_key(way);
                 continue;
             }
-            let keys = crate::shortcuts::Press {
-                held: crate::shortcuts::Held::of(modifiers),
-                key: crate::shortcuts::Pressed::Key(key),
-            };
             if self.map_view.takes(&keys) {
                 continue;
             }
             if self.scripts.on_key(&macro_name) {
-                ui.input_mut(|input| input.consume_key(modifiers, key));
+                ui.input_mut(|input| crate::shortcuts::take(input, &keys));
                 self.run_actions();
             }
         }
@@ -72,7 +59,15 @@ impl Tab {
         let exploring = self.map_view.exploring();
         let mut left = Vec::new();
         for (held, name) in crate::shortcuts::keypad_left() {
-            let macro_name = key_name(held.modifiers(), name);
+            let press = crate::shortcuts::Press {
+                held,
+                key: crate::shortcuts::Pressed::Keypad(name),
+            };
+            if !press.for_macro() {
+                left.push((held, name));
+                continue;
+            }
+            let macro_name = press.stored();
             let way = self.walking_way(&macro_name);
             let taken = match way {
                 Some(way) => {
@@ -107,22 +102,6 @@ impl Tab {
             .find(|(_, known)| *known == way)
             .map(|(_, way)| *way)
     }
-}
-
-/// A key as macros name it: `ctrl+`, `alt+` and `shift+`, those held, in
-/// that order, before its name.
-pub(super) fn key_name(held: egui::Modifiers, name: &str) -> String {
-    let mut full = String::new();
-    for (down, modifier) in [
-        (held.ctrl, "ctrl+"),
-        (held.alt, "alt+"),
-        (held.shift, "shift+"),
-    ] {
-        if down {
-            full.push_str(modifier);
-        }
-    }
-    full + name
 }
 
 impl Tab {

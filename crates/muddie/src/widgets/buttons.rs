@@ -17,6 +17,7 @@ pub fn button(ui: &mut Ui, text: impl Into<egui::WidgetText>) -> Response {
     widgets.hovered.bg_stroke = edge;
     let response = ui.add(egui::Button::new(text).min_size(vec2(0.0, theme::size::CONTROL)));
     ui.visuals_mut().widgets = kept;
+    button_focus(ui, &response);
     response
 }
 
@@ -316,6 +317,7 @@ pub fn palette_button(ui: &mut Ui, width: f32, keys: &str) -> Response {
         crate::i18n::tr("Search or run a command"),
     );
     response.widget_info(|| WidgetInfo::labeled(Role::Button, ui.is_enabled(), name));
+    shortcut_for(&response, keys);
     (ui.ctx()).accesskit_node_builder(response.id, |node| node.set_description(hint));
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
@@ -332,7 +334,7 @@ pub fn palette_button(ui: &mut Ui, width: f32, keys: &str) -> Response {
             Stroke::new(1.0, theme.border),
             egui::StrokeKind::Inside,
         );
-        if width < 60.0 {
+        let elided = if width < 60.0 {
             paint_glyph(
                 painter,
                 rect.center(),
@@ -341,6 +343,7 @@ pub fn palette_button(ui: &mut Ui, width: f32, keys: &str) -> Response {
                 12.0,
                 theme.text_faint,
             );
+            true
         } else {
             // A magnifying glass, the words, and the keys at the far end.
             paint_glyph(
@@ -352,26 +355,25 @@ pub fn palette_button(ui: &mut Ui, width: f32, keys: &str) -> Response {
                 theme.text_faint,
             );
             let small = theme::text::caption();
-            let clip = painter.with_clip_rect(rect.shrink(4.0));
-            clip.text(
-                rect.left_center() + vec2(28.0, 0.0),
-                egui::Align2::LEFT_CENTER,
-                hint,
-                small.clone(),
-                theme.text_faint,
-            );
-            if width >= 200.0 {
-                clip.text(
-                    rect.right_center() - vec2(10.0, 0.0),
-                    egui::Align2::RIGHT_CENTER,
-                    keys,
-                    small,
-                    theme.text_faint,
-                );
+            let mut room = rect.shrink(4.0);
+            if width >= 200.0 && !keys.is_empty() {
+                let shortcut =
+                    painter.layout_no_wrap(keys.to_owned(), small.clone(), theme.text_faint);
+                if shortcut.size().x + 80.0 <= width {
+                    let pos = rect.right_center()
+                        - vec2(shortcut.size().x + 10.0, shortcut.size().y / 2.0);
+                    room.max.x = pos.x - 8.0;
+                    painter.galley(pos, shortcut, theme.text_faint);
+                }
             }
-        }
+            room.min.x = rect.left() + 28.0;
+            paint_line(painter, room, hint, small, theme.text_faint).is_none()
+        };
         if response.has_focus() {
             paint_focus_ring(painter, rect, radius);
+        }
+        if elided {
+            return name_tip(response, hint);
         }
     }
     response
@@ -388,37 +390,41 @@ pub fn segmented(ui: &mut Ui, choices: &[&str], current: usize) -> Option<usize>
         .inner_margin(Margin::same(3))
         .show(ui, |ui| {
             // In their order, whichever way the row they are in runs.
-            let widths = choices.iter().map(|name| {
-                let font = theme::text::caption_medium();
-                let text = ui
-                    .painter()
-                    .layout_no_wrap((*name).to_owned(), font, theme.text);
-                text.size().x + 24.0
-            });
-            let total = widths.sum::<f32>() + 2.0 * choices.len().saturating_sub(1) as f32;
-            let row = Layout::left_to_right(Align::Center);
+            let labels: Vec<_> = choices
+                .iter()
+                .map(|name| {
+                    ui.painter().layout_no_wrap(
+                        (*name).to_owned(),
+                        theme::text::caption_medium(),
+                        Color32::PLACEHOLDER,
+                    )
+                })
+                .collect();
+            let total = labels
+                .iter()
+                .map(|label| label.size().x + 24.0)
+                .sum::<f32>()
+                + 2.0 * choices.len().saturating_sub(1) as f32;
+            let width = total.min(ui.available_width());
+            let row = Layout::left_to_right(Align::Center).with_main_wrap(true);
             let reached = current.min(choices.len().saturating_sub(1));
             let list = egui::UiBuilder::new()
                 .layout(row)
                 .accessibility_role(egui::accesskit::Role::TabList);
-            ui.allocate_ui_with_layout(vec2(total, 24.0), row, |ui| {
+            ui.allocate_ui_with_layout(vec2(width, 24.0), row, |ui| {
                 ui.scope_builder(list, |ui| {
-                    ui.spacing_mut().item_spacing.x = 2.0;
+                    ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
                     let mut tabs = Vec::with_capacity(choices.len());
                     let tab_radius = theme::tokens::corner(theme::tokens::RADIUS_SM);
-                    for (index, name) in choices.iter().enumerate() {
+                    for (index, label) in labels.into_iter().enumerate() {
                         let selected = index == current;
-                        let font = theme::text::caption_medium();
-                        let width = ui
-                            .painter()
-                            .layout_no_wrap((*name).to_owned(), font.clone(), theme.text)
-                            .size()
-                            .x;
+                        let name = choices[index];
+                        let width = label.size().x;
                         let (rect, response) = ui.allocate_exact_size(
                             vec2(width + 24.0, 24.0),
-                            tab_sense(index == reached),
+                            choice_sense(index == reached),
                         );
-                        chosen_info(&response, Role::Tab, ui.is_enabled(), selected, *name);
+                        chosen_info(&response, Role::Tab, ui.is_enabled(), selected, name);
                         let hovered = response.hovered() || response.has_focus();
                         if selected {
                             ui.painter().rect_filled(rect, tab_radius, theme.raised);
@@ -428,13 +434,8 @@ pub fn segmented(ui: &mut Ui, choices: &[&str], current: usize) -> Option<usize>
                         } else {
                             theme.text_dim
                         };
-                        ui.painter().text(
-                            rect.center(),
-                            egui::Align2::CENTER_CENTER,
-                            *name,
-                            font,
-                            colour,
-                        );
+                        ui.painter()
+                            .galley(rect.center() - label.size() / 2.0, label, colour);
                         if response.has_focus() {
                             paint_focus_ring(ui.painter(), rect, tab_radius);
                         }
@@ -443,7 +444,7 @@ pub fn segmented(ui: &mut Ui, choices: &[&str], current: usize) -> Option<usize>
                         }
                         tabs.push(response);
                     }
-                    if let Some(index) = tab_keys(ui, &tabs).filter(|index| *index != current) {
+                    if let Some(index) = choice_keys(ui, &tabs).filter(|index| *index != current) {
                         chosen = Some(index);
                     }
                 });
@@ -494,13 +495,13 @@ pub fn tab_stopped_at(ui: &mut Ui, text: &str, (on, stop): (bool, bool), fresh: 
     // Room for the dot beside the name.
     let dot = if fresh { 10.0 } else { 0.0 };
     let size = vec2(galley.size().x + 18.0 + dot, 24.0);
-    let (rect, response) = ui.allocate_exact_size(size, tab_sense(stop));
+    let (rect, response) = ui.allocate_exact_size(size, choice_sense(stop));
     chosen_info(
         &response,
         Role::Tab,
         ui.is_enabled(),
         on,
-        fresh_said(text, fresh),
+        &fresh_said(text, fresh),
     );
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
@@ -525,18 +526,18 @@ pub fn tab_stopped_at(ui: &mut Ui, text: &str, (on, stop): (bool, bool), fresh: 
 /// How a tab of a list of them is pressed: any with the pointer, and only
 /// the one shown reached with Tab, the others with the arrows: see
 /// [`tab_keys`].
-fn tab_sense(shown: bool) -> Sense {
+pub(super) fn choice_sense(shown: bool) -> Sense {
     match shown {
         true => Sense::click(),
         false => Sense::CLICK,
     }
 }
 
-/// The keys of a list of tabs, as in any other: on one, the arrows show
+/// The keys of a row of tabs or radio buttons. The arrows choose
 /// the one beside it, round from the last to the first, and Home and End
 /// the first and the last, with the keyboard going to it. Returns the one
 /// to show.
-pub fn tab_keys(ui: &Ui, tabs: &[Response]) -> Option<usize> {
+pub fn choice_keys(ui: &Ui, tabs: &[Response]) -> Option<usize> {
     let at = tabs.iter().position(Response::has_focus)?;
     let count = tabs.len();
     let to = ui.input_mut(|input| {
@@ -572,5 +573,18 @@ fn raised(ui: &mut Ui, button: egui::Button<'_>) -> Response {
     };
     let response = ui.add(button);
     ui.visuals_mut().widgets = kept;
+    button_focus(ui, &response);
     response
+}
+
+/// Keep the same visible keyboard focus even on buttons with their
+/// stroke or fill overridden.
+fn button_focus(ui: &Ui, response: &Response) {
+    if response.has_focus() && keyboard_in_use(ui.ctx()) {
+        paint_focus_ring(
+            ui.painter(),
+            response.rect,
+            theme::tokens::corner(theme::tokens::RADIUS_MD),
+        );
+    }
 }

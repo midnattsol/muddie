@@ -346,7 +346,7 @@ impl Tab {
                     tabs.push(tab);
                 }
             }
-            if let Some(at) = widgets::tab_keys(ui, &tabs) {
+            if let Some(at) = widgets::choice_keys(ui, &tabs) {
                 shown = reached[at];
             }
             let on = reached.iter().position(|id| *id == shown).unwrap_or(on);

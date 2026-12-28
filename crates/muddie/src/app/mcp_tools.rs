@@ -451,7 +451,10 @@ impl App {
             .ok_or("There is no configuration folder.")?;
         let listed: Vec<String> = (profiles.names().into_iter())
             .map(|name| match profiles.load(&name) {
-                Ok(profile) => format!("{name}: {}:{}", profile.host, profile.port),
+                Ok(profile) => {
+                    let address = crate::profile::address_with_port(&profile.host, profile.port);
+                    format!("{name}: {address}")
+                }
                 Err(_) => format!("{name}: cannot be read"),
             })
             .collect();

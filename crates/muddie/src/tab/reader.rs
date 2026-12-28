@@ -50,7 +50,7 @@ impl Reader {
         let first = output.total_pushed() - output.len() as u64;
         let from = self.end.max(first);
         for serial in from..output.total_pushed() {
-            if !self.text.is_empty() {
+            if self.lines > 0 {
                 self.text.push('\n');
             }
             self.text.push_str(output.text((serial - first) as usize));

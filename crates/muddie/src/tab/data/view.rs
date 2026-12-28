@@ -282,8 +282,10 @@ impl Tab {
         ui.horizontal(|ui| {
             ui.add_space(4.0);
             let keep = tr("Record in the background");
-            widgets::switch(ui, &mut self.data_view.keep, keep);
-            ui.add(Label::new(small(keep, theme::current().text_dim)).selectable(false));
+            let switch = widgets::switch(ui, &mut self.data_view.keep, keep);
+            let label =
+                ui.add(Label::new(small(keep, theme::current().text_dim)).selectable(false));
+            widgets::named_by(ui, &switch, &label, keep);
         });
         if !self.data_view.seen.is_empty() && widgets::quiet_button(ui, tr("Clear")).clicked() {
             self.data_view.seen.clear();

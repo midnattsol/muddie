@@ -34,7 +34,7 @@ fn sized_switch(ui: &mut Ui, on: &mut bool, label: &str, size: Vec2) -> Response
             theme.raised
         };
         painter.rect_filled(rect, round, theme::mix(hollow, theme.accent, how_on));
-        let edge = theme.text_faint.gamma_multiply(0.6 * (1.0 - how_on));
+        let edge = theme.text_faint.gamma_multiply(1.0 - how_on);
         painter.rect_stroke(
             rect,
             round,
@@ -46,15 +46,7 @@ fn sized_switch(ui: &mut Ui, on: &mut bool, label: &str, size: Vec2) -> Response
         }
         let travel = rect.width() - rect.height();
         let centre = rect.left_center() + vec2(rect.height() / 2.0 + travel * how_on, 0.0);
-        // A white knob, as switches have; on an accent too light for it
-        // to be seen, such as the yellow of high contrast, a dark one.
-        let seen = crate::output_style::contrast(Color32::WHITE, theme.accent) >= 1.8;
-        let knob_on = if seen {
-            Color32::WHITE
-        } else {
-            theme.on_accent
-        };
-        let knob = theme::mix(theme.text_dim, knob_on, how_on);
+        let knob = theme::mix(theme.text_dim, theme.on_accent, how_on);
         let radius = rect.height() / 2.0 - 3.0;
         painter.circle_filled(
             centre + vec2(0.0, 1.0),

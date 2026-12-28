@@ -109,7 +109,7 @@ fn colours(ui: &mut egui::Ui, rule: &mut Gauge) {
         |_| {},
         |ui| {
             if rule.kind != GaugeKind::Light {
-                swatches(ui, &mut rule.colour);
+                swatches(ui, tr("Colour"), &mut rule.colour, None);
             } else {
                 light_colours(ui, rule);
             }
@@ -123,16 +123,15 @@ fn colours(ui: &mut egui::Ui, rule: &mut Gauge) {
 /// A light's colours, when on and when off.
 fn light_colours(ui: &mut egui::Ui, rule: &mut Gauge) {
     widgets::sub_label(ui, tr("Colour when on"));
-    swatches(ui, &mut rule.colour);
+    swatches(ui, tr("Colour when on"), &mut rule.colour, None);
     ui.add_space(4.0);
     widgets::sub_label(ui, tr("Colour when off"));
-    ui.horizontal(|ui| {
-        swatches(ui, &mut rule.off_colour);
-        let unlit = rule.off_colour.trim().is_empty();
-        if widgets::swatch_none(ui, unlit, tr("Unlit")).clicked() {
-            rule.off_colour.clear();
-        }
-    });
+    swatches(
+        ui,
+        tr("Colour when off"),
+        &mut rule.off_colour,
+        Some(tr("Unlit")),
+    );
     note(
         ui,
         tr(
@@ -163,7 +162,9 @@ fn steps(ui: &mut egui::Ui, rule: &mut Gauge) {
             );
             crate::widgets::named_by(ui, &under, &label, tr("Under"));
             ui.add_space(6.0);
-            ui.push_id(place, |ui| swatches(ui, &mut step.colour));
+            ui.push_id(place, |ui| {
+                swatches(ui, tr("Colour"), &mut step.colour, None)
+            });
             if widgets::close_button(ui, tr("Remove"), 22.0).clicked() {
                 removed = Some(place);
             }
@@ -206,11 +207,11 @@ fn read_aloud(ui: &mut egui::Ui, rule: &mut Gauge) {
             let chosen = crate::widgets::choose(ui, "gauge aloud", &mut rule.aloud, &ways, |way| {
                 way.shown().to_owned()
             });
-            (ui.ctx()).accesskit_node_builder(chosen.id, |node| node.set_label(tr("Read aloud")));
             let about = match rule.kind.has_level() {
                 true => tr("It is said as it falls under a step: as usual, cutting in."),
                 false => tr("It is said when it changes: as usual, after what is being read."),
             };
+            widgets::describe_control(&chosen, tr("Read aloud"), Some(about));
             note(ui, about);
             if rule.aloud != How::Never {
                 crate::widgets::switch_setting(
@@ -250,7 +251,7 @@ fn shown_in_card(ui: &mut egui::Ui, rule: &mut Gauge, panels: &[(String, String)
     let chosen = crate::widgets::choose(ui, "gauge panel", &mut rule.panel, panels, |_| {
         first.clone()
     });
-    (ui.ctx()).accesskit_node_builder(chosen.id, |node| node.set_label(tr("Shown in")));
+    widgets::describe_control(&chosen, tr("Shown in"), None);
     note(
         ui,
         tr(

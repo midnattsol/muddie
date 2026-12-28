@@ -90,17 +90,17 @@ impl App {
     /// on the one chosen before, or the session's, or the first.
     pub fn open_profiles(&mut self, name: Option<&str>) {
         self.show_profiles = true;
-        let chosen = self.editing.as_ref().map(|edit| edit.name.clone());
-        let session = self.tabs[self.active].profile_name().map(str::to_owned);
-        let first =
-            (self.profiles.as_ref()).and_then(|profiles| profiles.names().into_iter().next());
-        let wanted = name.map(str::to_owned).or(chosen).or(session).or(first);
-        let exists = |name: &String| {
-            self.profiles
-                .as_ref()
-                .is_some_and(|profiles| profiles.exists(name))
-        };
-        match wanted.filter(exists) {
+        let tab = &mut self.tabs[self.active];
+        tab.profiles_changed();
+        let listed = tab.listed_profiles();
+        let chosen = self.editing.as_ref().map(|edit| edit.name.as_str());
+        let wanted = [name, chosen, tab.profile_name()]
+            .into_iter()
+            .flatten()
+            .find(|wanted| listed.iter().any(|(name, _)| name == wanted))
+            .or_else(|| listed.first().map(|(name, _)| name.as_str()))
+            .map(str::to_owned);
+        match wanted {
             Some(name) => self.edit_profile(&name),
             None => self.editing = None,
         }
@@ -109,16 +109,23 @@ impl App {
     /// Chooses a saved profile in the Profiles window, opening it; the one
     /// chosen before is kept first.
     pub fn edit_profile(&mut self, name: &str) {
+        if !self.show_profiles {
+            self.tabs[self.active].profiles_changed();
+        }
         self.show_profiles = true;
         if self.editing.as_ref().is_some_and(|edit| edit.name == name) {
             return;
         }
-        self.keep_chosen_profile();
+        if let Err(error) = self.keep_chosen_profile() {
+            self.profile_error = Some(error);
+            return;
+        }
         let Some(profiles) = &self.profiles else {
             return;
         };
         match profiles.load(name) {
             Ok(profile) => {
+                self.profile_error = None;
                 let draft = profile.clone();
                 self.editing = Some(ProfileEdit {
                     name: name.to_owned(),
@@ -137,10 +144,9 @@ impl App {
     /// the right, both as tall as the window allows.
     pub(super) fn profiles_window(&mut self, ctx: &egui::Context) {
         if !self.show_profiles {
-            return self.keep_profile(ctx, false);
+            return self.reread_profile();
         }
         let mut open = true;
-        let height = (ctx.content_rect().height() - 160.0).clamp(320.0, 640.0);
         widgets::dialog(
             ctx,
             "profiles",
@@ -148,44 +154,66 @@ impl App {
             &mut open,
             size::DIALOG_XL,
             |ui| {
-                ui.horizontal_top(|ui| {
-                    let list = egui::vec2(LIST_WIDTH, height);
-                    ui.allocate_ui_with_layout(
-                        list,
-                        egui::Layout::top_down(egui::Align::Min),
-                        |ui| {
-                            ui.set_min_size(list);
-                            self.profiles_list(ui);
-                        },
+                let listed = self.tabs[self.active].listed_profiles();
+                if self.profiles.is_none() {
+                    widgets::page_note(
+                        ui,
+                        tr("Profiles need a configuration folder, and none was found."),
                     );
-                    ui.add_space(size::GAP_L - ui.spacing().item_spacing.x);
-                    let page = egui::vec2(ui.available_width(), height);
-                    ui.allocate_ui_with_layout(
-                        page,
-                        egui::Layout::top_down(egui::Align::Min),
-                        |ui| {
-                            ui.set_min_size(page);
-                            self.profile_page(ui, ctx);
-                        },
-                    );
-                });
+                } else if listed.is_empty()
+                    || ui.available_width() < 660.0
+                    || ui.available_height() < 260.0
+                {
+                    self.compact_profiles(ui, ctx, &listed);
+                } else {
+                    self.profile_columns(ui, ctx, &listed);
+                }
+                if !self.show_profiles {
+                    ui.close();
+                }
             },
         );
         self.show_profiles &= open;
-        self.keep_profile(ctx, self.show_profiles);
+        if self.show_profiles {
+            self.keep_profile(ctx);
+        } else if let Err(error) = self.keep_chosen_profile() {
+            self.profile_error = Some(error);
+            self.show_profiles = true;
+        }
     }
 
-    /// Saves what was changed of the profile chosen, and its password,
-    /// before another is chosen or the window closes.
-    fn keep_chosen_profile(&mut self) {
-        if self
-            .editing
-            .as_ref()
-            .is_some_and(|edit| edit.draft != edit.saved)
-        {
-            self.save_profile_now();
-        }
-        self.keep_password();
+    /// A scrollable single column keeps the profile reachable at high zoom.
+    fn compact_profiles(&mut self, ui: &mut Ui, ctx: &egui::Context, listed: &[(String, String)]) {
+        egui::ScrollArea::vertical()
+            .id_salt("compact profiles")
+            .min_scrolled_height(0.0)
+            .max_height(ui.available_height().min(640.0))
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                widgets::keep_clear_of_bar(ui);
+                if !listed.is_empty() {
+                    self.profile_picker(ui, listed);
+                }
+                self.profile_page(ui, ctx, true);
+                widgets::reveal_focus(ui);
+            });
+    }
+
+    fn profile_columns(&mut self, ui: &mut Ui, ctx: &egui::Context, listed: &[(String, String)]) {
+        let height = ui.available_height().min(640.0);
+        ui.horizontal_top(|ui| {
+            let list = egui::vec2(LIST_WIDTH, height);
+            ui.allocate_ui_with_layout(list, egui::Layout::top_down(egui::Align::Min), |ui| {
+                ui.set_min_size(list);
+                self.profiles_list(ui, listed);
+            });
+            ui.add_space(size::GAP_L - ui.spacing().item_spacing.x);
+            let page = egui::vec2(ui.available_width(), height);
+            ui.allocate_ui_with_layout(page, egui::Layout::top_down(egui::Align::Min), |ui| {
+                ui.set_min_size(page);
+                self.profile_page(ui, ctx, false);
+            });
+        });
     }
 }
 

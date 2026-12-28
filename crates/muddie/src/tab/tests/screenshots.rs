@@ -36,6 +36,88 @@ fn screenshot() {
     shows_map_menu();
 }
 
+/// A short visual check for small viewports and longer translated labels.
+#[test]
+#[ignore = "renders compact windows for visual review"]
+fn compact_windows() {
+    let dir = std::env::temp_dir().join(format!("muddie-compact-shots-{}", std::process::id()));
+    let profiles = Profiles::at(dir.clone());
+    profiles
+        .save(
+            "Reinos de Leyenda",
+            &Profile {
+                host: "mud.example.org".into(),
+                ..Profile::default()
+            },
+        )
+        .unwrap();
+    let mut app = window(Some(profiles));
+    let ctx = app.ctx.clone();
+    app.state_mut().use_language(&ctx, "es");
+    app.set_size(egui::vec2(400.0, 300.0));
+    app.state_mut().open_settings(crate::app::Section::General);
+    app.run_steps(6);
+    save(&mut app, "settings-small");
+    app.key_press(Key::Escape);
+    app.run_steps(3);
+    app.state_mut().open_profiles(None);
+    app.run_steps(6);
+    save(&mut app, "profiles-small");
+    app.set_size(egui::vec2(640.0, 400.0));
+    app.run_steps(5);
+    save(&mut app, "profiles-medium");
+    app.key_press(Key::Escape);
+    app.run_steps(3);
+    app.state_mut().tab_mut().toggle_palette();
+    app.run_steps(6);
+    save(&mut app, "palette-medium");
+    app.set_size(egui::vec2(320.0, 200.0));
+    app.run_steps(5);
+    save(&mut app, "palette-small");
+    app.key_press(Key::Escape);
+    app.run_steps(3);
+    app.state_mut().tab_mut().started = false;
+    app.run_steps(4);
+    save(&mut app, "welcome-small");
+    app.key_press(Key::F6);
+    app.run_steps(4);
+    save(&mut app, "cards-small");
+    app.state_mut().tab_mut().started = true;
+    app.set_size(egui::vec2(640.0, 400.0));
+    let tab = app.state_mut().tab_mut();
+    tab.rules.triggers.push(trigger("te dice", |rule| {
+        rule.name = "Mensaje".into();
+        rule.when.speak = "Hola".into();
+    }));
+    tab.rules.triggers.push(trigger("cambia", |rule| {
+        rule.name = "Cambios en la descripción de la sala".into();
+        rule.enabled = false;
+        rule.when.speak = "Cambio".into();
+        rule.tags.push("Sala".into());
+    }));
+    tab.open_automation(automation::TRIGGERS);
+    app.run_steps(5);
+    save(&mut app, "editor-medium");
+    for _ in 0..2 {
+        app.key_press(Key::F6);
+        app.run_steps(5);
+    }
+    save(&mut app, "details-medium");
+    app.set_size(egui::vec2(1080.0, 720.0));
+    app.run_steps(5);
+    save(&mut app, "editor");
+    app.set_size(egui::vec2(640.0, 400.0));
+    for n in 2..=6 {
+        app.key_press_modifiers(Modifiers::COMMAND, Key::T);
+        app.run_steps(2);
+        app.state_mut().tab_mut().config.host = format!("sesion-{n}.example.org");
+        app.run_steps(4);
+    }
+    save(&mut app, "sessions");
+    crate::i18n::set_language("en");
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 /// Writes what the window shows to the image of this name, if asked to.
 fn save(harness: &mut Harness<'_, App>, name: &str) {
     let image = harness.render().expect("rendering failed");

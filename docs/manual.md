@@ -69,16 +69,18 @@ sessions in the background keep running and mark their tab when something
 arrives.
 
 A new session opens on a welcome screen. Type an address such as
-`mud.example.org:4000` and press Enter to connect, or pick one of your saved
-profiles below it. A right click on one of them, or on it in the Profiles
-window, duplicates, renames or deletes it; choosing it edits it. **More options** there
-keeps the address typed as a new profile, asking only its name, and opens it
-to be filled in.
+`mud.example.org:4000` or `[2001:db8::1]:4000` and press Enter to connect.
+Without a port, Muddie uses 23. **More options** asks for a name, saves
+the address as a new profile and opens it for editing.
 
-Profiles have their own window, **Profiles**, in the menu: all of them in a
-list at the left, with their colour, where they lead and a dot on those a
-session plays with, and the one chosen at the right. Its page has its name,
-**Connect**, its menu (duplicate, rename, delete) and three tabs:
+On the welcome screen, **F6** moves between the address and your saved
+profiles. Choose one to play. To duplicate, rename or delete a profile,
+right-click it or focus it and press **Shift+F10**.
+
+Open **Profiles** from the menu to edit a profile. Choose it from the list
+on the left, where a dot marks each profile in use. In a small window,
+choose it from the drop-down at the top. Its page has **Connect**, an
+options menu and three tabs.
 
 - **Connection**: the **Server** (host, port, encryption: none, TLS, or TLS
   without verifying the certificate; the encoding; and the **Game
@@ -97,12 +99,13 @@ session plays with, and the one chosen at the right. Its page has its name,
   updates** looks for newer official ones. Only install what you trust: a
   plugin can send commands as you.
 
-What is changed there is kept as it is changed, with no button to press, and
-a session playing with that profile takes it. While the session on screen is
-connected otherwise than its profile now says, the profile is marked
-**Changes pending** and its **Connect** button is **Reconnect**. **New
-profile**, under the list, makes one: empty, to fill in by hand, or for a
-**Game** chosen from the templates, with its address and its plugins on,
+Changes are saved automatically. If a change requires a new connection,
+the profile shows **Changes pending** and **Connect** becomes **Reconnect**.
+The status bar continues to show the current server and encryption until
+you reconnect. The lock appears once the encrypted connection is established.
+
+Choose **New profile** to fill one in by hand or pick a **Game** from
+the templates. Picking a game fills in its address and enables its plugins,
 which install what they bring the first time you connect. A profile also
 has its own scripts, triggers, map and remembered values, all under
 `profiles/<name>/` in the configuration folder (`~/.config/muddie` on Linux,
@@ -162,6 +165,10 @@ ne = ["nord-est", "ne"]
 | Ctrl+F | Searches the scrollback; Enter goes to the previous match, Shift+Enter to the next |
 | F1 | Says the keys to know |
 | F6, Shift+F6 | Goes to the output, to each panel and back to the command line, without going through all in them |
+
+Each session keeps its own draft. Editing a line recalled from the history
+starts a new draft. At a password prompt, history and completion are off
+and you can leave the field with Tab.
 
 With nothing typed, Tab goes to the output as a read-only text, as in
 other clients made for screen readers: the newest line is where the
@@ -227,6 +234,10 @@ while you work on it; **Game**, Escape or Ctrl+E goes back, and the session
 keeps running meanwhile. The sections are on the left, then the list of the
 current one and the selected item's details; drag the gap between those two
 to trade their widths. Changes are saved by themselves.
+
+**F6** moves between the sections, the list and the details.
+**Shift+F6** goes back. In a narrow window the editor scrolls to the
+control you reach, keeping the whole column in view when it fits.
 
 A trigger, an alias, a macro and a timer differ in what sets them off; what
 they then do is the same choice for all four:
@@ -460,7 +471,9 @@ what there is. Choose its colour, and for
 those with a maximum the colours it takes as it gets low: yellow under 60 %,
 red under 30 %, as many steps (`steps` in a `rules.toml`) as wanted, kept in order. A light can have a
 colour for when it is off as well, to say which of two things is so: red for
-poisoned, green for not. Alt+0 reads the gauges aloud.
+poisoned, green for not. Tab reaches each group of colours once. Use the
+arrows to choose a colour, or Home and End for the first and last.
+Alt+0 reads the gauges aloud.
 With a screen reader, the panels of gauges are drawn and are not there for
 it: neither told, nor come to with F6 or Tab. What they show is read with
 Alt+0, said as it changes, and given to scripts.

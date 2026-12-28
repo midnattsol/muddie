@@ -183,25 +183,26 @@ impl Tab {
             &mut open,
             crate::theme::size::DIALOG_M,
             |ui| {
-                let room = (ctx.content_rect().height() - 180.0).max(240.0);
+                let room = (ui.available_height() - crate::theme::size::CONTROL - 16.0).max(0.0);
                 egui::ScrollArea::vertical()
                     .max_height(room)
+                    .min_scrolled_height(0.0)
                     .show(ui, |ui| {
                         widgets::keep_clear_of_bar(ui);
                         delete = self.gauge_detail(ui, index);
+                        widgets::reveal_focus(ui);
                     });
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     editor = widgets::quiet_button(ui, tr("Open in the editor")).clicked();
                 });
+                if delete || editor {
+                    ui.close();
+                }
             },
         );
         if delete {
             self.editor.draft.gauges.remove(index);
-            open = false;
-        }
-        if editor {
-            open = false;
         }
         if !open {
             self.editor.gauge_here = None;

@@ -51,26 +51,7 @@ mod window;
 
 /// A window that is not drawn, using `profiles` as its configuration.
 fn window<'a>(profiles: Option<Profiles>) -> Harness<'a, App> {
-    // Tests read the interface's text, so it must not follow the
-    // language of whatever machine they run on.
-    let english = |cc: &eframe::CreationContext<'_>, startup| {
-        let app = App::new(cc, startup, Default::default());
-        crate::i18n::set_language("en");
-        app
-    };
-    let mut harness = Harness::builder()
-        .with_size(egui::vec2(1100.0, 700.0))
-        .build_eframe(|cc| {
-            let startup = Startup {
-                profiles,
-                profile: None,
-                target: None,
-                speech: false,
-                scripts: Vec::new(),
-                download: Default::default(),
-            };
-            english(cc, startup)
-        });
+    let mut harness = crate::app::test_app(profiles);
     // A new session opens on the welcome screen; most tests are about
     // a session in use.
     harness.state_mut().tab_mut().started = true;
@@ -78,7 +59,6 @@ fn window<'a>(profiles: Option<Profiles>) -> Harness<'a, App> {
     harness
 }
 
-/// What the client has said, over the corner and under the bell.
 /// The map, as a screen reader finds it: a group called Map that says
 /// its keys.
 fn map_widget<'h, 'a>(harness: &'h Harness<'a, App>) -> Option<egui_kittest::Node<'h>> {
@@ -124,10 +104,14 @@ fn fake_connection(
     let (events, receiver) = channel();
     let (commands, sent) = tokio::sync::mpsc::unbounded_channel();
     app.sizes.window_untold = true;
-    app.connection = Some(Connection {
+    let mut connection = Connection::new(
+        app.config.target().unwrap(),
+        &app.config,
         commands,
-        events: receiver,
-    });
+        receiver,
+    );
+    connection.established = true;
+    app.connection = Some(connection);
     (events, sent)
 }
 
@@ -163,7 +147,6 @@ fn demo<'a>(builder: egui_kittest::HarnessBuilder<App>) -> Harness<'a, App> {
     app.config.host = "mud.example.org".into();
     app.config.port = "4000".into();
     app.config.tls = true;
-    app.profile_name = "Reinos".into();
     app.note("Connected.");
     let text = "\x1b[1;32mPlaza Mayor\x1b[0m\n\
             Una plaza amplia con una fuente en el centro. Al norte se alza la \x1b[33mtorre\x1b[0m \

@@ -21,11 +21,41 @@ pub(super) fn map_path(host: &str, port: u16) -> Option<PathBuf> {
 /// How long an automatic login waits for the prompt it expects.
 pub(super) const LOGIN_TIMEOUT: Duration = Duration::from_secs(60);
 
+impl Connection {
+    pub(super) fn new(
+        target: Target,
+        config: &SessionProfile,
+        commands: UnboundedSender<Command>,
+        events: Receiver<Event>,
+    ) -> Self {
+        Self {
+            commands,
+            events,
+            address: address_with_port(&target.host, target.port),
+            target,
+            character: config.character.trim().to_owned(),
+            encoding: config.encoding.trim().to_owned(),
+            established: false,
+        }
+    }
+
+    pub(super) fn connecting_message(&self) -> String {
+        trf("Connecting to {0}…", &[&self.address])
+    }
+}
+
 impl Tab {
+    /// A new host in a profile applies to the next connection.
+    pub(super) fn session_host(&self) -> &str {
+        self.connection
+            .as_ref()
+            .map_or_else(|| self.config.host.trim(), |live| live.target.host.as_str())
+    }
+
     /// Connects to the host and port in the fields, with the map of where
     /// it leads and what the client asks the MUD for.
     pub(super) fn connect(&mut self, ctx: &egui::Context) {
-        let Some((host, port)) = self.address_to_connect() else {
+        let Some(target) = self.address_to_connect() else {
             return;
         };
         // The plugins first, if they are on their way and there are none.
@@ -35,28 +65,22 @@ impl Tab {
         self.user_disconnected = false;
         self.reconnect_at = None;
         self.started = true;
-        self.connected_with = Some(self.connection_key());
-        self.note(&trf("Connecting to {0}:{1}…", &[&host, &port.to_string()]));
         self.walk = None;
         // The map of where it leads takes the place of the one there was,
         // knowing what the scripts taught that one.
-        let mut map = self.map_for(&host, port);
+        let mut map = self.map_for(&target.host, target.port);
         map.take_settings_from(&self.map.borrow());
         *self.map.borrow_mut() = map;
         // Its plugin, on before the MUD is told what is wanted of it.
-        self.switch_on_plugin_for(&host);
-        let target = Target {
-            host,
-            port,
-            tls: self.config.tls,
-            verify_certificate: self.config.verify_certificate,
-        };
+        self.switch_on_plugin_for(&target.host);
         let config = self.connection_config();
         self.supports.clone_from(&config.gmcp_supports);
         self.told_screen_reader = config.screen_reader;
-        let Session { commands, events } = connect(target, config);
+        let Session { commands, events } = connect(target.clone(), config);
         let events = forward(events, ctx.clone());
-        self.connection = Some(Connection { commands, events });
+        let connection = Connection::new(target, &self.config, commands, events);
+        self.note(&connection.connecting_message());
+        self.connection = Some(connection);
         // A map a script asked for before there was a map of the session's.
         if let Some(address) = self.map_source.waiting.take() {
             self.import_for_script(address);
@@ -65,13 +89,12 @@ impl Tab {
 
     /// The host and port to connect to, or nothing, said why, if they will
     /// not do. An encoding not known is said, and the automatic one used.
-    fn address_to_connect(&mut self) -> Option<(String, u16)> {
-        let host = self.config.host.trim().to_owned();
-        let Some(port) = self.config.parsed_port() else {
+    fn address_to_connect(&mut self) -> Option<Target> {
+        let Some(target) = self.config.target() else {
             self.refuse(tr("The port must be a number from 1 to 65535."));
             return None;
         };
-        if host.is_empty() {
+        if target.host.is_empty() {
             self.note(tr("Enter a host to connect to."));
             return None;
         }
@@ -82,7 +105,7 @@ impl Tab {
                 &[&unknown],
             ));
         }
-        Some((host, port))
+        Some(target)
     }
 
     /// The map of where the session leads: its profile's, one by its

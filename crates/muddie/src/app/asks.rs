@@ -3,16 +3,18 @@
 //! from, and whether to remove one.
 
 use super::*;
-use crate::profile::{Profile, SessionPrefs};
+use crate::profile::Profile;
+use crate::templates::Template;
 
 /// A question asked before something is done, with what was typed so far.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Ask {
-    /// The name of a new profile, and the template it is made from, by
-    /// its name: none for one filled in by hand.
+    /// Read the templates once when the dialog opens. Create the profile
+    /// from the same template the user saw, even if its file changes.
     New {
         name: String,
-        game: Option<String>,
+        game: Option<usize>,
+        templates: (Vec<Template>, Vec<String>),
     },
     /// The name to keep the session on screen under.
     SaveSession(String),
@@ -87,7 +89,7 @@ impl App {
         let Some(profiles) = &self.profiles else {
             return;
         };
-        let (from, ask_error) = (name.to_owned(), None);
+        let from = name.to_owned();
         self.asking = match action {
             ProfileAction::Edit => return self.edit_profile(name),
             ProfileAction::Duplicate => Some(Ask::Duplicate {
@@ -100,7 +102,7 @@ impl App {
             }),
             ProfileAction::Delete => Some(Ask::Delete(from)),
         };
-        self.ask_error = ask_error;
+        self.ask_error = None;
     }
 
     /// Asks for a name to keep the session on screen under.
@@ -118,7 +120,7 @@ impl App {
         // The keyboard is put in it once, as it opens; after that, Tab
         // goes where it is pressed to.
         let placed = egui::Id::unique("question keyboard placed");
-        let Some(mut ask) = self.asking.clone() else {
+        let Some(mut ask) = self.asking.take() else {
             ctx.data_mut(|data| data.remove_temp::<bool>(placed));
             return;
         };
@@ -128,26 +130,13 @@ impl App {
             Ask::Delete(name) => self.tabs.iter().any(|tab| tab.uses_profile(name)),
             _ => false,
         };
-        let (mut open, mut answer) = (true, None);
+        let mut open = true;
         let profiles = self.profiles.clone();
-        let templates = match (&ask, &profiles) {
-            (Ask::New { .. }, Some(profiles)) => {
-                let (templates, problems) = crate::templates::all(Some(profiles));
-                (
-                    templates
-                        .into_iter()
-                        .map(|template| template.name)
-                        .collect(),
-                    problems,
-                )
-            }
-            _ => (Vec::new(), Vec::new()),
-        };
         let unused = |name: &str| {
             (profiles.as_ref())
                 .map_or_else(|| name.to_owned(), |profiles| profiles.unused_name(name))
         };
-        widgets::dialog(
+        widgets::scrollable_dialog(
             ctx,
             "profile question",
             ask.title(),
@@ -155,31 +144,50 @@ impl App {
             size::DIALOG_S,
             |ui| {
                 ui.spacing_mut().item_spacing.y = size::GAP_S;
-                answer = ask_body(
+                let answer = ask_body(
                     ui,
                     &mut ask,
                     place,
                     in_use,
                     self.ask_error.as_deref(),
-                    &templates,
                     &unused,
                 );
+                if let Some(confirmed) = answer {
+                    if confirmed {
+                        self.answer(&ask);
+                    }
+                    if !confirmed || self.ask_error.is_none() {
+                        ui.close();
+                    }
+                }
             },
         );
-        self.asking = (open && answer != Some(false)).then_some(ask.clone());
-        if answer == Some(true) {
-            self.answer(ask);
-        }
+        self.asking = open.then_some(ask);
     }
 
     /// Does what was asked, once answered; a name that cannot be taken
     /// is said in the question, which stays.
-    fn answer(&mut self, ask: Ask) {
+    fn answer(&mut self, ask: &Ask) {
         let Some(profiles) = self.profiles.clone() else {
             return;
         };
-        let done = match &ask {
-            Ask::New { name, game } => self.create_profile(&profiles, name, game.as_deref()),
+        if matches!(
+            ask,
+            Ask::New { .. } | Ask::SaveSession(_) | Ask::Rename { .. } | Ask::Duplicate { .. }
+        ) && let Err(error) = self.keep_chosen_profile()
+        {
+            self.ask_error = Some(error);
+            return;
+        }
+        let done = match ask {
+            Ask::New {
+                name,
+                game,
+                templates,
+            } => {
+                let template = game.and_then(|index| templates.0.get(index));
+                Self::create_profile(&profiles, name, template)
+            }
             Ask::SaveSession(name) => self.save_session_as(&profiles, name),
             Ask::Rename { from, to } => self.rename_profile(&profiles, from, to),
             Ask::Duplicate { from, to } => profiles
@@ -198,7 +206,6 @@ impl App {
         };
         match done {
             Ok(edit) => {
-                self.asking = None;
                 self.ask_error = None;
                 self.tabs.iter_mut().for_each(Tab::profiles_changed);
                 if let Some(name) = edit {
@@ -218,21 +225,14 @@ impl App {
     /// it is played and its plugin on, which is installed when the profile
     /// is first played with. Returns its name.
     fn create_profile(
-        &mut self,
         profiles: &Profiles,
         name: &str,
-        game: Option<&str>,
+        game: Option<&Template>,
     ) -> Result<Option<String>, String> {
         let name = name.trim();
         profiles.free_name(name)?;
-        let mut profile = Profile {
-            session: SessionPrefs::default(),
-            ..Profile::default()
-        };
-        let (templates, _) = crate::templates::all(Some(profiles));
-        if let Some(template) =
-            (templates.iter()).find(|template| Some(template.name.as_str()) == game)
-        {
+        let mut profile = Profile::default();
+        if let Some(template) = game {
             template.fill(&mut profile);
         }
         profiles.save(name, &profile)?;
@@ -247,7 +247,7 @@ impl App {
     ) -> Result<Option<String>, String> {
         let name = name.trim();
         profiles.free_name(name)?;
-        self.tabs[self.active].save_as_profile(name);
+        self.tabs[self.active].save_as_profile(name)?;
         Ok(Some(name.to_owned()))
     }
 
@@ -264,11 +264,21 @@ impl App {
             return Ok(None);
         }
         profiles.rename(from, to)?;
-        for tab in self.tabs.iter_mut().filter(|tab| tab.uses_profile(from)) {
+        let sessions = self.tabs.iter_mut().chain(self.profile_session.as_mut());
+        for tab in sessions.filter(|tab| tab.uses_profile(from)) {
             tab.profile_renamed(to);
         }
-        let editing = self.editing.as_ref().is_some_and(|edit| edit.name == from);
-        Ok(editing.then(|| to.to_owned()))
+        if let Some(edit) = self.editing.as_mut().filter(|edit| edit.name == from) {
+            edit.name = to.to_owned();
+        }
+        if let Some(open) = self.settings.window.open_folders.remove(from) {
+            self.settings
+                .window
+                .open_folders
+                .insert(to.to_owned(), open);
+            self.settings_unsaved = true;
+        }
+        Ok(None)
     }
 
     /// Deletes a profile no session plays with.
@@ -278,6 +288,16 @@ impl App {
         name: &str,
     ) -> Result<Option<String>, String> {
         profiles.delete(name)?;
+        if self
+            .profile_session
+            .as_ref()
+            .is_some_and(|tab| tab.uses_profile(name))
+        {
+            self.profile_session = None;
+        }
+        if self.settings.window.open_folders.remove(name).is_some() {
+            self.settings_unsaved = true;
+        }
         // The window goes on with another, if there is one.
         if self.editing.as_ref().is_some_and(|edit| edit.name == name) {
             self.editing = None;
@@ -297,44 +317,48 @@ fn choose_game(
     ui: &mut Ui,
     place: bool,
     name: &mut String,
-    game: &mut Option<String>,
-    (templates, problems): &(Vec<String>, Vec<String>),
+    game: &mut Option<usize>,
+    (templates, problems): &(Vec<Template>, Vec<String>),
     unused: &dyn Fn(&str) -> String,
 ) {
     let label = widgets::field_label(ui, tr("Game"));
     let by_hand = tr("Another, filled in by hand");
-    let before = game.clone();
-    let choices: Vec<(Option<String>, String)> = std::iter::once((None, by_hand.to_owned()))
+    let before = *game;
+    let choices: Vec<_> = std::iter::once((None, by_hand.to_owned()))
         .chain(
             templates
                 .iter()
-                .map(|name| (Some(name.clone()), name.clone())),
+                .enumerate()
+                .map(|(index, template)| (Some(index), template.name.clone())),
         )
         .collect();
-    let chosen = widgets::choose(ui, "new profile game", game, &choices, |game| {
-        game.unwrap_or_else(|| by_hand.to_owned())
+    let chosen = widgets::choose(ui, "new profile game", game, &choices, |_| {
+        by_hand.to_owned()
     });
-    widgets::named_by(ui, &chosen, &label, tr("Game"));
     // The first thing to choose, and what fills in the rest: where the
     // keyboard starts, and said so.
     let about = tr("Choosing a game fills in its address and turns on its plugin.");
-    (ui.ctx()).accesskit_node_builder(chosen.id, |node| node.set_description(about));
+    widgets::describe_control(&chosen, tr("Game"), Some(about));
+    ui.ctx()
+        .accesskit_node_builder(label.id, |node| node.set_hidden());
     if place {
         chosen.request_focus();
     }
     if *game != before {
         // Named after the game, unless named otherwise already.
-        let default = |game: &Option<String>| unused(game.as_deref().unwrap_or(tr("New profile")));
-        if *name == default(&before) || name.trim().is_empty() {
-            *name = default(game);
+        let default = |index: Option<usize>| {
+            unused(index.map_or(tr("New profile"), |index| templates[index].name.as_str()))
+        };
+        if *name == default(before) || name.trim().is_empty() {
+            *name = default(*game);
         }
     }
-    if let Some(game) = game {
+    if let Some(index) = *game {
         widgets::page_note(
             ui,
             &trf(
                 "Ready to play {0}: its address, and its plugins, which install what they bring the first time you connect.",
-                &[game],
+                &[&templates[index].name],
             ),
         );
     }
@@ -354,12 +378,16 @@ fn ask_body(
     place: bool,
     in_use: bool,
     error: Option<&str>,
-    templates: &(Vec<String>, Vec<String>),
     unused: &dyn Fn(&str) -> String,
 ) -> Option<bool> {
     let verb = ask.verb();
     let new = matches!(ask, Ask::New { .. });
-    if let Ask::New { name, game } = ask {
+    if let Ask::New {
+        name,
+        game,
+        templates,
+    } = ask
+    {
         choose_game(ui, place, name, game, templates, unused);
     }
     let mut ready = true;
@@ -423,4 +451,84 @@ fn ask_body(
         answer = Some(true);
     }
     answer
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn editing(what: &str) -> (egui_kittest::Harness<'static, App>, Profiles) {
+        let dir = std::env::temp_dir().join(format!("muddie-{what}-{}", std::process::id()));
+        let profiles = Profiles::at(dir);
+        profiles.save("First", &Profile::default()).unwrap();
+        let mut harness = test_app(Some(profiles.clone()));
+        let app = harness.state_mut();
+        app.edit_profile("First");
+        let edit = app.editing.as_mut().unwrap();
+        edit.draft.character = "Naylhena".into();
+        edit.password = "example".into();
+        (harness, profiles)
+    }
+
+    #[test]
+    fn renaming_keeps_pending_edits_under_the_new_name_only() {
+        let (mut harness, profiles) = editing("rename-pending");
+        let app = harness.state_mut();
+        app.session_of(Some("First"));
+        let folders = vec![(crate::rules::Kind::Trigger, "Chat".to_owned())];
+        app.settings
+            .window
+            .open_folders
+            .insert("First".into(), folders.clone());
+        app.answer(&Ask::Rename {
+            from: "First".into(),
+            to: "Second".into(),
+        });
+        harness.run_steps(3);
+        let app = harness.state();
+        assert_eq!(profiles.names(), ["Second"]);
+        assert_eq!(profiles.load("Second").unwrap().character, "Naylhena");
+        assert_eq!(crate::secrets::password("First").unwrap(), None);
+        assert_eq!(
+            crate::secrets::password("Second").unwrap().as_deref(),
+            Some("example")
+        );
+        assert_eq!(
+            app.settings.window.open_folders.get("Second"),
+            Some(&folders)
+        );
+        assert!(!app.settings.window.open_folders.contains_key("First"));
+        assert!(app.profile_session.as_ref().unwrap().uses_profile("Second"));
+        drop(harness);
+        std::fs::remove_dir_all(profiles.folder()).unwrap();
+    }
+
+    #[test]
+    fn a_copy_includes_what_was_just_typed() {
+        let (mut harness, profiles) = editing("duplicate-pending");
+        harness.state_mut().answer(&Ask::Duplicate {
+            from: "First".into(),
+            to: "Copy".into(),
+        });
+        for name in ["First", "Copy"] {
+            assert_eq!(profiles.load(name).unwrap().character, "Naylhena");
+            assert_eq!(
+                crate::secrets::password(name).unwrap().as_deref(),
+                Some("example")
+            );
+        }
+        std::fs::remove_dir_all(profiles.folder()).unwrap();
+    }
+
+    #[test]
+    fn exiting_keeps_a_profile_even_before_typing_settles() {
+        let (mut harness, profiles) = editing("exit-pending");
+        eframe::App::on_exit(harness.state_mut(), None);
+        assert_eq!(profiles.load("First").unwrap().character, "Naylhena");
+        assert_eq!(
+            crate::secrets::password("First").unwrap().as_deref(),
+            Some("example")
+        );
+        std::fs::remove_dir_all(profiles.folder()).unwrap();
+    }
 }

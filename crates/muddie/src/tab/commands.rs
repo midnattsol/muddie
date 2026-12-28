@@ -190,44 +190,29 @@ pub struct Said {
 impl Tab {
     /// Opens the palette of commands, or closes it.
     pub fn toggle_palette(&mut self) {
-        self.palette.open = !self.palette.open;
-        self.palette.query.clear();
-        self.palette.chosen = 0;
-        self.palette.results = None;
-        self.palette.title = None;
-        self.palette.message = None;
-        self.palette.spoken_group = None;
-        self.palette.focus = self.palette.open;
-        // The press that opened it is not one elsewhere.
-        self.palette.fresh = self.palette.open;
+        self.palette.set_open(!self.palette.open);
     }
 
     /// Keeps what was run from the palette, to offer it first with nothing
     /// typed: the last few, each once.
-    fn remember_chosen(&mut self, mut item: Item) {
+    fn remember_chosen(&mut self, item: Item) {
         const RECENT: usize = 5;
-        item.group = tr("Recent").to_owned();
         let recent = &mut self.palette.recent;
-        recent.retain(|known| known.usage != item.usage);
+        // Keep the original entry when a recent command is run again.
+        // In particular, a command typed by the player has no group.
+        let item = match recent.iter().position(|known| known.act == item.act) {
+            Some(at) => recent.remove(at),
+            None => item,
+        };
         recent.insert(0, item);
         recent.truncate(RECENT);
-    }
-
-    fn close_palette(&mut self) {
-        self.palette.open = false;
-        self.palette.asking = None;
-        self.palette.results = None;
-        self.palette.title = None;
-        self.palette.message = None;
-        self.palette.query.clear();
-        self.palette.chosen = 0;
     }
 
     /// What the palette offers: what the last thing done listed, until
     /// something is typed; while it asks, what may answer it; else what can
     /// be done and the places of the map, as typed, or with nothing typed
     /// what was done last and the few most used.
-    pub(super) fn palette_items(&mut self) -> Vec<Item> {
+    pub(super) fn palette_items(&mut self) -> Rc<[Item]> {
         if self.palette.query.is_empty()
             && let Some(results) = &self.palette.results
         {
@@ -235,44 +220,42 @@ impl Tab {
         }
         // What was answered is read alone, till something is typed.
         if self.palette.query.is_empty() && self.palette.message.is_some() {
-            return Vec::new();
+            return Rc::default();
         }
-        let query = self.palette.query.trim().to_lowercase();
-        if let Some(asking) = self.palette.asking.clone() {
-            return self.answers(asking.offers, &query);
+        if let Some(asking) = &self.palette.asking {
+            let query = self.palette.query.trim().to_lowercase();
+            return self.answers(asking.offers, &query).into();
         }
         // Worked out when what is typed, the map or where the player is
         // changes, not every frame: the places listed say how far.
-        let key = {
+        let (revision, here) = {
             let map = self.map.borrow();
-            let here = map.current().map(|room| room.id);
-            (self.palette.query.clone(), map.revision(), here)
+            (map.revision(), map.current().map(|room| room.id))
         };
-        if let Some((known, items)) = &self.palette.cache
-            && *known == key
+        if let Some(((known, rev, room), items)) = &self.palette.cache
+            && *known == self.palette.query
+            && *rev == revision
+            && *room == here
         {
             return items.clone();
         }
+        let key = (self.palette.query.clone(), revision, here);
+        let query = self.palette.query.trim().to_lowercase();
         let acts = self.palette_acts();
-        let named = |item: &&Item| {
+        let named = |item: &Item| {
             let words = format!("{} {} {}", item.usage, item.about, item.group).to_lowercase();
             query.split_whitespace().all(|word| words.contains(word))
         };
         let mut items: Vec<Item> = match query.is_empty() {
             // With nothing typed, what was done last, and the few most used.
-            true => (self.palette.recent.iter().cloned())
-                .chain(
-                    (acts.iter())
-                        .filter(|item| item.act.as_ref().is_some_and(Act::is_front))
-                        .cloned(),
-                )
-                .collect(),
-            false => acts.iter().filter(named).cloned().collect(),
+            true => self.palette.front_items(acts),
+            false => acts.into_iter().filter(named).collect(),
         };
         if !query.is_empty() {
             items.extend(self.palette_places(&query));
         }
         order_by_relevance(&mut items, &query);
+        let items: Rc<[Item]> = items.into();
         self.palette.cache = Some((key, items.clone()));
         items
     }
@@ -336,9 +319,7 @@ impl Tab {
     /// the field is emptied, and named and said as what it asks.
     pub(super) fn ask(&mut self, asking: Asking) {
         self.voice.say_now(&asking.title);
-        self.palette.query.clear();
-        self.palette.chosen = 0;
-        self.palette.cache = None;
+        self.palette.reset_search();
         self.palette.focus = true;
         self.palette.open = true;
         self.palette.asking = Some(asking);
@@ -346,10 +327,8 @@ impl Tab {
 
     /// Stops asking, back to looking for something to do.
     pub(super) fn stop_asking(&mut self) {
-        if self.palette.asking.take().is_some() {
-            self.palette.query.clear();
-            self.palette.chosen = 0;
-            self.palette.cache = None;
+        if self.palette.asking.is_some() {
+            self.palette.reset_search();
             self.voice.say_now(tr("Back to the search."));
         }
     }
@@ -375,12 +354,18 @@ impl Tab {
             about: String::new(),
             act: Some(Act::Run(line.clone())),
         });
-        self.palette.query.clear();
-        self.palette.doing = Some(asking.title.clone());
-        self.run_command_from(&line, true);
-        // What it answered stays in sight; what answers nothing is done.
-        if self.palette.message.is_none() && self.palette.results.is_none() {
-            self.close_palette();
+        self.run_chosen(&line, Some(asking.title));
+    }
+
+    /// What it answered stays in sight. A script may also have asked a
+    /// new question while running the command.
+    fn run_chosen(&mut self, line: &str, title: Option<String>) {
+        self.run_command_from(line, true, title);
+        if self.palette.message.is_none()
+            && self.palette.results.is_none()
+            && self.palette.asking.is_none()
+        {
+            self.palette.set_open(false);
         }
     }
 
@@ -390,34 +375,22 @@ impl Tab {
             Some(Act::Ask(asking)) => self.ask(asking),
             Some(Act::Answer(answer)) => self.answer(&answer),
             Some(Act::Chose(index)) => {
+                self.palette.set_open(false);
                 self.end_choice(Some(index));
-                self.close_palette();
             }
             Some(Act::Run(line)) => {
                 self.remember_chosen(item.clone());
-                self.palette.query.clear();
-                self.palette.doing = Some(item.usage.clone());
-                self.run_command_from(&line, true);
-                if self.palette.message.is_none() && self.palette.results.is_none() {
-                    self.close_palette();
-                }
+                self.run_chosen(&line, Some(item.usage.clone()));
             }
             Some(act) => {
                 self.remember_chosen(item.clone());
-                self.close_palette();
+                self.palette.set_open(false);
                 self.act(act, ctx);
             }
             // Something only to be read: done with the list.
-            None if item.insert.is_empty() => self.close_palette(),
+            None if item.insert.is_empty() => self.palette.set_open(false),
             // What something done listed, to choose: it is done.
-            None => {
-                let line = item.insert.clone();
-                self.palette.query.clear();
-                self.run_command_from(&line, true);
-                if self.palette.message.is_none() && self.palette.results.is_none() {
-                    self.close_palette();
-                }
-            }
+            None => self.run_chosen(&item.insert, None),
         }
     }
 }
@@ -426,8 +399,11 @@ impl Tab {
 /// then one of its words, then having it anywhere, then only what it says
 /// of itself having it.
 fn relevance(item: &Item, typed: &str) -> usize {
+    if typed.is_empty() {
+        return 0;
+    }
     let name = item.usage.to_lowercase();
-    if typed.is_empty() || name.starts_with(typed) {
+    if name.starts_with(typed) {
         0
     } else if (name.split(|c: char| !c.is_alphanumeric())).any(|word| word.starts_with(typed)) {
         1
@@ -443,24 +419,24 @@ fn relevance(item: &Item, typed: &str) -> usize {
 /// each group the best first, as they came for the rest.
 fn order_by_relevance(items: &mut Vec<Item>, typed: &str) {
     let mut groups: Vec<(String, usize)> = Vec::new();
-    for item in items.iter() {
-        let (group, score) = (item.group.clone(), relevance(item, typed));
-        match groups.iter_mut().find(|(known, _)| *known == group) {
-            Some((_, best)) => *best = (*best).min(score),
-            None => groups.push((group, score)),
-        }
+    let mut ranked = Vec::with_capacity(items.len());
+    for item in items.drain(..) {
+        let score = relevance(&item, typed);
+        let group = match groups.iter().position(|(name, _)| *name == item.group) {
+            Some(at) => {
+                groups[at].1 = groups[at].1.min(score);
+                at
+            }
+            None => {
+                groups.push((item.group.clone(), score));
+                groups.len() - 1
+            }
+        };
+        ranked.push((group, score, item));
     }
-    let rank = |item: &Item| {
-        let group = item.group.clone();
-        let at = groups
-            .iter()
-            .position(|(known, _)| *known == group)
-            .unwrap_or(0);
-        (groups[at].1, at, relevance(item, typed))
-    };
-    let mut ranked: Vec<(usize, Item)> = items.drain(..).enumerate().collect();
-    ranked.sort_by_key(|(index, item)| (rank(item), *index));
-    items.extend(ranked.into_iter().map(|(_, item)| item));
+    // A stable sort preserves the original order of equally good matches.
+    ranked.sort_by_key(|&(group, score, _)| (groups[group].1, group, score));
+    items.extend(ranked.into_iter().map(|(_, _, item)| item));
 }
 
 /// What the palette's items are worked out from: what is typed, the
@@ -479,7 +455,7 @@ pub(super) struct Palette {
     /// to the end of what was put in it.
     pub(super) focus: bool,
     pub(super) cursor_end: bool,
-    pub(super) cache: Option<(PaletteKey, Vec<commands::Item>)>,
+    pub(super) cache: Option<(PaletteKey, Rc<[Item]>)>,
     pub(super) chosen: usize,
     /// The one chosen was chosen with the keys: the list is to be scrolled
     /// to it.
@@ -492,7 +468,7 @@ pub(super) struct Palette {
     /// What the last command listed, to choose from, under the command;
     /// or the line it answered, when it was run from the palette, and
     /// whether that line is of something that could not be done.
-    pub(super) results: Option<Vec<commands::Item>>,
+    pub(super) results: Option<Rc<[Item]>>,
     pub(super) title: Option<String>,
     /// The group said last, to say the next when it is another.
     pub(super) spoken_group: Option<String>,
@@ -504,9 +480,55 @@ pub(super) struct Palette {
     pub(super) asking: Option<Asking>,
     /// What a script offers to choose from, while it is offered.
     pub(super) choice: Option<chosen::Choice>,
-    /// What was chosen, by its name, while it is done: what it lists is
-    /// shown under it.
-    pub(super) doing: Option<String>,
     /// When what is typed last changed, until what it finds is said.
     pub(super) typed_at: Option<Instant>,
+}
+
+impl Palette {
+    fn set_open(&mut self, open: bool) {
+        self.reset_search();
+        self.open = open;
+        self.focus = open;
+        // The click that opened the palette should not close it.
+        self.fresh = open;
+    }
+
+    /// A new search or question never inherits a previous result, cursor
+    /// position or pending announcement. The script callback, recent
+    /// actions and any command currently running have their own lifetimes.
+    fn reset_search(&mut self) {
+        self.query.clear();
+        self.chosen = 0;
+        self.reveal = true;
+        self.cursor_end = false;
+        self.asking = None;
+        self.results = None;
+        self.title = None;
+        self.message = None;
+        self.spoken_group = None;
+        self.typed_at = None;
+        self.cache = None;
+    }
+
+    /// Move recent actions to the front, using their current labels and
+    /// state. Only places and typed answers are outside the action list.
+    fn front_items(&self, mut acts: Vec<Item>) -> Vec<Item> {
+        let mut items = Vec::new();
+        for last in &self.recent {
+            let mut item = match acts.iter().position(|item| item.act == last.act) {
+                Some(at) => acts.remove(at),
+                None if last.group.is_empty() || matches!(last.act, Some(Act::Place(_))) => {
+                    last.clone()
+                }
+                None => continue,
+            };
+            item.group = tr("Recent").to_owned();
+            items.push(item);
+        }
+        items.extend(
+            acts.into_iter()
+                .filter(|item| item.act.as_ref().is_some_and(Act::is_front)),
+        );
+        items
+    }
 }

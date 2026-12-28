@@ -8,16 +8,22 @@ use crate::theme::Weight;
 impl Tab {
     /// Draws the session in `ui`.
     pub fn show(&mut self, ui: &mut egui::Ui) {
+        ui.push_id(self.ui_id, |ui| self.show_session(ui));
+    }
+
+    fn show_session(&mut self, ui: &mut egui::Ui) {
         // The map not drawn since the last frame is explored no more: its
         // keys go back to what they are bound to, and that is said.
         if self.map_view.left_unseen() {
             self.voice.say_now(tr("Left the map."));
         }
         crate::shortcuts::exploring(self.map_view.exploring());
-        if self.editor.recording_key {
-            self.record_key(ui);
-        } else if !self.overlay_open(ui.ctx()) {
-            self.session_keys(ui);
+        if !self.overlay_open(ui.ctx()) {
+            if self.recording_macro() {
+                self.record_key(ui);
+            } else {
+                self.session_keys(ui);
+            }
         }
         self.gauge_window(ui.ctx());
         self.look_window(ui.ctx());
@@ -342,20 +348,21 @@ impl Tab {
         self.reveal_chosen();
     }
 
-    /// How the connection is doing: a colour for it, and the words.
     /// What speaks now in this session, by its name.
     pub fn speech_through(&self) -> Option<String> {
         self.voice.through()
     }
 
+    /// The status dot and the full description spoken for this session.
     pub fn status(&self) -> (egui::Color32, String) {
         let theme = theme::current();
-        let place = format!("{}:{}", self.config.host.trim(), self.config.port.trim());
         match (&self.connection, self.reconnect_at) {
-            (Some(_), _) if self.config.tls => {
-                (theme.good, trf("Connected to {0}, encrypted", &[&place]))
-            }
-            (Some(_), _) => (theme.good, trf("Connected to {0}", &[&place])),
+            (Some(live), _) if !live.established => (theme.warning, live.connecting_message()),
+            (Some(live), _) if live.target.tls => (
+                theme.good,
+                trf("Connected to {0}, encrypted", &[&live.address]),
+            ),
+            (Some(live), _) => (theme.good, trf("Connected to {0}", &[&live.address])),
             (None, Some(at)) => {
                 let seconds = at.saturating_duration_since(Instant::now()).as_secs() + 1;
                 (
@@ -388,17 +395,21 @@ impl Tab {
         // How the connection is: a dot of its colour, a lock if it is
         // encrypted, and where to; the whole sentence for a screen reader.
         let (colour, said) = self.status();
-        let connected = self.connection.is_some();
-        let shown = match connected {
-            true => format!("{}:{}", self.config.host.trim(), self.config.port.trim()),
-            false => said.clone(),
-        };
+        let live = self.connection.as_ref().filter(|live| live.established);
+        let shown = live.map_or(said.as_str(), |live| live.address.as_str());
+        let encrypted = live.is_some_and(|live| live.target.tls);
         ui.scope(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
-            let place = ui.label(small(&shown, theme.text_dim));
+            let icons = if encrypted { 31.0 } else { 14.0 };
+            let size = egui::vec2((ui.available_width() - icons).max(0.0), 16.0);
+            let place = ui
+                .allocate_ui_with_layout(size, *ui.layout(), |ui| {
+                    ui.add(Label::new(small(shown, theme.text_dim)).truncate())
+                })
+                .inner;
             let place = crate::widgets::name_tip(place, &said);
             (ui.ctx()).accesskit_node_builder(place.id, |node| node.set_label(said.clone()));
-            if connected && self.config.tls {
+            if encrypted {
                 crate::widgets::glyph(ui, crate::widgets::Glyph::Lock, 10.5, theme.text_faint);
             }
             let (dot, _) = ui.allocate_exact_size(egui::vec2(8.0, 8.0), egui::Sense::hover());
@@ -406,14 +417,14 @@ impl Tab {
         });
         // What reads aloud, by its name: the screen reader or the voice.
         if let Some(name) = self.voice.through().filter(|_| self.voice.enabled()) {
-            ui.label(small(&name, theme.text_faint))
+            ui.add(Label::new(small(&name, theme.text_faint)).truncate())
                 .on_hover_text(trf("Active voice: {0}.", &[&name]));
         }
         if self.log.is_some() {
-            ui.label(small(tr("Logging"), theme.text_faint));
+            ui.add(Label::new(small(tr("Logging"), theme.text_faint)).truncate());
         }
         if self.walk.is_some() {
-            ui.label(small(tr("On the way"), theme.accent));
+            ui.add(Label::new(small(tr("On the way"), theme.accent)).truncate());
         }
     }
 }

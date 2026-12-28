@@ -111,16 +111,25 @@ impl Tab {
         let Some(renaming) = &mut self.editor.renaming else {
             return line.rect;
         };
-        let name = renaming.typed.trim().to_owned();
-        let target = joined(parent_of(&renaming.path), &name);
-        let wrong = name.is_empty()
-            || name.contains('/')
-            || (target != renaming.path && taken.contains(&target));
         let id = ui.make_persistent_id(("folder name", kind));
-        let field =
-            widgets::folder_name_field(ui, line.rect, item.depth, &mut renaming.typed, id, wrong);
-        ui.ctx()
-            .accesskit_node_builder(field.id, |node| node.set_label(tr("Folder name")));
+        let (field, problem) = widgets::folder_name_field(
+            ui,
+            line.rect,
+            item.depth,
+            &mut renaming.typed,
+            id,
+            |name| {
+                if name.is_empty() {
+                    return Some(tr("Enter a folder name.").to_owned());
+                }
+                if name.contains('/') {
+                    return Some(tr("A folder's name cannot have a slash.").to_owned());
+                }
+                let target = joined(parent_of(path), name);
+                (target != *path && taken.contains(&target))
+                    .then(|| trf("There is a folder called {0} already.", &[name]))
+            },
+        );
         if renaming.fresh {
             renaming.fresh = false;
             field.request_focus();
@@ -130,36 +139,28 @@ impl Tab {
                 state.store(ui.ctx(), id);
             }
         }
-        // Why the name cannot be.
-        let problem = match () {
-            _ if name.is_empty() => None,
-            _ if name.contains('/') => Some(tr("A folder's name cannot have a slash.").to_owned()),
-            _ if wrong => Some(trf("There is a folder called {0} already.", &[&name])),
-            _ => None,
-        };
-        // The field's edge turns red; what is wrong is said over it, and
-        // to a screen reader with the field.
-        if let Some(problem) = &problem {
-            field.clone().on_hover_text(problem);
-            (ui.ctx())
-                .accesskit_node_builder(field.id, |node| node.set_description(problem.clone()));
-        }
         let entered = field.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter));
         if ui.input(|input| input.key_pressed(Key::Escape)) {
             self.editor.renaming = None;
-        } else if entered && wrong {
+        } else if entered && let Some(problem) = &problem {
             // Kept, to be changed, and why said again.
             field.request_focus();
-            if let Some(problem) = &problem {
-                self.voice.say_now(problem);
-            }
+            self.voice.say_now(problem);
         } else if field.lost_focus()
-            && let Some(Renaming { path, choose, .. }) = self.editor.renaming.take()
+            && let Some(Renaming {
+                path,
+                choose,
+                typed,
+                ..
+            }) = self.editor.renaming.take()
         {
-            let named = match !wrong && target != path && self.move_folder(kind, &path, &target) {
-                true => target,
-                false => path,
-            };
+            let target = joined(parent_of(&path), typed.trim());
+            let named =
+                match problem.is_none() && target != path && self.move_folder(kind, &path, &target)
+                {
+                    true => target,
+                    false => path,
+                };
             // A folder made is chosen once named, with the keyboard back on
             // it; one renamed is chosen if it was.
             if choose {

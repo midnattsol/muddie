@@ -5,27 +5,31 @@ use super::*;
 /// Where the arrow of a folder's line ends, given the line and how many
 /// folders in it is: a click before it opens or closes the folder.
 pub fn folder_arrow_end(line: egui::Rect, depth: usize) -> f32 {
-    line.left() + INDENT * depth as f32 + 22.0
+    line_start(line, depth) + 22.0
 }
 
 /// The field a folder's name is typed in, over its line, where the name
 /// is: in the name's own letters, centred on the line, framed as the other
-/// fields are, in the colour of a mistake if the name cannot be.
+/// fields are. Check the name after the edit so Enter, the frame and the
+/// screen reader agree on the latest text.
 pub fn folder_name_field(
     ui: &mut Ui,
     line: egui::Rect,
     depth: usize,
     name: &mut String,
     id: egui::Id,
-    wrong: bool,
-) -> Response {
+    check: impl FnOnce(&str) -> Option<String>,
+) -> (Response, Option<String>) {
     let theme = theme::current();
     // Clear of the folder drawn before it, with room inside, and short of
     // the count and the switch.
-    let left = line.left() + INDENT * depth as f32 + 40.0;
+    let left = line_start(line, depth) + 40.0;
     let place = egui::Rect::from_min_max(
         egui::pos2(left, line.center().y - 12.0),
-        egui::pos2(line.right() - 70.0, line.center().y + 12.0),
+        egui::pos2(
+            (line.right() - 70.0).max(left + 14.0),
+            line.center().y + 12.0,
+        ),
     );
     ui.painter().rect_filled(
         place,
@@ -48,19 +52,34 @@ pub fn folder_name_field(
             .font(font)
             .desired_width(text.width()),
     );
-    let edge = if wrong { theme.danger } else { theme.accent };
+    let problem = check(name.trim());
+    ui.ctx().accesskit_node_builder(field.id, |node| {
+        node.set_label(crate::i18n::tr("Folder name"));
+        if let Some(reason) = &problem {
+            node.set_invalid(egui::accesskit::Invalid::True);
+            node.set_description(reason.as_str());
+        }
+    });
+    let edge = if problem.is_some() {
+        theme.danger
+    } else {
+        theme.accent
+    };
     ui.painter().rect_stroke(
         place,
         theme::tokens::corner(theme::tokens::RADIUS_SM),
         Stroke::new(1.0, edge),
         egui::StrokeKind::Inside,
     );
-    field
+    if let Some(reason) = &problem {
+        field.clone().on_hover_text(reason);
+    }
+    (field, problem)
 }
 
 /// A folder in a list: an arrow that points down when it is open, a folder,
-/// its name and how many it holds, `depth` folders in. Faded unless
-/// `active`; marked as a thing of the list is when `selected`. Room is left
+/// its name and how many it holds, `depth` folders in. Selected folders
+/// have the same highlight as items in the list. Room is left
 /// at the right for its switch.
 pub struct FolderRow<'a> {
     pub name: &'a str,
@@ -79,7 +98,6 @@ impl FolderRow<'_> {
     pub fn show(self, ui: &mut Ui) -> Response {
         let theme = theme::current();
         let response = list_line(ui, FOLDER_ROW, self.key, self.current);
-        let rect = response.rect;
         // Open or closed, not ticked; chosen; how many it holds, and
         // whether it is off, as it is seen.
         response.widget_info(|| WidgetInfo::labeled(Role::TreeItem, ui.is_enabled(), self.name));
@@ -100,20 +118,14 @@ impl FolderRow<'_> {
             about.extend(level_words(self.depth));
             node.set_description(about.join(", "));
         });
-        if !ui.is_rect_visible(rect) {
+        let Some(body) = line_body(ui, &response, self.depth, self.selected) else {
             return response;
-        }
-        let body = indented(ui, rect, self.depth);
-        line_backdrop(ui, body, self.selected, response.hovered());
-        if response.has_focus() {
-            paint_focus_ring(
-                ui.painter(),
-                body,
-                theme::tokens::corner(theme::tokens::RADIUS_MD),
-            );
-        }
-        let fade = if self.active { 1.0 } else { 0.45 };
-        let ink = theme.text_dim.gamma_multiply(fade);
+        };
+        let ink = if self.active {
+            theme.text_dim
+        } else {
+            theme.text_faint
+        };
         let stroke = Stroke::new(1.4, ink);
         let tip = body.left_center() + vec2(12.0, 0.0);
         let arrow = match self.open {
@@ -130,15 +142,20 @@ impl FolderRow<'_> {
         };
         ui.painter().add(egui::Shape::line(arrow, stroke));
         draw_folder(ui.painter(), body.left_center() + vec2(30.0, 0.0), stroke);
-        let painter = ui
-            .painter()
-            .with_clip_rect(body.with_max_x(body.right() - 80.0));
-        painter.text(
-            body.left_center() + vec2(42.0, 0.0),
-            egui::Align2::LEFT_CENTER,
+        let room = body
+            .with_min_x(body.left() + 42.0)
+            .with_max_x(body.right() - 80.0);
+        let colour = if self.active {
+            theme.text
+        } else {
+            theme.text_dim
+        };
+        let shown = paint_line(
+            ui.painter(),
+            room,
             self.name,
             theme::font(Weight::Medium, 13.0),
-            theme.text.gamma_multiply(fade),
+            colour,
         );
         ui.painter().text(
             body.right_center() - vec2(58.0, 0.0),
@@ -147,6 +164,9 @@ impl FolderRow<'_> {
             theme::font(Weight::Regular, 11.5),
             theme.text_faint,
         );
+        if shown.is_none() {
+            return name_tip(response, self.name);
+        }
         response
     }
 }

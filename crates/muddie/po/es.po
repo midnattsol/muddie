@@ -1319,8 +1319,8 @@ msgid "Updating {0}…"
 msgstr "Actualizando {0}…"
 
 #, python-brace-format
-msgid "Connecting to {0}:{1}…"
-msgstr "Conectando a {0}:{1}…"
+msgid "Connecting to {0}…"
+msgstr "Conectando a {0}…"
 
 msgid "Del"
 msgstr "Supr"
@@ -2731,6 +2731,9 @@ msgstr "Nota en {0}"
 msgid "What speaks"
 msgstr "Qué habla"
 
+msgid "Enter a folder name."
+msgstr "Indica un nombre para la carpeta."
+
 msgid "A folder's name cannot have a slash."
 msgstr "El nombre de una carpeta no puede llevar barra."
 
@@ -3075,7 +3078,8 @@ msgstr "Elegidas por {0}, que va primero."
 msgid "No keys"
 msgstr "Sin teclas"
 
-
+msgid "no keys"
+msgstr "sin teclas"
 
 msgid "Shift+F10 opens the room's menu, with all that is done with it. Escape, or typing, goes back to the command line."
 msgstr "Mayús+F10 abre el menú de la sala, con todo lo que se puede hacer con ella. Escape, o escribir, vuelve a la línea de órdenes."

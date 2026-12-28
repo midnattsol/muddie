@@ -10,6 +10,7 @@ pub(super) const PARTIAL_SETTLE: Duration = Duration::from_millis(400);
 impl Tab {
     pub(super) fn submit(&mut self) {
         let line = std::mem::take(&mut self.input);
+        self.completion = Default::default();
         // The command stays, selected, to be sent again or typed over.
         // Never a password.
         let secret = self.typing_secret();
@@ -83,7 +84,21 @@ impl Tab {
             surrender(ui, egui::SurrenderFocusOn::Never);
         }
         let mut output = self.command_field(ui, id, focused);
+        // The field doubles as a password prompt. Never keep hidden text
+        // in the ordinary command line's undo stack.
+        if self.typing_secret() {
+            output.state.clear_undoer();
+        }
         surrender(ui, egui::SurrenderFocusOn::Clicks);
+        if output.response.changed() {
+            self.completion = Default::default();
+        }
+        if completing || output.response.changed() {
+            self.history.stop_browsing();
+        }
+        if output.response.has_focus() {
+            self.line_keys(ui);
+        }
         self.place_cursor(ui, id, &mut output, completing);
         let response = output.response;
         self.panels.zone_line = Some(response.id);
@@ -93,9 +108,6 @@ impl Tab {
             node.set_label(tr("Command"));
             node.clear_placeholder();
         });
-        if response.has_focus() {
-            self.line_keys(ui);
-        }
         let submitted = response.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter));
         if submitted {
             self.submit();
@@ -205,7 +217,7 @@ impl Tab {
                     .password(secret)
                     // Keeps Tab from moving to the next control while there
                     // is a word to complete.
-                    .lock_focus(has_text)
+                    .lock_focus(has_text && !secret)
                     // In the typeface of what will be typed, so it sits on
                     // the same line.
                     .hint_text(hint)
@@ -243,7 +255,7 @@ impl Tab {
         {
             self.kept_input = None;
         }
-        if completing || std::mem::take(&mut self.cursor_to_end) {
+        if std::mem::take(&mut self.cursor_to_end) || completing {
             output
                 .state
                 .cursor
@@ -263,9 +275,16 @@ impl Tab {
                 crate::shortcuts::FIND.pressed(input),
             )
         });
+        if find {
+            self.open_find();
+        }
+        if self.typing_secret() || !(up || down || search) {
+            return;
+        }
+        let before = self.input.clone();
         // A command left from before is the newest in the history: the
         // arrows start from it, not from what its text happens to match.
-        if (up || down || search) && self.kept_input.take().is_some() {
+        if self.kept_input.take().is_some() {
             self.input.clear();
             if up {
                 self.history.older(&mut self.input);
@@ -276,16 +295,16 @@ impl Tab {
         } else if down {
             self.history.newer(&mut self.input);
         } else if search {
-            let before = self.input.clone();
-            self.history.search(&mut self.input);
-            let found = self.input.clone();
-            self.voice.say_now(match found == before {
-                true => tr("No earlier command has it."),
-                false => &found,
+            let found = self.history.search(&mut self.input);
+            self.voice.say_now(if found {
+                &self.input
+            } else {
+                tr("No earlier command has it.")
             });
         }
-        if find {
-            self.open_find();
+        if self.input != before {
+            self.cursor_to_end = true;
+            self.completion = Default::default();
         }
     }
 
@@ -304,13 +323,14 @@ impl Tab {
                         hint: tr("Find in the output"),
                         label: tr("Find"),
                         size: 13.0,
-                        width: 240.0,
+                        width: (ui.available_width() - 190.0).clamp(60.0, 240.0),
                         id: None,
                         lock_focus: false,
                     };
                     let field = crate::widgets::search_field(ui, &mut self.find.query, look);
                     if field.changed() {
                         self.find.place = None;
+                        self.output.reset_find();
                     }
                     if std::mem::take(&mut self.find.wants_focus) {
                         field.request_focus();
@@ -332,30 +352,25 @@ impl Tab {
                     let next = glyph_button(ui, Glyph::Down, tr("Next")).clicked();
                     close = glyph_button(ui, Glyph::Close, tr("Close")).clicked();
                     if previous || (enter && !shift) {
-                        asked = Some((false, enter));
+                        asked = Some(false);
                     } else if next || (enter && shift) {
-                        asked = Some((true, enter));
+                        asked = Some(true);
                     }
                     if enter {
                         field.request_focus();
                     }
                 });
         });
-        if let Some((forward, _)) = asked {
+        if let Some(forward) = asked {
             let found = self.output.find(&self.find.query, forward);
-            self.find.place = self.output.found_place(&self.find.query);
-            match found {
-                Some(row) => {
-                    let text = self.output.text(row).trim();
-                    let said = match self.find.place {
-                        Some((at, of)) => {
-                            trf("{0} of {1}: {2}", &[&at.to_string(), &of.to_string(), text])
-                        }
-                        None => text.to_owned(),
-                    };
-                    self.voice.say_now(&said);
-                }
-                None => self.voice.say_now(tr("Not found.")),
+            self.find.place = found.map(|found| found.place);
+            if let Some(found) = found {
+                let text = self.output.text(found.row).trim();
+                let (at, of) = found.place;
+                let said = trf("{0} of {1}: {2}", &[&at.to_string(), &of.to_string(), text]);
+                self.voice.say_now(&said);
+            } else {
+                self.voice.say_now(tr("Not found."));
             }
         }
         let escape = crate::widgets::take_escape(ui);

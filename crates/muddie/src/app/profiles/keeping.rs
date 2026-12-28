@@ -13,47 +13,60 @@ pub(in crate::app) fn only_typed(now: &Profile, before: &Profile) -> bool {
 }
 
 impl App {
-    /// Keeps the profile being edited: what is switched at once, what is
-    /// typed once typing stops, and all of it when the settings close.
-    pub(in crate::app) fn keep_profile(&mut self, ctx: &egui::Context, open: bool) {
+    /// Switches are saved at once. Text waits until typing stops.
+    pub(in crate::app) fn keep_profile(&mut self, ctx: &egui::Context) {
         self.reread_profile();
         let Some(edit) = self.editing.as_mut() else {
             return;
         };
+        let mut immediate = false;
         if edit.draft != edit.seen {
-            let typed_only = only_typed(&edit.draft, &edit.seen);
-            edit.seen = edit.draft.clone();
+            immediate = !only_typed(&edit.draft, &edit.seen);
+            edit.seen.clone_from(&edit.draft);
             edit.settle.changed();
-            if !typed_only {
-                edit.settle.clear();
-                return self.save_profile_now();
-            }
         }
-        let due = edit.settle.due(ctx);
-        if due || (!open && edit.draft != edit.saved) {
-            self.save_profile_now();
-        }
-        if !open {
-            self.keep_password();
+        if immediate || edit.settle.due(ctx) {
+            self.profile_error = self.save_profile_now().err();
         }
     }
 
-    /// Writes the profile being edited, and hands it to the sessions that
-    /// play with it.
-    pub(in crate::app) fn save_profile_now(&mut self) {
+    /// Finish both pending writes before changing profiles, copying or
+    /// moving their files, connecting, or leaving the application.
+    pub(in crate::app) fn keep_chosen_profile(&mut self) -> Result<(), String> {
+        self.reread_profile();
+        self.save_profile_now()?;
+        let Some(edit) = self.editing.as_mut() else {
+            return Ok(());
+        };
+        if !edit.password.is_empty() {
+            crate::secrets::set_password(&edit.name, Some(&edit.password)).map_err(|error| {
+                trf(
+                    "The password could not be saved in the keyring: {0}",
+                    &[&error],
+                )
+            })?;
+            edit.password.clear();
+        }
+        Ok(())
+    }
+
+    /// Writes the profile being edited and hands it to its sessions.
+    fn save_profile_now(&mut self) -> Result<(), String> {
         let (Some(profiles), Some(edit)) = (&self.profiles, self.editing.as_mut()) else {
-            return;
+            return Ok(());
         };
         edit.settle.clear();
-        self.profile_error = None;
-        if let Err(error) = profiles.save(&edit.name, &edit.draft) {
-            self.profile_error = Some(trf("Could not save the profile: {0}", &[&error]));
-            return;
+        if edit.draft == edit.saved {
+            return Ok(());
         }
-        edit.saved = edit.draft.clone();
-        edit.seen = edit.draft.clone();
+        profiles
+            .save(&edit.name, &edit.draft)
+            .map_err(|error| trf("Could not save the profile: {0}", &[&error]))?;
+        edit.saved.clone_from(&edit.draft);
+        edit.seen.clone_from(&edit.draft);
         let (name, profile) = (edit.name.clone(), edit.draft.clone());
         self.hand_profile(&name, &profile);
+        Ok(())
     }
 
     /// Hands a profile just saved to the sessions that play with it, the
@@ -61,10 +74,18 @@ impl App {
     /// an AI, which the window then shows, keeping what is being typed in
     /// it and not saved yet.
     pub(in crate::app) fn hand_profile(&mut self, name: &str, profile: &crate::profile::Profile) {
-        for tab in self.tabs.iter_mut().filter(|tab| tab.uses_profile(name)) {
-            tab.adopt_profile(profile);
+        let sessions = self.tabs.iter_mut().chain(self.profile_session.as_mut());
+        for tab in sessions {
+            tab.profiles_changed();
+            if tab.uses_profile(name) {
+                tab.adopt_profile(profile);
+            }
         }
-        if self.editing.as_ref().is_some_and(|edit| edit.name == name) {
+        if self
+            .editing
+            .as_ref()
+            .is_some_and(|edit| edit.name == name && edit.saved != *profile)
+        {
             self.show_stored(profile.clone());
         }
     }
@@ -104,22 +125,5 @@ impl App {
         edit.saved = stored;
         edit.seen = draft.clone();
         edit.draft = draft;
-    }
-
-    /// Puts the password typed in the keyring, under the profile.
-    pub(in crate::app) fn keep_password(&mut self) {
-        let Some(edit) = self.editing.as_mut() else {
-            return;
-        };
-        if edit.password.is_empty() {
-            return;
-        }
-        let password = std::mem::take(&mut edit.password);
-        if let Err(error) = crate::secrets::set_password(&edit.name, Some(&password)) {
-            self.profile_error = Some(trf(
-                "The password could not be saved in the keyring: {0}",
-                &[&error],
-            ));
-        }
     }
 }

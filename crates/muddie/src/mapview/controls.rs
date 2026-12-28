@@ -109,7 +109,7 @@ impl MapView {
         widgets::menu_heading(ui, &numbered(map, room));
         // The heading is not reached by the keyboard: the first
         // item says which room the menu is of.
-        let go = widgets::menu_item(ui, tr("Go here"), "Enter");
+        let go = widgets::menu_item(ui, tr("Go here"), crate::shortcuts::MAP_GO.written());
         let of = numbered(map, room);
         (ui.ctx()).accesskit_node_builder(go.id, |node| node.set_description(of));
         if go.clicked() {

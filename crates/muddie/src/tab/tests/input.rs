@@ -3,6 +3,31 @@
 use super::*;
 
 #[test]
+fn changing_the_output_query_starts_again_at_the_latest_match() {
+    let mut harness = window(None);
+    let tab = harness.state_mut().tab_mut();
+    for line in ["orc one", "elf", "orc two"] {
+        tab.output.push_local(line);
+    }
+    tab.open_find();
+    harness.run_steps(3);
+    for (query, expected) in [("elf", (1, 1)), ("orc", (2, 2))] {
+        let find = harness.get_by_role_and_label(egui::Role::TextInput, "Find");
+        assert!(find.is_focused());
+        harness.key_press_modifiers(Modifiers::COMMAND, Key::A);
+        harness.run_steps(2);
+        harness
+            .get_by_role_and_label(egui::Role::TextInput, "Find")
+            .type_text(query);
+        harness.run_steps(2);
+        assert!(harness.state().tab().find.place.is_none());
+        harness.key_press(Key::Enter);
+        harness.run_steps(2);
+        assert_eq!(harness.state().tab().find.place, Some(expected));
+    }
+}
+
+#[test]
 fn tab_completes_from_recent_output() {
     let mut harness = window(None);
     let app = harness.state_mut().tab_mut();
@@ -15,6 +40,68 @@ fn tab_completes_from_recent_output() {
     harness.key_press(Key::Tab);
     harness.run_steps(2);
     assert_eq!(harness.state().tab().input, "kill golden");
+}
+
+#[test]
+fn each_session_keeps_its_own_command_field_and_draft() {
+    let mut harness = window(None);
+    let command = |harness: &Harness<'_, App>| {
+        assert!(harness.get_by_label("Command").is_focused());
+        harness.ctx.memory(|memory| memory.focused()).unwrap()
+    };
+    harness.event(egui::Event::Text("first draft".into()));
+    harness.run_steps(3);
+    let first = command(&harness);
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::T);
+    harness.run_steps(2);
+    harness.state_mut().tab_mut().started = true;
+    harness.run_steps(4);
+    let second = command(&harness);
+    assert_ne!(first, second);
+    harness.event(egui::Event::Text("second draft".into()));
+    harness.run_steps(2);
+    for (field, draft) in [(first, "first draft"), (second, "second draft")] {
+        harness.key_press_modifiers(Modifiers::COMMAND, Key::Tab);
+        harness.run_steps(4);
+        assert_eq!(command(&harness), field);
+        assert_eq!(harness.state().tab().input, draft);
+    }
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::W);
+    harness.run_steps(4);
+    assert_eq!(command(&harness), first);
+}
+
+#[test]
+fn a_hidden_line_can_be_left_with_tab_and_does_not_browse_commands() {
+    let mut harness = window(None);
+    let tab = harness.state_mut().tab_mut();
+    tab.input_hidden = true;
+    tab.history.add("look");
+    tab.input = "lo".into();
+    harness.run_steps(3);
+    harness.key_press(Key::ArrowUp);
+    harness.run_steps(2);
+    assert_eq!(harness.state().tab().input, "lo");
+    harness.key_press(Key::Tab);
+    harness.run_steps(3);
+    assert_eq!(harness.state().tab().input, "lo");
+    assert!(!harness.get_by_label("Command").is_focused());
+}
+
+#[test]
+fn an_edited_history_entry_becomes_the_new_draft() {
+    let mut harness = window(None);
+    let tab = harness.state_mut().tab_mut();
+    tab.history.add("look");
+    tab.history.add("say hi");
+    harness.key_press(Key::ArrowUp);
+    harness.run_steps(3);
+    harness.event(egui::Event::Text("!".into()));
+    harness.run_steps(3);
+    assert_eq!(harness.state().tab().input, "say hi!");
+    harness.key_press(Key::ArrowDown);
+    harness.run_steps(3);
+    assert_eq!(harness.state().tab().input, "say hi!");
 }
 
 #[test]
@@ -457,6 +544,53 @@ fn macro_key_is_recorded_from_the_next_key_pressed() {
         ),
         ("numpad8", false)
     );
+}
+
+#[test]
+fn recording_a_macro_takes_the_key_before_the_window() {
+    let mut harness = window(None);
+    let app = harness.state_mut().tab_mut();
+    app.open_automation(automation::MACROS);
+    app.editor.draft.macros.push(Macro::default());
+    app.editor.recording_key = true;
+    harness.run_steps(3);
+    // Ctrl+Tab changes sessions on every platform.
+    harness.key_press_modifiers(Modifiers::CTRL, Key::Tab);
+    harness.run_steps(3);
+    let app = harness.state().tab();
+    assert!(!app.editor.recording_key);
+    assert_eq!(app.editor.draft.macros[0].when.key, "ctrl+tab");
+}
+
+#[test]
+fn messages_do_not_open_over_the_palette_or_a_dialog() {
+    let mut harness = window(None);
+    let (held, key) = crate::shortcuts::MESSAGES.first();
+    harness.state_mut().tab_mut().note("A message.");
+    harness
+        .state_mut()
+        .open_settings(crate::app::Section::General);
+    harness.run_steps(3);
+    harness.key_press_modifiers(held, key);
+    harness.run_steps(3);
+    assert!(!egui::Popup::is_any_open(&harness.ctx));
+    harness.key_press(Key::Escape);
+    harness.run_steps(3);
+    harness.state_mut().tab_mut().toggle_palette();
+    harness.run_steps(3);
+    harness.key_press_modifiers(held, key);
+    harness.run_steps(3);
+    assert!(!egui::Popup::is_any_open(&harness.ctx));
+    assert!(
+        harness
+            .get_by_role_and_label(egui::Role::TextInput, "Palette")
+            .is_focused()
+    );
+    harness.key_press(Key::Escape);
+    harness.run_steps(3);
+    harness.key_press_modifiers(held, key);
+    harness.run_steps(3);
+    assert!(egui::Popup::is_any_open(&harness.ctx));
 }
 
 #[test]

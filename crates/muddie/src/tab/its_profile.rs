@@ -25,28 +25,16 @@ impl Tab {
         self.config.to_profile(&self.language.chosen)
     }
 
-    /// What a connection is made with, to tell when the profile says
-    /// otherwise.
-    pub(super) fn connection_key(&self) -> String {
-        let fields = [
-            &self.config.host,
-            &self.config.port,
-            &self.config.encoding,
-            &self.config.character,
-        ];
-        let fields: Vec<&str> = fields.iter().map(|field| field.trim()).collect();
-        format!(
-            "{}|{}|{}",
-            fields.join("|"),
-            self.config.tls,
-            self.config.verify_certificate
-        )
-    }
-
-    /// Whether it is connected otherwise than its profile now says, so
-    /// that connecting again would apply what changed.
+    /// Whether connecting again would apply a pending profile change.
     pub fn connection_outdated(&self) -> bool {
-        self.connection.is_some() && self.connected_with.as_deref() != Some(&self.connection_key())
+        self.connection.as_ref().is_some_and(|live| {
+            live.target.host != self.config.host.trim()
+                || Some(live.target.port) != self.config.parsed_port()
+                || live.target.tls != self.config.tls
+                || live.target.verify_certificate != self.config.verify_certificate
+                || live.encoding != self.config.encoding.trim()
+                || live.character != self.config.character.trim()
+        })
     }
 
     /// Takes what its profile has now, as the settings saved it: where to
@@ -76,7 +64,6 @@ impl Tab {
     /// Its profile was given another name, and went with all it has.
     pub fn profile_renamed(&mut self, to: &str) {
         self.profile = Some(to.to_owned());
-        self.profile_name = to.to_owned();
         self.reopen_profile_map();
         // Its remembered values are now in the new folder.
         self.load_scripts();
@@ -88,13 +75,12 @@ impl Tab {
         self.welcome_profiles = None;
     }
 
-    /// Whether the session wrote its profile since this was last asked:
-    /// a plugin switched from a command, say.
     /// The settings its scripts set since it was last asked.
     pub fn take_settings_set(&mut self) -> Vec<(String, String, serde_json::Value)> {
         std::mem::take(&mut self.settings_set)
     }
 
+    /// Whether the session wrote its profile since this was last asked.
     pub fn take_profile_written(&mut self) -> bool {
         std::mem::take(&mut self.profile_written)
     }
@@ -134,9 +120,22 @@ impl Tab {
     }
 
     /// Saves this session, which has no profile, as one of this name.
-    pub fn save_as_profile(&mut self, name: &str) {
-        self.profile_name = name.to_owned();
-        self.save_profile();
+    pub fn save_as_profile(&mut self, name: &str) -> Result<(), String> {
+        let profiles = self.profiles.as_ref().ok_or_else(|| {
+            tr("Profiles cannot be saved: no configuration folder was found.").to_owned()
+        })?;
+        let profile = self
+            .profile_now()
+            .ok_or_else(|| tr("The port must be a number from 1 to 65535.").to_owned())?;
+        profiles
+            .save(name, &profile)
+            .map_err(|error| trf("Could not save the profile: {0}", &[&error]))?;
+        self.profile_written = true;
+        self.profile = Some(name.to_owned());
+        self.load_scripts();
+        self.welcome_profiles = None;
+        self.note(&trf("Profile {0} saved.", &[name]));
+        Ok(())
     }
 
     /// What the client said since the message of this number, to be
@@ -190,7 +189,6 @@ impl Tab {
             self.config.clear_profile_extras();
         }
         self.plugin_offer = None;
-        self.profile_name = name.clone().unwrap_or_default();
         self.profile = name;
         self.load_layout();
         self.load_scripts();
@@ -211,45 +209,6 @@ impl Tab {
         match saved {
             Ok(()) => self.profile_written = true,
             Err(error) => self.refuse(&trf("Could not save the profile: {0}", &[&error])),
-        }
-    }
-
-    /// Saves the connection settings as the profile of the name given for
-    /// it.
-    pub(super) fn save_profile(&mut self) {
-        let name = self.profile_name.trim().to_owned();
-        let Some(profiles) = &self.profiles else {
-            return self.refuse(tr(
-                "Profiles cannot be saved: no configuration folder was found.",
-            ));
-        };
-        let Some(profile) = self.profile_now() else {
-            return self.refuse(tr("The port must be a number from 1 to 65535."));
-        };
-        match profiles.save(&name, &profile) {
-            Ok(()) => {
-                let renamed = self.profile.as_deref() != Some(&name);
-                self.profile_written = true;
-                self.profile = Some(name.clone());
-                if renamed {
-                    self.load_scripts();
-                }
-                self.welcome_profiles = None;
-                self.note(&trf("Profile {0} saved.", &[&name]));
-                let password = std::mem::take(&mut self.new_password);
-                if !password.is_empty()
-                    && let Err(error) = secrets::set_password(&name, Some(&password))
-                {
-                    self.refuse(&trf(
-                        "The password could not be saved in the keyring: {0}",
-                        &[&error],
-                    ));
-                }
-            }
-            Err(error) => self.refuse(&trf(
-                "Could not save the profile: {0}",
-                &[&error.to_string()],
-            )),
         }
     }
 }

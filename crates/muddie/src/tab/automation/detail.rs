@@ -40,39 +40,60 @@ pub(in crate::tab) fn sends_said(
     (!sent.is_empty()).then(|| trf("sends {0}", &[&sent.join("; ")]))
 }
 
-/// What a rule does: either the commands it sends or the script it runs.
-pub(in crate::tab) struct ActionEdit<'a> {
-    pub(in crate::tab) luau: &'a mut bool,
-    pub(in crate::tab) commands: &'a mut String,
-    pub(in crate::tab) code: &'a mut String,
-    /// The rule matches something, so there are groups to refer to.
-    pub(in crate::tab) matched: bool,
-    pub(in crate::tab) commands_hint: &'a str,
-    pub(in crate::tab) script_hint: &'a str,
-    pub(in crate::tab) about_commands: &'a str,
-    pub(in crate::tab) about_script: &'a str,
-    /// How tall its editor was made, and whether it is open larger.
-    pub(in crate::tab) sizes: &'a mut widgets::CodeSizes,
-    /// The rule's name, for the heading of its editor open larger.
-    pub(in crate::tab) name: String,
+/// The examples and explanations particular to each kind of rule.
+pub(super) struct ActionHints {
+    pub matched: bool,
+    pub commands_hint: &'static str,
+    pub script_hint: &'static str,
+    pub about_commands: &'static str,
+    pub about_script: &'static str,
 }
 
-/// The part of a rule that says what it does, the same for triggers,
-/// aliases, macros and timers: a card with the choice between commands
-/// and a Luau script, and the editor of the one chosen, which fits what it
-/// holds until it is made taller or shorter by its grip, and which opens
-/// larger, over the window, from the card's heading. Returns what to say
-/// when the editor's height was changed with the keyboard.
-pub(in crate::tab) fn action_block(
-    ui: &mut egui::Ui,
-    mut action: ActionEdit<'_>,
-    mistake: Option<&(usize, String)>,
-) -> Option<String> {
-    let mut expand = None;
-    let said = action_card(ui, &mut action, mistake, &mut expand);
-    let expand = expand?;
-    expanded_editor(ui, action, mistake, &expand);
-    said
+/// The fields common to triggers, aliases, macros and timers.
+struct ActionEdit<'a> {
+    luau: &'a mut bool,
+    commands: &'a mut String,
+    code: &'a mut String,
+    hints: ActionHints,
+    sizes: &'a mut widgets::CodeSizes,
+    name: String,
+}
+
+impl Tab {
+    /// Check the script, edit the action in either size, and announce any
+    /// change of height made with the keyboard.
+    pub(super) fn rule_action<T: crate::rules::When>(
+        &mut self,
+        ui: &mut egui::Ui,
+        index: usize,
+        rules: impl FnOnce(&mut Rules) -> &mut Vec<crate::rules::Rule<T>>,
+        hints: ActionHints,
+    ) {
+        let rules = rules(&mut self.editor.draft);
+        let name = list::rule_title(rules, index);
+        let rule = &mut rules[index];
+        let mistake = if rule.luau {
+            self.editor.checks.of(&self.scripts, &rule.code)
+        } else {
+            None
+        };
+        let mut action = ActionEdit {
+            luau: &mut rule.luau,
+            commands: &mut rule.send,
+            code: &mut rule.code,
+            hints,
+            sizes: &mut self.editor.code,
+            name,
+        };
+        let mut expand = None;
+        let said = action_card(ui, &mut action, mistake.as_ref(), &mut expand);
+        if let Some(expand) = expand {
+            expanded_editor(ui, action, mistake.as_ref(), &expand);
+        }
+        if let Some(said) = said {
+            self.voice.say_now(&said);
+        }
+    }
 }
 
 /// The card of what a rule does: the choice between commands and a Luau
@@ -89,9 +110,13 @@ fn action_card(
     let commands = &mut *action.commands;
     let script = &mut *action.code;
     let sizes = &mut *action.sizes;
-    let (matched, commands_hint, script_hint) =
-        (action.matched, action.commands_hint, action.script_hint);
-    let (about_commands, about_script) = (action.about_commands, action.about_script);
+    let ActionHints {
+        matched,
+        commands_hint,
+        script_hint,
+        about_commands,
+        about_script,
+    } = action.hints;
     widgets::card(
         ui,
         Some(widgets::Glyph::Send),
@@ -159,14 +184,18 @@ fn expanded_editor(
         luau: lua,
         commands,
         code: script,
-        commands_hint,
-        script_hint,
+        hints:
+            ActionHints {
+                commands_hint,
+                script_hint,
+                ..
+            },
         sizes,
         name,
-        ..
     } = action;
     let focus = egui::Id::unique("focus the expanded editor");
     if expand.clicked() {
+        expand.request_focus();
         sizes.expanded = true;
         ui.data_mut(|data| data.insert_temp(focus, true));
     }
@@ -186,7 +215,6 @@ fn expanded_editor(
         name => format!("{label} · {name}"),
     };
     let screen = ui.ctx().content_rect();
-    let tall = (screen.height() - 190.0).max(160.0);
     widgets::dialog(
         ui.ctx(),
         "expanded editor",
@@ -194,7 +222,7 @@ fn expanded_editor(
         &mut sizes.expanded,
         screen.width() - 120.0,
         |ui| {
-            let height = widgets::CodeHeight::Fixed(tall);
+            let height = widgets::CodeHeight::Fixed((ui.available_height() - 36.0).max(0.0));
             let editor = widgets::code_editor(
                 ui,
                 label,
@@ -212,19 +240,6 @@ fn expanded_editor(
             }
         },
     );
-    // Closed, the keyboard goes back to where it opened it: the frame after,
-    // as nothing under a dialog takes it while the dialog is drawn.
-    let back = focus.with("back");
-    if ui.data_mut(|data| data.remove_temp::<bool>(back)).is_some() {
-        expand.request_focus();
-    }
-    let was_open = ui.data(|data| data.get_temp::<bool>(focus.with("open")));
-    if !sizes.expanded && was_open == Some(true) {
-        ui.data_mut(|data| data.insert_temp(back, true));
-        ui.ctx().request_repaint();
-    }
-    let open = sizes.expanded;
-    ui.data_mut(|data| data.insert_temp(focus.with("open"), open));
 }
 
 pub(in crate::tab) fn rule_header(
@@ -307,17 +322,20 @@ pub(in crate::tab) fn script_rows(height: f32, taken: f32) -> usize {
 }
 
 /// The colours to choose among, as a row of swatches.
-pub(in crate::tab) fn swatches(ui: &mut egui::Ui, colour: &mut String) {
-    let theme = theme::current();
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 4.0;
-        for name in crate::panels::COLOUR_CHOICES {
-            let shown = crate::panels::colour_named(name).unwrap_or(theme.accent);
-            if widgets::swatch(ui, shown, *colour == name, tr(name)).clicked() {
-                *colour = name.to_owned();
-            }
-        }
-    });
+pub(in crate::tab) fn swatches(
+    ui: &mut egui::Ui,
+    label: &str,
+    colour: &mut String,
+    none: Option<&str>,
+) {
+    let choices = crate::panels::COLOUR_CHOICES
+        .into_iter()
+        .map(|name| (name, crate::panels::colour_named(name), tr(name)));
+    let last = none.map(|name| ("", None, name));
+    if let Some(picked) = widgets::colour_choices(ui, label, &colour.as_str(), choices.chain(last))
+    {
+        *colour = picked.to_owned();
+    }
 }
 
 impl Tab {

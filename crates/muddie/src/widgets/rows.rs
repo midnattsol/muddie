@@ -202,6 +202,34 @@ pub(super) fn row(
     about: Option<&str>,
     control: &mut dyn FnMut(&mut Ui) -> Response,
 ) -> Response {
+    let (control, shown) = if ui.available_width() < 340.0 {
+        // Keep the explanation together and the field usable at high zoom.
+        ui.vertical(|ui| {
+            ui.add_space(ROW_PADDING);
+            let (words, _) = row_words(ui, label, about);
+            ui.add_space(theme::tokens::SPACE_SM);
+            let field = control(ui);
+            ui.add_space(ROW_PADDING);
+            (field, words)
+        })
+        .inner
+    } else {
+        horizontal_row(ui, label, about, control)
+    };
+    describe_control(&control, label, about);
+    for words in shown {
+        ui.ctx()
+            .accesskit_node_builder(words, |node| node.set_hidden());
+    }
+    control
+}
+
+fn horizontal_row(
+    ui: &mut Ui,
+    label: &str,
+    about: Option<&str>,
+    control: &mut dyn FnMut(&mut Ui) -> Response,
+) -> (Response, Vec<egui::Id>) {
     let id = ui.scope_id().with(("row", label));
     let words = ui
         .ctx()
@@ -230,29 +258,7 @@ pub(super) fn row(
             ui.ctx().data_mut(|data| data.insert_temp(id, measured));
             ui.ctx().request_discard("a row's words changed height");
         }
-        // The control is named and described by the row's words, and they
-        // are not read again apart from it: a screen reader does not know
-        // what words a control was labelled by, and reads them on their own.
-        (ui.ctx()).accesskit_node_builder(control.id, |node| {
-            node.set_label(label);
-            // What a dropdown has chosen is told to screen readers on
-            // Linux only as part of what it is described by: elsewhere
-            // they read it themselves.
-            let chosen = (cfg!(target_os = "linux")
-                && node.role() == egui::accesskit::Role::ComboBox)
-                .then(|| node.value().map(str::to_owned))
-                .flatten();
-            match (chosen, about) {
-                (Some(chosen), Some(about)) => node.set_description(format!("{chosen}. {about}")),
-                (Some(chosen), None) => node.set_description(chosen),
-                (None, Some(about)) => node.set_description(about),
-                (None, None) => {}
-            }
-        });
-        for words in shown {
-            (ui.ctx()).accesskit_node_builder(words, |node| node.set_hidden());
-        }
-        control
+        (control, shown)
     })
     .inner
 }
@@ -281,8 +287,28 @@ fn row_words(ui: &mut Ui, label: &str, about: Option<&str>) -> (Vec<egui::Id>, f
 /// and keeps the words from being read again on their own: it does not
 /// know what words a control was labelled by.
 pub fn named_by(ui: &Ui, control: &Response, words: &Response, label: &str) {
-    (ui.ctx()).accesskit_node_builder(control.id, |node| node.set_label(label));
+    describe_control(control, label, None);
     (ui.ctx()).accesskit_node_builder(words.id, |node| node.set_hidden());
+}
+
+/// Name a control and give its explanation. Linux readers need the
+/// current choice in the description of a dropdown as well.
+pub fn describe_control(control: &Response, label: &str, about: Option<&str>) {
+    control.ctx.accesskit_node_builder(control.id, |node| {
+        node.set_label(label);
+        if node.placeholder() == Some(label) {
+            node.clear_placeholder();
+        }
+        let choice = node.value().filter(|value| {
+            cfg!(target_os = "linux") && node.role() == Role::ComboBox && !value.is_empty()
+        });
+        match (choice, about) {
+            (Some(value), Some(about)) => node.set_description(format!("{value}. {about}")),
+            (Some(value), None) => node.set_description(value.to_owned()),
+            (None, Some(about)) => node.set_description(about),
+            (None, None) => {}
+        }
+    });
 }
 
 /// Why something asked in a window cannot be done, under what it is

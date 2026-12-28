@@ -551,7 +551,7 @@ impl Tab {
     pub(super) fn tell_session(&mut self, connected: bool) {
         self.scripts.know_session(muddie_script::Session {
             connected,
-            host: self.config.host.clone(),
+            host: self.session_host().to_owned(),
             profile: self.profile.clone(),
         });
     }

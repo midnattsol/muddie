@@ -160,6 +160,7 @@ pub(in crate::tab) fn folder_row(
                 None => tr("Several folders").to_owned(),
                 Some(path) => path.replace('/', " › "),
             });
+        widgets::describe_control(&response, tr("Folder"), None);
         if response.changed()
             && let Some(path) = chosen
         {

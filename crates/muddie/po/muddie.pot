@@ -526,7 +526,7 @@ msgid "{0} cannot run: {1}"
 msgstr ""
 
 #, python-brace-format
-msgid "Connecting to {0}:{1}…"
+msgid "Connecting to {0}…"
 msgstr ""
 
 msgid "The port must be a number from 1 to 65535."
@@ -1956,6 +1956,9 @@ msgstr ""
 msgid "Folder name"
 msgstr ""
 
+msgid "Enter a folder name."
+msgstr ""
+
 msgid "A folder's name cannot have a slash."
 msgstr ""
 
@@ -2543,6 +2546,9 @@ msgid "Add keys…"
 msgstr ""
 
 msgid "No keys"
+msgstr ""
+
+msgid "no keys"
 msgstr ""
 
 msgid "Reset"

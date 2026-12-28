@@ -134,12 +134,10 @@ pub(super) const MOCHA: Theme = {
     }
 };
 
-/// Dusk: the blue-violet of a sky after sunset, with the amber of the
-/// last light as the one accent. The chrome is the lighter tone, and what
-/// is read or typed sits in darker wells.
-pub(super) const DUSK: Theme = {
-    let terminal = [
-        rgb(0x2c2f45),
+/// Dusk and Graphite use the same terminal colours except for black.
+const fn shared_terminal(black: Color32) -> [Color32; 16] {
+    [
+        black,
         rgb(0xf0767e),
         rgb(0x8fd68a),
         rgb(0xebc983),
@@ -155,7 +153,14 @@ pub(super) const DUSK: Theme = {
         rgb(0xe0a8fa),
         rgb(0x8ae3ec),
         rgb(0xffffff),
-    ];
+    ]
+}
+
+/// Dusk: the blue-violet of a sky after sunset, with the amber of the
+/// last light as the one accent. The chrome is the lighter tone, and what
+/// is read or typed sits in darker wells.
+pub(super) const DUSK: Theme = {
+    let terminal = shared_terminal(rgb(0x2c2f45));
     let text_faint = rgb(0x71759a);
     let accent = rgb(0xf6ad63);
     Theme {
@@ -279,24 +284,7 @@ pub(super) const NORD: Theme = {
 
 /// Neutral greys with a blue accent, for those who want no tint.
 pub(super) const GRAPHITE: Theme = {
-    let terminal = [
-        rgb(0x3a3a40),
-        rgb(0xf0767e),
-        rgb(0x8fd68a),
-        rgb(0xebc983),
-        rgb(0x6fb1f5),
-        rgb(0xc792ea),
-        rgb(0x63c7d1),
-        rgb(0xcfd2d9),
-        rgb(0x6d717b),
-        rgb(0xff8b94),
-        rgb(0xaeeb9c),
-        rgb(0xffdd93),
-        rgb(0x8fc8ff),
-        rgb(0xe0a8fa),
-        rgb(0x8ae3ec),
-        rgb(0xffffff),
-    ];
+    let terminal = shared_terminal(rgb(0x3a3a40));
     let text_faint = rgb(0x6e6e77);
     let accent = rgb(0x5b9dff);
     Theme {

@@ -6,6 +6,12 @@ use super::*;
 /// How wide the details of a rule are at most: wider, lines are long to
 /// read and controls far from their names.
 const DETAIL_WIDTH: f32 = 760.0;
+const SECTIONS: f32 = 208.0;
+const AIR: f32 = 22.0;
+const HANDLE: f32 = 12.0;
+const MIN_LIST: f32 = 240.0;
+const MIN_DETAIL: f32 = 460.0;
+const MIN_PAGE: f32 = SECTIONS + AIR + MIN_LIST + HANDLE + MIN_DETAIL;
 
 /// A section of the editor by its name.
 pub(in crate::tab) fn section_name(section: Section) -> &'static str {
@@ -30,8 +36,6 @@ struct Columns {
 }
 
 impl Tab {
-    /// The automation view, which takes the session's whole space: the
-    /// sections, the list of the current one, and the selected item.
     /// The editor's page: the sections standing alone at the left, then
     /// the list and the details as two cards, with the gap between them to
     /// drag to trade their widths. Escape goes back to the game, unless it
@@ -43,8 +47,12 @@ impl Tab {
         // in, several chosen, a menu open and a drag; only then the editor.
         // Whether a field was being typed in is as it was before this
         // frame: Escape has already taken it from the field.
-        self.history_keys(ui);
-        let leaving = !self.editor.recording_key
+        let blocked = self.overlay_open(ui.ctx());
+        if !blocked {
+            self.history_keys(ui);
+        }
+        let leaving = !blocked
+            && !self.editor.recording_key
             && !self.editor.was_typing
             && self.editor.marked.len() < 2
             && self.editor.dragged.is_none()
@@ -58,69 +66,107 @@ impl Tab {
                 bottom: 8,
             });
         ui.data_mut(|data| data.remove::<egui::Id>(detail::name_zone()));
-        let mut parts = None;
         CentralPanel::default().frame(page).show(ui, |ui| {
-            let columns = self.columns(ui.available_rect_before_wrap());
-            parts = Some((columns.sections, columns.list, columns.detail));
-            let card = egui::CornerRadius::same(14);
-            ui.painter().rect_filled(columns.list, card, theme.field);
-            self.pane(
-                ui,
-                "sections",
-                columns.sections.shrink2(egui::vec2(2.0, 8.0)),
-                false,
-                |tab, ui| tab.automation_sections(ui),
-            );
-            self.pane(
-                ui,
-                "list",
-                columns.list.shrink2(egui::vec2(10.0, 12.0)),
-                true,
-                |tab, ui| tab.automation_list(ui),
-            );
-            // Between the list and the details, where the keyboard goes.
-            self.pane_handle(ui, columns.handle);
-            // The details stand on the page, in cards as the settings
-            // have, no wider than reads well.
-            let inner = columns.detail.shrink2(egui::vec2(14.0, 6.0));
-            self.pane(ui, "detail", inner, false, |tab, ui| {
-                tab.unprofiled_banner(ui);
-                tab.undo_bar(ui);
-                tab.editor.detail_height = inner.height();
-                egui::ScrollArea::vertical()
+            let width = ui.available_width();
+            if width < MIN_PAGE {
+                egui::ScrollArea::horizontal()
+                    .id_salt("editor columns")
                     .auto_shrink(false)
                     .show(ui, |ui| {
-                        widgets::keep_clear_of_bar(ui);
-                        ui.set_max_width(ui.available_width().min(DETAIL_WIDTH));
-                        let top = ui.cursor().top();
-                        tab.automation_detail(ui);
-                        // What is left empty under the details, for an
-                        // editor of code to take.
-                        let used = ui.cursor().top() - top;
-                        tab.editor.code.spare = ui.clip_rect().height() - used - 12.0;
+                        ui.set_width(MIN_PAGE);
+                        let columns = self.editor_columns(ui, blocked);
+                        widgets::reveal_focus_in(
+                            ui,
+                            &[columns.sections, columns.list, columns.detail],
+                        );
                     });
-            });
+            } else {
+                self.editor_columns(ui, blocked);
+            }
         });
-        // F6 goes round the sections, the list and the details.
-        if let Some((sections, list, detail)) = parts {
-            let item = (self.current_spot()).map(|spot| list::item_id(self.editor.section, &spot));
-            let name = ui.data(|data| data.get_temp::<egui::Id>(detail::name_zone()));
-            let zones: Vec<(egui::Id, egui::Rect)> = [
-                (self.editor.zone_section, sections),
-                (item, list),
-                (name, detail),
-            ]
-            .into_iter()
-            .filter_map(|(id, area)| Some((id?, area)))
-            .collect();
-            widgets::go_round(ui, &zones);
-        }
         // Only a field is typed in: from a tab, a row or a button, Escape
         // leaves the editor. An editor of code that gave Tab back after
         // Escape has the keyboard but is not typed in either.
         let typing = automation::typing_in(ui.ctx());
         self.editor.was_typing = typing.is_some() && typing != widgets::escaped_editor(ui.ctx());
         self.rules_autosave(ctx, !leaving);
+    }
+
+    /// Draw all three panes at their usable widths, even when a zoomed
+    /// window needs horizontal scrolling to reach the next pane.
+    fn editor_columns(&mut self, ui: &mut egui::Ui, blocked: bool) -> Columns {
+        let columns = self.columns(ui.available_rect_before_wrap());
+        let card = egui::CornerRadius::same(14);
+        ui.painter()
+            .rect_filled(columns.list, card, theme::current().field);
+        self.pane(
+            ui,
+            "sections",
+            columns.sections.shrink2(egui::vec2(2.0, 8.0)),
+            false,
+            |tab, ui| tab.section_pane(ui),
+        );
+        self.pane(
+            ui,
+            "list",
+            columns.list.shrink2(egui::vec2(10.0, 12.0)),
+            true,
+            |tab, ui| tab.automation_list(ui),
+        );
+        // Between the list and the details, where the keyboard goes.
+        self.pane_handle(ui, &columns);
+        // The details stand on the page, in cards as the settings
+        // have, no wider than reads well.
+        let inner = columns.detail.shrink2(egui::vec2(14.0, 6.0));
+        self.pane(ui, "detail", inner, false, |tab, ui| {
+            tab.unprofiled_banner(ui);
+            tab.undo_bar(ui);
+            tab.editor.detail_height = inner.height();
+            egui::ScrollArea::vertical()
+                .auto_shrink(false)
+                .show(ui, |ui| {
+                    widgets::keep_clear_of_bar(ui);
+                    ui.set_max_width(ui.available_width().min(DETAIL_WIDTH));
+                    let top = ui.cursor().top();
+                    tab.automation_detail(ui);
+                    widgets::reveal_focus(ui);
+                    // What is left empty under the details, for an
+                    // editor of code to take.
+                    let used = ui.cursor().top() - top;
+                    tab.editor.code.spare = ui.clip_rect().height() - used - 12.0;
+                });
+        });
+        // F6 goes round the sections, the list and the details.
+        if !blocked {
+            let item = (self.current_spot()).map(|spot| list::item_id(self.editor.section, &spot));
+            let name = ui.data(|data| data.get_temp::<egui::Id>(detail::name_zone()));
+            let zones: Vec<(egui::Id, egui::Rect)> = [
+                (self.editor.zone_section, columns.sections),
+                (item, columns.list),
+                (name, columns.detail),
+            ]
+            .into_iter()
+            .filter_map(|(id, area)| Some((id?, area)))
+            .collect();
+            widgets::go_round(ui, &zones);
+        }
+        columns
+    }
+
+    /// Keep long lists of tags reachable without covering the restart button.
+    fn section_pane(&mut self, ui: &mut egui::Ui) {
+        let room = (ui.available_height() - 70.0).max(0.0);
+        egui::ScrollArea::vertical()
+            .id_salt("editor sections")
+            .max_height(room)
+            .min_scrolled_height(0.0)
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                widgets::keep_clear_of_bar(ui);
+                self.automation_sections(ui);
+                widgets::reveal_focus(ui);
+            });
+        self.sidebar_foot(ui);
     }
 
     /// Ctrl+Z undoes the last change to the rules, and Ctrl+Shift+Z or
@@ -158,12 +204,9 @@ impl Tab {
     /// Where the sections, the list, the handle between it and the details,
     /// and the details go, with the list as wide as it was left within
     /// reason.
-    fn columns(&mut self, full: egui::Rect) -> Columns {
-        const SECTIONS: f32 = 208.0;
-        const AIR: f32 = 22.0;
-        const HANDLE: f32 = 12.0;
-        let most = (full.width() - SECTIONS - AIR - HANDLE - 460.0).max(240.0);
-        self.editor.panes[1] = self.editor.panes[1].clamp(240.0, most);
+    fn columns(&self, full: egui::Rect) -> Columns {
+        let limit = (full.width() - SECTIONS - AIR - HANDLE - MIN_DETAIL).max(MIN_LIST);
+        let width = self.editor.panes[1].clamp(MIN_LIST, limit);
         let column = |left: f32, width: f32| {
             egui::Rect::from_min_max(
                 egui::pos2(left, full.top()),
@@ -171,7 +214,7 @@ impl Tab {
             )
         };
         let sections = column(full.left(), SECTIONS);
-        let list = column(sections.right() + AIR, self.editor.panes[1]);
+        let list = column(sections.right() + AIR, width);
         let handle = column(list.right(), HANDLE);
         let detail = column(handle.right(), full.right() - handle.right());
         Columns {
@@ -184,14 +227,20 @@ impl Tab {
 
     /// The gap between the list and the details, dragged to trade their
     /// widths, with a short grip only while it can be taken.
-    fn pane_handle(&mut self, ui: &mut egui::Ui, handle: egui::Rect) {
+    fn pane_handle(&mut self, ui: &mut egui::Ui, columns: &Columns) {
+        let handle = columns.handle;
         let id = ui.make_persistent_id("automation handle");
         // Nothing to a screen reader user, who would stop at it.
         let reachable = !self.voice.screen_reader();
         let edge = widgets::edge(ui, handle, id, tr("Width of the list"), true, reachable);
-        self.editor.panes[1] += edge.moved;
+        let current = columns.list.width();
+        let limit = (current + columns.detail.width() - MIN_DETAIL).max(MIN_LIST);
+        let width = (current + edge.moved).clamp(MIN_LIST, limit);
+        if edge.moved != 0.0 && width != current {
+            self.editor.panes[1] = width;
+        }
         if edge.by_keys {
-            let width = (self.editor.panes[1].round() as u32).to_string();
+            let width = (width.round() as u32).to_string();
             self.voice.say_now(&trf("{0} points", &[&width]));
         }
         let response = edge.response;
@@ -221,7 +270,7 @@ impl Tab {
             .max_rect(rect)
             .layout(egui::Layout::top_down(egui::Align::Min));
         ui.scope_builder(builder, |ui| {
-            ui.set_clip_rect(rect.intersect(ui.clip_rect()));
+            ui.set_clip_rect(rect.expand(4.0).intersect(ui.clip_rect()));
             if raised {
                 let surface = theme::current().surface;
                 ui.visuals_mut().text_edit_bg_color = Some(surface);
@@ -231,7 +280,7 @@ impl Tab {
         });
     }
 
-    pub(in crate::tab) fn automation_sections(&mut self, ui: &mut egui::Ui) {
+    fn automation_sections(&mut self, ui: &mut egui::Ui) {
         ui.spacing_mut().item_spacing.y = 4.0;
         let heading = RichText::new(tr("Editor"))
             .font(theme::font(Weight::Semibold, 17.0))
@@ -281,7 +330,6 @@ impl Tab {
             }
         }
         self.sidebar_tags(ui);
-        self.sidebar_foot(ui);
     }
 
     /// The foot of the sections, kept at the bottom: how the scripts are,
@@ -311,7 +359,7 @@ impl Tab {
                 widgets::right_last(
                     ui,
                     id,
-        &mut (),
+                    &mut (),
                     |_, ui| {
                         ui.vertical(|ui| {
                             ui.spacing_mut().item_spacing.y = 1.0;

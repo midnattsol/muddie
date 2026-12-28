@@ -46,6 +46,13 @@ pub enum Clicked {
     Copied,
 }
 
+/// A matching row and its one-based position among all matching rows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Found {
+    pub row: usize,
+    pub place: (usize, usize),
+}
+
 pub struct Output {
     rows: VecDeque<Row>,
     /// Unterminated text shown after the last row until it is replaced.
@@ -216,42 +223,52 @@ impl Output {
     /// (or after, if `forward`) the current result; from the end at first,
     /// and around the ends. Returns the row found, which is brought into
     /// view and marked.
-    pub fn find(&mut self, query: &str, forward: bool) -> Option<usize> {
+    pub fn find(&mut self, query: &str, forward: bool) -> Option<Found> {
         let query = query.to_lowercase();
-        let count = self.rows.len();
-        if query.is_empty() || count == 0 {
-            self.found = None;
+        let previous = self.found;
+        self.reset_find();
+        if query.is_empty() {
             return None;
         }
-        let start = self.found.unwrap_or(if forward { count - 1 } else { 0 });
-        let row = (1..=count)
-            .map(|step| {
-                if forward {
-                    (start + step) % count
-                } else {
-                    (start + count - step) % count
+        // Count and choose in one pass over the text. A wrapped match is
+        // considered only if there are no more matches in this direction.
+        let mut first = None;
+        let mut next = None;
+        let mut total = 0;
+        for index in 0..self.rows.len() {
+            let row = if forward {
+                index
+            } else {
+                self.rows.len() - 1 - index
+            };
+            if self.rows[row].text.to_lowercase().contains(&query) {
+                total += 1;
+                first.get_or_insert((row, total));
+                if previous.is_none_or(|from| if forward { row > from } else { row < from }) {
+                    next.get_or_insert((row, total));
                 }
-            })
-            .find(|&row| self.rows[row].text.to_lowercase().contains(&query));
-        self.found = row;
-        self.scroll_to = row;
-        row
+            }
+        }
+        let (row, at) = next.or(first)?;
+        self.found = Some(row);
+        self.scroll_to = Some(row);
+        let at = if forward { at } else { total + 1 - at };
+        Some(Found {
+            row,
+            place: (at, total),
+        })
     }
 
-    /// Where the line found is among those that have `query`, counted
-    /// from the first, and how many there are.
-    pub fn found_place(&self, query: &str) -> Option<(usize, usize)> {
-        let found = self.found?;
-        let query = query.to_lowercase();
-        let matching = |row: &usize| self.rows[*row].text.to_lowercase().contains(&query);
-        let before = (0..found).filter(matching).count();
-        let after = (found..self.rows.len()).filter(matching).count();
-        Some((before + 1, before + after))
+    /// Editing the query invalidates both the highlight and the origin of
+    /// the next search, without moving the reader away from the current row.
+    pub fn reset_find(&mut self) {
+        self.found = None;
+        self.scroll_to = None;
     }
 
     /// Forgets the search result and goes back to the end.
     pub fn end_find(&mut self) {
-        self.found = None;
+        self.reset_find();
         self.jump_to_end = true;
     }
 
@@ -473,10 +490,34 @@ mod tests {
         for text in ["An Orc arrives", "nothing", "the orc leaves", "silence"] {
             output.push_local(text);
         }
-        assert_eq!(output.find("ORC", false), Some(2));
-        assert_eq!(output.find("orc", false), Some(0));
-        assert_eq!(output.find("orc", false), Some(2));
-        assert_eq!(output.find("orc", true), Some(0));
+        assert_eq!(
+            output.find("ORC", false),
+            Some(Found {
+                row: 2,
+                place: (2, 2)
+            })
+        );
+        assert_eq!(
+            output.find("orc", false),
+            Some(Found {
+                row: 0,
+                place: (1, 2)
+            })
+        );
+        assert_eq!(
+            output.find("orc", false),
+            Some(Found {
+                row: 2,
+                place: (2, 2)
+            })
+        );
+        assert_eq!(
+            output.find("orc", true),
+            Some(Found {
+                row: 0,
+                place: (1, 2)
+            })
+        );
         assert_eq!(output.find("dragon", false), None);
         assert_eq!(output.find("", false), None);
     }
@@ -486,7 +527,7 @@ mod tests {
         let mut output = Output::default();
         output.restyle(100, false);
         (0..100).for_each(|n| output.push_local(&format!("line {n}")));
-        assert_eq!(output.find("line 50", false), Some(50));
+        assert_eq!(output.find("line 50", false).unwrap().row, 50);
         output.push_local("one more");
         assert_eq!(output.found, Some(49));
         assert_eq!(output.text(49), "line 50");

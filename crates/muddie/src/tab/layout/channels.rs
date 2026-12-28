@@ -284,7 +284,7 @@ impl Tab {
                     }
                     tabs.push(tab);
                 }
-                if let Some(at) = widgets::tab_keys(ui, &tabs) {
+                if let Some(at) = widgets::choice_keys(ui, &tabs) {
                     shown.clone_from(&names[at].0);
                 }
             })

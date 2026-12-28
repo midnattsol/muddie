@@ -3,6 +3,33 @@
 use super::*;
 
 #[test]
+fn a_dialog_keeps_undo_and_panel_navigation_out_of_the_editor() {
+    let mut harness = window(None);
+    let tab = harness.state_mut().tab_mut();
+    tab.open_automation(automation::TRIGGERS);
+    tab.editor.draft.triggers.push(trigger("Hi", |_| {}));
+    harness.run_steps(3);
+    let (held, key) = crate::shortcuts::SETTINGS.first();
+    harness.key_press_modifiers(held, key);
+    harness.run_steps(4);
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    harness.run_steps(3);
+    assert_eq!(harness.state().tab().editor.draft.triggers.len(), 1);
+    harness.key_press(Key::F6);
+    harness.run_steps(3);
+    assert!(
+        harness
+            .get_by_role_and_label(egui::Role::Button, "Close")
+            .is_focused()
+    );
+    harness.key_press(Key::Escape);
+    harness.run_steps(4);
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    harness.run_steps(3);
+    assert!(harness.state().tab().editor.draft.triggers.is_empty());
+}
+
+#[test]
 fn what_is_deleted_can_be_had_back() {
     let mut harness = window(None);
     harness.set_size(egui::vec2(1400.0, 800.0));

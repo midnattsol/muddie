@@ -428,13 +428,13 @@ impl Tab {
         widgets::menu_separator(ui);
         // Its name is in its details: renamed, it is chosen.
         if let [only] = chosen[..]
-            && widgets::menu_item(ui, tr("Rename…"), "F2").clicked()
+            && widgets::menu_item(ui, tr("Rename…"), crate::shortcuts::RENAME.written()).clicked()
         {
             self.choose_row(only, Modifiers::NONE);
             self.editor.rename = true;
             ui.close();
         }
-        if widgets::menu_item(ui, tr("Delete"), tr("Del")).clicked() {
+        if widgets::menu_item(ui, tr("Delete"), crate::shortcuts::DELETE.written()).clicked() {
             self.delete_rows(&chosen);
             self.list_scripts();
             ui.close();

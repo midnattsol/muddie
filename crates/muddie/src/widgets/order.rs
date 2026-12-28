@@ -17,9 +17,8 @@ pub fn below_last<S, R>(
     below: impl FnOnce(&mut S, &mut Ui) -> f32,
 ) -> R {
     let whole = ui.available_rect_before_wrap();
-    let room = (ui.data(|data| data.get_temp::<f32>(id)))
-        .unwrap_or(0.0)
-        .clamp(0.0, whole.height());
+    let previous = ui.data(|data| data.get_temp::<f32>(id)).unwrap_or(0.0);
+    let room = previous.clamp(0.0, whole.height().max(0.0));
     let upper = egui::Rect::from_min_max(whole.min, egui::pos2(whole.max.x, whole.max.y - room));
     let shown = ui
         .scope_builder(egui::UiBuilder::new().max_rect(upper), |ui| {
@@ -31,7 +30,7 @@ pub fn below_last<S, R>(
             below(state, ui)
         })
         .inner;
-    if (height - room).abs() > 0.5 {
+    if (height - previous).abs() > 0.5 {
         ui.data_mut(|data| data.insert_temp(id, height));
         ui.ctx().request_discard("the room at the bottom changed");
     }
@@ -43,8 +42,12 @@ pub fn below_last<S, R>(
 /// frame, before anything is drawn.
 pub fn note_input(ctx: &egui::Context) {
     let (keys, pointer) = ctx.input(|input| {
-        let keys = (input.events.iter())
-            .any(|event| matches!(event, egui::Event::Key { pressed: true, .. }));
+        let keys = (input.events.iter()).any(|event| {
+            matches!(
+                event,
+                egui::Event::Key { pressed: true, .. } | egui::Event::AccessKitActionRequest(_)
+            )
+        });
         (keys, input.pointer.any_pressed())
     });
     if keys || pointer {
@@ -64,11 +67,10 @@ fn keyboard_id() -> egui::Id {
     egui::Id::unique("keyboard in use")
 }
 
-/// Draws `left` in a row of `ui`, leaving room at its right end, and then
-/// `right` there, left to right too: everything is reached with Tab as it
-/// is read. The room, and the
-/// height of the row, are what the two took the time before; when that
-/// changes, the pass is drawn again.
+/// Draws the left and right parts of a row in reading order. Measure
+/// each part at its natural height, then centre the shorter one. Feeding
+/// a wrapped row's total height back into its first line would make it
+/// grow and request another pass forever.
 pub fn right_last<S>(
     ui: &mut Ui,
     id: egui::Id,
@@ -76,56 +78,78 @@ pub fn right_last<S>(
     left: impl FnOnce(&mut S, &mut Ui),
     right: impl FnOnce(&mut S, &mut Ui),
 ) {
-    let known = ui.data(|data| data.get_temp::<(f32, f32)>(id));
-    let (room, height) = known.unwrap_or((0.0, 0.0));
-    let row = egui::Rect::from_min_size(
-        ui.available_rect_before_wrap().min,
-        egui::vec2(ui.available_width(), height),
-    );
-    let room = room.clamp(0.0, row.width());
+    let known = ui.data(|data| data.get_temp::<(f32, Vec2)>(id));
+    let (left_height, right_size) = known.unwrap_or_default();
+    let row = ui.available_rect_before_wrap();
+    let room = right_size.x.min(row.width());
+    let height = left_height.max(right_size.y);
+    let at = |part_height: f32| row.top() + (height - part_height) * 0.5;
     let gap = ui.spacing().item_spacing.x;
-    let start_max_x = (row.max.x - room - gap).max(row.min.x);
-    let start = egui::Rect::from_min_max(row.min, egui::pos2(start_max_x, row.max.y));
-    let layout = egui::Layout::left_to_right(egui::Align::Center);
-    // What is at the left goes on to another line rather than widen the row.
-    let wrapping = layout.with_main_wrap(true);
-    let tall = ui
-        .scope_builder(
-            egui::UiBuilder::new().max_rect(start).layout(wrapping),
-            |ui| {
-                left(state, ui);
-                ui.min_rect().height()
-            },
-        )
-        .inner;
-    // Until how wide it is is known, it is laid out from the right edge, so
-    // that it cannot stick out of the row, and widen what holds it, while
-    // it is measured.
-    let (end, end_layout) = match known {
-        Some(_) => (
-            egui::Rect::from_min_max(egui::pos2(row.max.x - room, row.min.y), row.max),
-            layout,
-        ),
-        None => (row, egui::Layout::right_to_left(egui::Align::Center)),
+    let left_size = vec2((row.width() - room - gap).max(0.0), 0.0);
+    let start = egui::Rect::from_min_size(egui::pos2(row.left(), at(left_height)), left_size);
+    let layout = Layout::left_to_right(Align::Center);
+    let mut first = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(start)
+            .layout(layout.with_main_wrap(true)),
+    );
+    left(state, &mut first);
+    let tall = first.min_rect().height();
+
+    // Measure the actions from the right edge on the first pass, before
+    // we know how much space to reserve for them.
+    let (width, end_layout) = match known {
+        Some(_) => (room, layout),
+        None => (row.width(), Layout::right_to_left(Align::Center)),
     };
-    let (wide, tall_right) = ui
-        .scope_builder(
-            egui::UiBuilder::new().max_rect(end).layout(end_layout),
-            |ui| {
-                right(state, ui);
-                (ui.min_rect().width(), ui.min_rect().height())
-            },
-        )
-        .inner;
-    let now = (wide, tall.max(tall_right));
-    if (now.0 - room).abs() > 0.5 || (now.1 - height).abs() > 0.5 {
-        ui.data_mut(|data| data.insert_temp(id, now));
+    let end = egui::Rect::from_min_size(
+        egui::pos2(row.right() - width, at(right_size.y)),
+        vec2(width, 0.0),
+    );
+    let mut last = ui.new_child(egui::UiBuilder::new().max_rect(end).layout(end_layout));
+    right(state, &mut last);
+    let measured = last.min_rect().size();
+    if (tall - left_height).abs() > 0.5 || (measured - right_size).abs().max_elem() > 0.5 {
+        ui.data_mut(|data| data.insert_temp(id, (tall, measured)));
         ui.ctx().request_discard("a row's parts changed size");
     }
     ui.advance_cursor_after_rect(egui::Rect::from_min_size(
         row.min,
-        egui::vec2(row.width(), now.1),
+        vec2(row.width(), tall.max(measured.y)),
     ));
+}
+
+/// Reveal controls reached by Tab or a screen reader in a scroll area.
+/// Scrolling by hand stays put until focus changes again.
+pub fn reveal_focus(ui: &Ui) {
+    reveal_focus_in(ui, &[]);
+}
+
+/// When several columns scroll together, show the focused column in full
+/// if it fits. On narrower screens prioritise the actual control.
+pub fn reveal_focus_in(ui: &Ui, columns: &[egui::Rect]) {
+    if keyboard_in_use(ui.ctx())
+        && let Some(id) = ui.memory(|memory| memory.focused())
+        && let Some(control) = ui.ctx().read_response(id)
+        && control.gained_focus()
+        && control.layer_id == ui.layer_id()
+        && ui.min_rect().contains(control.rect.center())
+    {
+        let target = columns
+            .iter()
+            .find(|column| {
+                column.width() <= ui.clip_rect().width() && column.contains(control.rect.center())
+            })
+            .copied()
+            .unwrap_or(control.rect);
+        if !ui.clip_rect().contains_rect(target) {
+            ui.scroll_to_rect_animation(
+                target.expand(4.0),
+                None,
+                egui::style::ScrollAnimation::none(),
+            );
+        }
+    }
 }
 
 /// Gives the keyboard to `response` when `now` asks it, and again each

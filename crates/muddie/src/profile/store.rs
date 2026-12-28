@@ -32,11 +32,6 @@ impl Profiles {
             })
     }
 
-    /// Whether a profile of this name is saved.
-    pub fn exists(&self, name: &str) -> bool {
-        self.profile_dir(name).join("profile.toml").is_file()
-    }
-
     /// Gives a profile another name, with all it has: its scripts, rules,
     /// layout, map and remembered values. Its password goes with it.
     pub fn rename(&self, from: &str, to: &str) -> Result<(), String> {
@@ -96,11 +91,11 @@ impl Profiles {
 /// Copies a profile's password to another name, and with `moving` forgets
 /// it under the first. A keyring that cannot be reached leaves it be.
 fn move_password(from: &str, to: &str, moving: bool) {
-    if let Ok(Some(password)) = crate::secrets::password(from) {
-        let _ = crate::secrets::set_password(to, Some(&password));
-        if moving {
-            let _ = crate::secrets::set_password(from, None);
-        }
+    let Ok(Some(password)) = crate::secrets::password(from) else {
+        return;
+    };
+    if crate::secrets::set_password(to, Some(&password)).is_ok() && moving {
+        let _ = crate::secrets::set_password(from, None);
     }
 }
 

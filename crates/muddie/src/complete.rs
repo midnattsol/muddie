@@ -39,15 +39,16 @@ impl Completion {
             return false;
         }
         let stem_lower = stem.to_lowercase();
-        let mut candidates: Vec<String> = Vec::new();
+        let mut candidates = Vec::new();
+        let mut seen = std::collections::HashSet::new();
         for word in words {
-            let fits = word.len() > stem.len()
+            // Match and deduplicate by the same spelling, keeping the
+            // first form as it was written, including its accents.
+            let lower = word.to_lowercase();
+            if lower.len() > stem_lower.len()
+                && lower.starts_with(&stem_lower)
                 && word.chars().count() >= MIN_WORD
-                && word.to_lowercase().starts_with(&stem_lower);
-            if fits
-                && !candidates
-                    .iter()
-                    .any(|known| known.eq_ignore_ascii_case(word))
+                && seen.insert(lower)
             {
                 candidates.push(word.to_owned());
             }
@@ -90,6 +91,16 @@ mod tests {
         assert_eq!(input, "kill go");
         assert!(completion.complete(&mut input, words(seen)));
         assert_eq!(input, "kill goblin");
+    }
+
+    #[test]
+    fn case_variants_share_a_single_place_in_the_cycle() {
+        let mut completion = Completion::default();
+        let mut input = "mirar á".to_owned();
+        for expected in ["mirar Árbol", "mirar águila", "mirar á"] {
+            assert!(completion.complete(&mut input, words("Árbol árbol ÁRBOL águila")));
+            assert_eq!(input, expected);
+        }
     }
 
     #[test]

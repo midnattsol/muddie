@@ -111,6 +111,7 @@ impl Tab {
         // steps are undone by the keys of the page.
         let disk = !matches!(undo.what, Undone::Step(_));
         let keys = disk
+            && !self.overlay_open(ui.ctx())
             && automation::typing_in(ui.ctx()).is_none()
             && ui.input_mut(|input| crate::shortcuts::UNDO.pressed(input));
         if again || keys {

@@ -58,14 +58,12 @@ impl App {
         let button = widgets::setting_row(ui, does, about.as_deref(), &mut |ui| {
             widgets::button(ui, &shown)
         });
-        // Named by what it does and its keys, not by the row alone.
         let label = trf("{0}: {1}", &[does, &shown]);
-        (ui.ctx()).accesskit_node_builder(button.id, |node| {
-            node.set_label(label);
-            node.set_description(tr(
-                "Press to choose other keys. Its menu adds keys, leaves it without, or resets it.",
-            ));
-        });
+        let help =
+            tr("Press to choose other keys. Its menu adds keys, leaves it without, or resets it.");
+        let description =
+            about.map_or_else(|| help.to_owned(), |origin| format!("{origin} {help}"));
+        widgets::describe_control(&button, &label, Some(&description));
         let (mut add, mut none, mut reset) = (false, false, false);
         widgets::context_menu_of(&button, |ui| {
             add = widgets::menu_item(ui, tr("Add keys…"), "").clicked();
@@ -151,32 +149,12 @@ impl App {
     /// single modifier pressed and released without another key is also
     /// captured (for example Ctrl alone for silencing speech).
     fn next_press(&mut self, ui: &mut Ui, can_be_alone: bool) -> Option<crate::shortcuts::Press> {
-        use crate::shortcuts::{Held, Press, Pressed};
-        let held = ui.input(|input| Held::of(input.modifiers));
-        let keypad = crate::shortcuts::keypad_left();
-        let mut pressed = match keypad.first() {
-            Some((_, name)) => Some(Press {
-                held,
-                key: Pressed::Keypad(name),
-            }),
-            None => ui.input(|input| {
-                input.events.iter().find_map(|event| match event {
-                    egui::Event::Key {
-                        key,
-                        pressed: true,
-                        modifiers,
-                        ..
-                    } => Some(Press {
-                        held: Held::of(*modifiers),
-                        key: Pressed::Key(*key),
-                    }),
-                    _ => None,
-                })
-            }),
-        };
+        use crate::shortcuts::Held;
+        let mut pressed = ui.input(|input| crate::shortcuts::next_press(input, |_| true));
         if pressed.is_some() {
             self.recording_held = Held::NONE;
         } else if can_be_alone {
+            let held = ui.input(|input| Held::of(input.modifiers));
             pressed = self.next_modifier_alone(ui, held);
         }
         // Nothing else acts on keys being chosen.

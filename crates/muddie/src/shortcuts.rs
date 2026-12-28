@@ -297,6 +297,19 @@ pub fn keypad_left() -> Vec<(Held, &'static str)> {
     KEYPAD.with(|keypad| std::mem::take(&mut *keypad.borrow_mut()))
 }
 
+/// A press for either recorder. Look at the keypad first, before egui
+/// turns one of its keys into a main-block digit or arrow.
+pub fn next_press(input: &egui::InputState, accept: impl Fn(&Press) -> bool) -> Option<Press> {
+    keypad_left()
+        .into_iter()
+        .map(|(held, name)| Press {
+            held,
+            key: Pressed::Keypad(name),
+        })
+        .chain(input.events.iter().filter_map(Press::from_event))
+        .find(accept)
+}
+
 /// Puts back keys of the keypad taken but not used, for the shortcuts.
 pub fn keypad_give_back(left: Vec<(Held, &'static str)>) {
     KEYPAD.with(|keypad| keypad.borrow_mut().extend(left));

@@ -2,6 +2,76 @@
 
 use super::*;
 
+#[test]
+fn shortcuts_are_announced_as_configured_and_omitted_when_unbound() {
+    use egui::accesskit::Role;
+    let mut harness = window(None);
+    let mut chosen = std::collections::BTreeMap::new();
+    chosen.insert("palette".into(), "ctrl+shift+p".into());
+    chosen.insert(
+        crate::shortcuts::NEW_SESSION.id.into(),
+        "ctrl+shift+t".into(),
+    );
+    crate::shortcuts::configure(&chosen);
+    harness.run_steps(2);
+    let button = harness.get_by_role_and_label(Role::Button, "Palette");
+    assert_eq!(
+        button.accesskit_node().data().keyboard_shortcut(),
+        Some("Ctrl+Shift+P")
+    );
+    harness.get_by_label("Menu").click();
+    harness.run_steps(3);
+    let item = harness.get_by_role_and_label(Role::MenuItem, "New session");
+    assert_eq!(
+        item.accesskit_node().data().keyboard_shortcut(),
+        Some("Ctrl+Shift+T")
+    );
+    harness.key_press(Key::Escape);
+    chosen.insert("palette".into(), String::new());
+    crate::shortcuts::configure(&chosen);
+    harness.run_steps(2);
+    let button = harness.get_by_role_and_label(Role::Button, "Palette");
+    assert!(button.accesskit_node().data().keyboard_shortcut().is_none());
+    crate::shortcuts::configure(&Default::default());
+}
+
+#[test]
+fn trigger_actions_have_their_visible_names_and_current_choice() {
+    use egui::accesskit::Role;
+    let mut harness = window(None);
+    let tab = harness.state_mut().tab_mut();
+    tab.rules.triggers.push(trigger("says", |rule| {
+        rule.when.speak = "Hello".into();
+        rule.when.sound = "hello.ogg".into();
+        rule.when.panel = "Chat".into();
+    }));
+    tab.open_automation(automation::TRIGGERS);
+    harness.run_steps(4);
+    for label in ["Speak", "Play a sound"] {
+        harness.get_by_role_and_label(Role::TextInput, label);
+    }
+    let panel = harness.get_by_role_and_label(Role::ComboBox, "Show it in the panel");
+    let node = panel.accesskit_node();
+    assert_eq!(node.value().as_deref(), Some("Chat"));
+    if cfg!(target_os = "linux") {
+        assert_eq!(node.description().as_deref(), Some("Chat"));
+    }
+}
+
+#[test]
+fn the_reader_keeps_empty_lines_when_new_output_arrives() {
+    let mut harness = window(None);
+    let tab = harness.state_mut().tab_mut();
+    tab.output.push_local("");
+    tab.open_reader();
+    harness.run_steps(3);
+    let tab = harness.state_mut().tab_mut();
+    tab.output.push_local("");
+    tab.output.push_local("The gate.");
+    harness.run_steps(3);
+    assert_eq!(harness.state().tab().reader.text(), "\n\nThe gate.");
+}
+
 /// Every control has a name a screen reader says, in every view: the game,
 /// each section of the editor (with folders, rules, scripts and a folder
 /// chosen), what the MUD sends, the layout, the palette and each page of
@@ -12,8 +82,10 @@ fn every_control_has_a_name() {
     let controls = [
         Role::Button,
         Role::CheckBox,
+        Role::RadioButton,
         Role::Switch,
         Role::TextInput,
+        Role::PasswordInput,
         Role::MultilineTextInput,
         Role::SearchInput,
         Role::ComboBox,
@@ -23,6 +95,7 @@ fn every_control_has_a_name() {
         Role::TreeItem,
         Role::ListItem,
         Role::MenuItem,
+        Role::MenuItemCheckBox,
         Role::Splitter,
         Role::Link,
     ];

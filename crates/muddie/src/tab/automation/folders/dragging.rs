@@ -111,7 +111,7 @@ impl Tab {
         let list = ui.clip_rect();
         let accent = theme::current().accent;
         let line = |y: f32, rect: egui::Rect, depth: usize| {
-            let left = rect.left() + widgets::INDENT * depth as f32;
+            let left = widgets::line_start(rect, depth);
             ui.painter()
                 .hline(left..=rect.right(), y, egui::Stroke::new(2.0, accent));
         };

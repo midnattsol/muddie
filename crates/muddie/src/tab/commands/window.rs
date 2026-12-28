@@ -13,7 +13,7 @@ impl Tab {
     pub(in crate::tab) fn palette(&mut self, ctx: &egui::Context) {
         self.choice_left();
         let shown =
-            ctx.animate_bool_with_time(egui::Id::unique("palette shown"), self.palette.open, 0.1);
+            ctx.animate_bool_with_time(self.ui_id.with("palette shown"), self.palette.open, 0.1);
         if !self.palette.open {
             return;
         }
@@ -26,13 +26,13 @@ impl Tab {
         let (area, clicked) = self.palette_card(ctx, &items, shown);
         if let Some(index) = clicked {
             self.palette.focus = true;
-            return self.choose(&items[index].clone(), ctx);
+            return self.choose(&items[index], ctx);
         }
         // A click anywhere else closes it; not the one that opened it,
         // from the field at the top, in the frame it opened.
         let fresh = std::mem::take(&mut self.palette.fresh);
         if !fresh && area.clicked_elsewhere() {
-            self.close_palette();
+            self.palette.set_open(false);
         }
     }
 
@@ -48,26 +48,30 @@ impl Tab {
         if keys.escape {
             match self.palette.asking.is_some() {
                 true => self.stop_asking(),
-                false => self.close_palette(),
+                false => self.palette.set_open(false),
             }
             return true;
         }
         let (tab, enter, way) = (keys.tab, keys.enter, keys.way);
+        // Moving to a result or taking it speaks immediately. Do not
+        // announce it a second time when the typing pause expires.
+        if keys.step.is_some() || enter || way {
+            self.palette.typed_at = None;
+        }
         if let (Some(step), false) = (keys.step, items.is_empty()) {
             self.move_choice(items, step);
         }
-        let Some(chosen) = items.get(self.palette.chosen).cloned() else {
+        let Some(chosen) = items.get(self.palette.chosen) else {
             return self.keys_with_nothing_chosen(enter, way);
         };
         // Shift and Enter on a place says the way there, without going.
         if way && let Some(Act::Place(name)) = &chosen.act {
             let line = format!("/map way {name}");
-            self.palette.query.clear();
-            self.run_command_from(&line, true);
+            self.run_chosen(&line, None);
             return true;
         }
         if enter || way {
-            self.choose(&chosen, ctx);
+            self.choose(chosen, ctx);
             return true;
         }
         // While asking, Tab puts the answer chosen in the field, to change.
@@ -183,24 +187,30 @@ impl Tab {
     ) -> (egui::Response, Option<usize>) {
         let theme = theme::current();
         let screen = ctx.content_rect();
-        let width = (screen.width() - 48.0).min(WIDTH);
-        let place = egui::pos2(screen.center().x, screen.top() + 64.0 - (1.0 - shown) * 8.0);
-        // As tall as the window leaves it, beneath the bar at the top.
-        let most = (screen.height() - 220.0).clamp(4.0 * ROW, ROWS as f32 * ROW);
+        let narrow = screen.width() < 520.0;
+        let width = (screen.width() - if narrow { 16.0 } else { 48.0 }).clamp(0.0, WIDTH);
+        // Leave space for the field and the key hints even at high zoom.
+        let short = screen.height() < 360.0;
+        let (top, reserved) = if short { (8.0, 136.0) } else { (64.0, 220.0) };
+        let place = egui::pos2(screen.center().x, screen.top() + top - (1.0 - shown) * 8.0);
+        let most = (screen.height() - reserved).clamp(ROW, ROWS as f32 * ROW);
         let card = theme::frame::modal(&theme)
             .fill(theme.raised)
             .inner_margin(egui::Margin::same(theme::tokens::SPACE_SM as i8))
             .shadow(theme::frame::shadow(&theme, 12, 36, 120, 40));
         let mut clicked = None;
-        let area = egui::Area::new(egui::Id::unique("palette"))
+        let area = egui::Area::new(self.ui_id.with("palette"))
             .order(egui::Order::Foreground)
             .fixed_pos(place)
             .pivot(egui::Align2::CENTER_TOP)
             .show(ctx, |ui| {
                 ui.set_opacity(shown);
                 card.show(ui, |ui| {
-                    ui.set_width(width - 12.0);
+                    ui.set_width((width - card.total_margin().sum().x).max(0.0));
                     ui.spacing_mut().item_spacing.y = 0.0;
+                    if short {
+                        ui.spacing_mut().interact_size.y = 18.0;
+                    }
                     self.palette_field(ui);
                     rule(ui, theme.border);
                     ui.add_space(theme::tokens::SPACE_SM);
@@ -227,32 +237,35 @@ impl Tab {
     /// what a command answered, what is asked, the note of no matches, and
     /// the list. Returns the row clicked.
     fn palette_body(&mut self, ui: &mut egui::Ui, items: &[Item], most: f32) -> Option<usize> {
-        let mut clicked = None;
         ui.set_min_height(most);
-        if let Some((text, problem)) = self.palette.message.clone() {
-            answered(ui, &text, problem);
+        if let Some((text, problem)) = &self.palette.message {
+            egui::ScrollArea::vertical()
+                .id_salt("palette message")
+                .min_scrolled_height(0.0)
+                .max_height(most)
+                .show(ui, |ui| {
+                    widgets::keep_clear_of_bar(ui);
+                    answered(ui, text, *problem);
+                });
+            return None;
         }
-        // What is asked stays in sight over what may answer
-        // it, typed or not.
-        let asked = self.palette.asking.as_ref().map(|a| a.title.clone());
-        if let Some(title) = asked.clone().or_else(|| self.palette.title.clone()) {
-            group_heading(ui, &title, true);
+        // Keep the question above the list, within the same height budget.
+        let asked = self.palette.asking.as_ref().map(|a| a.title.as_str());
+        if let Some(title) = asked.or(self.palette.title.as_deref()) {
+            group_heading(ui, title, true);
         }
-        if items.is_empty() && self.palette.message.is_none() {
-            let note = match &asked {
-                Some(_) => tr("Write it, then Enter."),
-                None => tr("No matches."),
+        if items.is_empty() {
+            let note = match &self.palette.asking {
+                Some(asking) if asking.offers != Offers::Choice => tr("Write it, then Enter."),
+                _ => tr("No matches."),
             };
             ui.horizontal(|ui| {
                 ui.add_space(14.0);
                 widgets::page_note(ui, note);
             });
-            ui.add_space(10.0);
+            return None;
         }
-        if !items.is_empty() {
-            clicked = self.palette_list(ui, items, most);
-        }
-        clicked
+        self.palette_list(ui, items, ui.available_height().max(ROW))
     }
 
     /// The list to scroll, by the wheel or its bar too, as tall as a page
@@ -264,6 +277,7 @@ impl Tab {
         let grouped = self.palette.title.is_none() && self.palette.asking.is_none();
         egui::ScrollArea::vertical()
             .id_salt("palette list")
+            .min_scrolled_height(0.0)
             .max_height(most)
             .auto_shrink([false, true])
             .show(ui, |ui| {
@@ -277,13 +291,17 @@ impl Tab {
                     ui.spacing_mut().item_spacing.y = 0.0;
                     let mut group = None;
                     for (index, item) in items.iter().enumerate() {
-                        let this = item.group.clone();
-                        if grouped && !this.is_empty() && group.as_ref() != Some(&this) {
-                            group_heading(ui, &this, false);
+                        let this = item.group.as_str();
+                        if grouped && !this.is_empty() && group != Some(this) {
+                            group_heading(ui, this, false);
                             group = Some(this);
                         }
                         let chosen = index == self.palette.chosen;
                         let row = palette_row(ui, item, chosen);
+                        ui.ctx().accesskit_node_builder(row.id, |node| {
+                            node.set_position_in_set(index + 1);
+                            node.set_size_of_set(items.len());
+                        });
                         if row.clicked() {
                             clicked = Some(index);
                         }
@@ -299,15 +317,15 @@ impl Tab {
     /// What to look for: the field, after the picture of looking, which
     /// keeps the keyboard while the palette is open.
     fn palette_field(&mut self, ui: &mut egui::Ui) {
-        let field = egui::Id::unique("palette field");
+        let field = self.ui_id.with("palette field");
         let listed = self.palette.results.is_some() && self.palette.query.is_empty();
         let asked = self
             .palette
             .asking
             .as_ref()
-            .map(|asking| asking.title.clone());
-        let hint = match &asked {
-            Some(title) => title.as_str(),
+            .map(|asking| asking.title.as_str());
+        let hint = match asked {
+            Some(title) => title,
             None if listed || self.palette.message.is_some() => tr("Choose one"),
             None => tr("Search for something to do, or a place"),
         };
@@ -318,10 +336,9 @@ impl Tab {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 10.0;
                     // Named for a screen reader: what it asks, while it asks.
-                    let label = asked.clone().unwrap_or_else(|| tr("Palette").to_owned());
                     let look = widgets::SearchLook {
                         hint,
-                        label: &label,
+                        label: asked.unwrap_or_else(|| tr("Palette")),
                         size: 15.0,
                         width: f32::INFINITY,
                         id: Some(field),
@@ -334,6 +351,7 @@ impl Tab {
             .inner;
         if edit.changed() {
             self.palette.chosen = 0;
+            self.palette.reveal = true;
             self.palette.spoken_group = None;
             self.palette.results = None;
             self.palette.title = None;

@@ -49,8 +49,6 @@ pub struct App {
     show_settings: bool,
     /// The page of the settings on screen.
     settings_section: Section,
-    /// The shortcut whose keys are being chosen, by its name: the next
-    /// keys pressed are its.
     /// The shortcut whose keys are being chosen, and whether they are
     /// added to those it has.
     recording_shortcut: Option<(&'static str, bool)>,
@@ -307,7 +305,11 @@ impl App {
             AppRequest::NewProfile => {
                 if let Some(profiles) = &self.profiles {
                     let name = profiles.unused_name(tr("New profile"));
-                    self.asking = Some(asks::Ask::New { name, game: None });
+                    self.asking = Some(asks::Ask::New {
+                        name,
+                        game: None,
+                        templates: crate::templates::all(Some(profiles)),
+                    });
                     self.ask_error = None;
                 }
             }
@@ -407,7 +409,7 @@ impl App {
 
     /// Whether any modal or window dialog is currently open.
     fn modal_open(&self, ctx: &egui::Context) -> bool {
-        ctx.memory(|memory| memory.top_modal_layer().is_some())
+        self.tabs[self.active].dialog_open(ctx)
             || self.show_settings
             || self.show_profiles
             || self.asking.is_some()
@@ -556,6 +558,9 @@ impl eframe::App for App {
     /// What was just typed in each session's editor is saved before the
     /// window goes.
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        if let Err(error) = self.keep_chosen_profile() {
+            eprintln!("{error}");
+        }
         for tab in &mut self.tabs {
             tab.close_automation();
         }
@@ -587,7 +592,7 @@ impl eframe::App for App {
         let palette = self.tabs[self.active].palette_open();
         // Macros go before Muddie's own keys, unless a modal or the palette
         // is active over the window.
-        if !modal && !palette {
+        if !modal && !palette && !self.tabs[self.active].recording_macro() {
             self.tabs[self.active].macro_keys(ui);
             self.window_keys(ui);
         } else if !modal && palette && ui.input_mut(|input| PALETTE.pressed(input)) {
@@ -595,6 +600,7 @@ impl eframe::App for App {
         }
         self.windows(ui.ctx());
         self.bars_and_session(ui);
+        widgets::after_dialog(ui.ctx());
         self.toasts(ui.ctx());
         self.keep_settings(ui);
     }
@@ -642,30 +648,30 @@ impl eframe::App for App {
 }
 
 #[cfg(test)]
+pub(crate) fn test_app<'a>(profiles: Option<Profiles>) -> egui_kittest::Harness<'a, App> {
+    let mut harness = egui_kittest::Harness::builder()
+        .with_size(egui::vec2(1100.0, 700.0))
+        .build_eframe(|cc| {
+            let startup = Startup {
+                profiles,
+                profile: None,
+                target: None,
+                speech: false,
+                scripts: Vec::new(),
+                download: Default::default(),
+            };
+            let app = App::new(cc, startup, Default::default());
+            crate::i18n::set_language("en");
+            app
+        });
+    harness.run();
+    harness
+}
+
+#[cfg(test)]
 mod a11y_mcp_tests {
     use super::*;
-    use egui_kittest::Harness;
     use serde_json::json;
-
-    fn test_app<'a>(profiles: Option<Profiles>) -> Harness<'a, App> {
-        let mut harness = Harness::builder()
-            .with_size(egui::vec2(1000.0, 700.0))
-            .build_eframe(|cc| {
-                let startup = Startup {
-                    profiles,
-                    profile: None,
-                    target: None,
-                    speech: false,
-                    scripts: Vec::new(),
-                    download: Default::default(),
-                };
-                let app = App::new(cc, startup, Default::default());
-                crate::i18n::set_language("en");
-                app
-            });
-        harness.run();
-        harness
-    }
 
     #[test]
     fn modals_and_palette_block_window_shortcuts() {

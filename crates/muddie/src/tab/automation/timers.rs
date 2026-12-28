@@ -6,7 +6,6 @@ impl Tab {
     pub(in crate::tab) fn timer_detail(&mut self, ui: &mut egui::Ui, index: usize) -> bool {
         let theme = theme::current();
         let delete = self.rule_head(ui, Kind::Timer, index, tr("Timer name"));
-        let name = list::rule_title(&self.editor.draft.timers, index);
         let rule = &mut self.editor.draft.timers[index];
         widgets::card(
             ui,
@@ -29,11 +28,9 @@ impl Tab {
                             .speed(0.5)
                             .max_decimals(1),
                     );
-                    ui.ctx().accesskit_node_builder(field.id, |node| {
-                        node.set_label(tr("seconds"));
-                    });
                     rule.when.tenths = (seconds * 10.0).round().clamp(1.0, 864_000.0) as u32;
-                    ui.label(RichText::new(tr("seconds")).color(theme.text_dim));
+                    let label = ui.label(RichText::new(tr("seconds")).color(theme.text_dim));
+                    widgets::named_by(ui, &field, &label, tr("seconds"));
                     // Said back in minutes when that is how one thinks of it.
                     if rule.when.tenths >= 600 {
                         let said = format!("= {}", rule.when.interval());
@@ -50,30 +47,18 @@ impl Tab {
                 note(ui, counted);
             },
         );
-        let mistake = if rule.luau {
-            self.editor.checks.of(&self.scripts, &rule.code)
-        } else {
-            None
-        };
-        let said = action_block(
+        self.rule_action(
             ui,
-            ActionEdit {
-                luau: &mut rule.luau,
-                commands: &mut rule.send,
-                code: &mut rule.code,
+            index,
+            |rules| &mut rules.timers,
+            ActionHints {
                 matched: false,
                 commands_hint: "save",
                 script_hint: "if gmcp.get(\"Char.Vitals\").hp < 50 then\n\tsend(\"rest\")\nend",
                 about_commands: tr("One command per line."),
                 about_script: tr("Run each time the timer goes off."),
-                sizes: &mut self.editor.code,
-                name,
             },
-            mistake.as_ref(),
         );
-        if let Some(said) = said {
-            self.voice.say_now(&said);
-        }
         delete
     }
 }

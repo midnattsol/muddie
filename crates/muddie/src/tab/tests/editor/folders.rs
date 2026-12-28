@@ -183,16 +183,24 @@ fn a_new_folder_is_named_in_its_line_and_a_name_taken_is_kept_to_change() {
     harness.run_steps(3);
     harness.get_by_label("New folder").click();
     harness.run_steps(3);
-    // Its name is chosen: what is typed replaces it.
-    harness.get_by_label("Folder name").type_text("Travel");
-    harness.run_steps(2);
+    // The text and Enter can arrive in the same frame.
+    harness
+        .input_mut()
+        .events
+        .push(egui::Event::Text("Travel".into()));
     harness.key_press(Key::Enter);
     harness.run_steps(2);
     let app = harness.state().tab();
     assert!(app.editor.renaming.is_some(), "a name taken was given");
     assert_eq!(app.editor.renaming.as_ref().unwrap().typed, "Travel");
-    harness.get_by_label("Folder name").type_text(" home");
-    harness.run_steps(2);
+    let field = harness.get_by_label("Folder name");
+    let node = field.accesskit_node();
+    assert_eq!(node.data().invalid(), Some(egui::accesskit::Invalid::True));
+    assert!(node.description().unwrap().contains("Travel"));
+    harness
+        .input_mut()
+        .events
+        .push(egui::Event::Text(" home".into()));
     harness.key_press(Key::Enter);
     harness.run_steps(3);
     let app = harness.state().tab();

@@ -84,8 +84,12 @@ pub fn context_menu_of(
 
 /// Gives a menu room to breathe; call it first in the menu.
 pub fn menu_width(ui: &mut Ui) {
-    ui.set_min_width(232.0);
+    ui.set_min_width(menu_limit(ui).min(232.0));
     ui.spacing_mut().item_spacing.y = 1.0;
+}
+
+fn menu_limit(ui: &Ui) -> f32 {
+    (ui.ctx().content_rect().width() - 24.0).max(0.0)
 }
 
 /// How wide a row of this menu is: as wide as its widest, known from the
@@ -95,7 +99,7 @@ pub(super) fn menu_row_width(ui: &mut Ui, needed: f32) -> f32 {
     let widest = ui.data(|data| data.get_temp::<f32>(menu)).unwrap_or(232.0);
     let width = needed.max(widest);
     ui.data_mut(|data| data.insert_temp(menu, width));
-    width
+    width.min(menu_limit(ui))
 }
 
 /// A line between groups of a menu.
@@ -138,35 +142,6 @@ pub fn menu_check(ui: &mut Ui, on: &mut bool, text: &str) -> Response {
     response
 }
 
-/// Measures a row of a menu with this `text` and `shortcut`: how wide it
-/// is, how far its text is from the left, and the room kept at its right
-/// edge for a tick. A row can have a tick and a picture.
-fn menu_row_extent(
-    ui: &mut Ui,
-    (ticked, pictured): (bool, bool),
-    (text, shortcut): (&str, &str),
-    (font, small): (&egui::FontId, &egui::FontId),
-    theme: &theme::Theme,
-) -> (f32, f32, f32) {
-    let measure = |text: &str, font: &egui::FontId| {
-        let galley = ui
-            .painter()
-            .layout_no_wrap(text.to_owned(), font.clone(), theme.text);
-        galley.size().x
-    };
-    // The tick has the right edge to itself, wherever there can be one.
-    let tick = if ticked { 24.0 } else { 0.0 };
-    let right = if shortcut.is_empty() {
-        22.0_f32.max(tick)
-    } else {
-        measure(shortcut, small) + 28.0 + tick
-    };
-    let indent = if pictured { 32.0 } else { 10.0 };
-    let needed = indent + measure(text, font) + right + 10.0;
-    let width = menu_row_width(ui, needed);
-    (width, indent, tick)
-}
-
 /// Draws the tick that shows a choice in a menu is on, at the right.
 fn paint_tick(painter: &egui::Painter, rect: egui::Rect, theme: &theme::Theme) {
     let centre = rect.right_center() - vec2(17.0, 0.0);
@@ -181,6 +156,15 @@ fn paint_tick(painter: &egui::Painter, rect: egui::Rect, theme: &theme::Theme) {
     ));
 }
 
+/// Expose a painted shortcut to assistive technology only while bound.
+pub fn shortcut_for(control: &Response, keys: &str) {
+    if !keys.is_empty() && keys != crate::i18n::tr("no keys") {
+        control
+            .ctx
+            .accesskit_node_builder(control.id, |node| node.set_keyboard_shortcut(keys));
+    }
+}
+
 pub(super) fn menu_row(
     ui: &mut Ui,
     checked: Option<bool>,
@@ -191,13 +175,21 @@ pub(super) fn menu_row(
     let theme = theme::current();
     let font = theme::text::body();
     let small = theme::text::caption();
-    let (width, indent, tick) = menu_row_extent(
-        ui,
-        (checked.is_some(), glyph.is_some()),
-        (text, shortcut),
-        (&font, &small),
-        &theme,
-    );
+    let indent = if glyph.is_some() { 32.0 } else { 10.0 };
+    let tick = if checked.is_some() { 24.0 } else { 0.0 };
+    let keys = (!shortcut.is_empty()).then(|| {
+        ui.painter()
+            .layout_no_wrap(shortcut.to_owned(), small, theme.text_faint)
+    });
+    let right = keys
+        .as_ref()
+        .map_or(22.0_f32.max(tick), |keys| keys.size().x + 28.0 + tick);
+    let label_width = ui
+        .painter()
+        .layout_no_wrap(text.to_owned(), font.clone(), theme.text)
+        .size()
+        .x;
+    let width = menu_row_width(ui, indent + label_width + right + 10.0);
     let size = vec2(width, 30.0);
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     let enabled = ui.is_enabled();
@@ -205,6 +197,7 @@ pub(super) fn menu_row(
         Some(on) => WidgetInfo::selected(Role::MenuItemCheckBox, enabled, on, text),
         None => WidgetInfo::labeled(Role::MenuItem, enabled, text),
     });
+    shortcut_for(&response, shortcut);
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
         let radius = theme::tokens::corner(theme::tokens::RADIUS_SM);
@@ -227,27 +220,24 @@ pub(super) fn menu_row(
                 theme.text_dim,
             );
         }
-        painter.text(
-            rect.left_center() + vec2(indent, 0.0),
-            egui::Align2::LEFT_CENTER,
-            text,
-            font,
-            colour,
-        );
-        if !shortcut.is_empty() {
-            painter.text(
-                rect.right_center() - vec2(10.0 + tick, 0.0),
-                egui::Align2::RIGHT_CENTER,
-                shortcut,
-                small,
-                theme.text_faint,
-            );
+        let room = rect
+            .with_min_x(rect.left() + indent)
+            .with_max_x(rect.right() - right);
+        let elided = paint_line(painter, room, text, font, colour).is_none();
+        if let Some(keys) = keys {
+            let at = rect.right_center() - vec2(10.0 + tick + keys.size().x, keys.size().y * 0.5);
+            painter
+                .with_clip_rect(rect)
+                .galley(at, keys, theme.text_faint);
         }
         if checked == Some(true) {
             paint_tick(painter, rect, &theme);
         }
         if enabled && response.has_focus() {
             paint_focus_ring(painter, rect, radius);
+        }
+        if elided {
+            return name_tip(response, text);
         }
     }
     response

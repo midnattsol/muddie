@@ -96,7 +96,7 @@ impl App {
 
     pub(super) fn about_window(&mut self, ctx: &egui::Context) {
         let theme = theme::current();
-        widgets::dialog(
+        widgets::scrollable_dialog(
             ctx,
             "about muddie",
             tr("About Muddie"),

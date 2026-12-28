@@ -44,6 +44,30 @@ pub use tips::*;
 pub use toggles::*;
 pub use unreached::*;
 
+/// Paint one line in the space left between icons and shortcuts. Return
+/// its right edge, or None if the line was shortened.
+pub fn paint_line(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    text: &str,
+    font: egui::FontId,
+    colour: Color32,
+) -> Option<f32> {
+    if rect.width() <= 0.0 {
+        return None;
+    }
+    let mut job = egui::text::LayoutJob::single_section(
+        text.to_owned(),
+        egui::TextFormat::simple(font, colour),
+    );
+    job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width());
+    let line = painter.layout_job(job);
+    let at = rect.left_center() - vec2(0.0, line.size().y * 0.5);
+    let end = (!line.elided).then_some(at.x + line.size().x);
+    painter.with_clip_rect(rect).galley(at, line, colour);
+    end
+}
+
 /// Paints the unified keyboard focus ring around a custom interactive widget:
 /// a 2px stroke in `theme.focus_ring`, drawn outside the rect with a 2px offset.
 pub fn paint_focus_ring(painter: &egui::Painter, rect: egui::Rect, radius: CornerRadius) {
@@ -314,7 +338,7 @@ mod tests {
         out.textures_delta.clear();
         assert_eq!(ctx.memory(|m| m.focused()), Some(trigger_id));
 
-        // Frame 2: open dialog on a tiny 200px viewport -> width clamped to 240.0, focus moves in.
+        // Frame 2: the dialog fits even on a tiny viewport, and focus moves in.
         let mut open = true;
         let tiny = eframe::egui::RawInput {
             screen_rect: Some(eframe::egui::Rect::from_min_size(
@@ -330,8 +354,8 @@ mod tests {
         });
         out.textures_delta.clear();
         assert!(
-            measured_width >= 240.0,
-            "dialog width should clamp to >= 240.0, got {measured_width}"
+            (120.0..200.0).contains(&measured_width),
+            "the dialog should leave room for its frame, got {measured_width}"
         );
         assert_ne!(
             ctx.memory(|m| m.focused()),
@@ -355,6 +379,52 @@ mod tests {
         );
     }
 
+    #[test]
+    fn wrapped_rows_settle_and_shrink_when_widened() {
+        use eframe::egui;
+        let ctx = egui::Context::default();
+        let mut tall = 0.0;
+        for width in [110.0, 400.0] {
+            for frame in 0..4 {
+                let mut out = ctx.run_ui(Default::default(), |ui| {
+                    ui.set_max_width(width);
+                    let top = ui.cursor().top();
+                    super::right_last(
+                        ui,
+                        egui::Id::unique("wrapped row"),
+                        &mut (),
+                        |_, ui| {
+                            for _ in 0..2 {
+                                ui.allocate_exact_size(
+                                    egui::vec2(60.0, 30.0),
+                                    egui::Sense::hover(),
+                                );
+                            }
+                        },
+                        |_, ui| {
+                            ui.allocate_exact_size(egui::vec2(24.0, 24.0), egui::Sense::hover());
+                        },
+                    );
+                    tall = ui.min_rect().bottom() - top;
+                });
+                out.textures_delta.clear();
+                if frame > 1 {
+                    assert_eq!(out.platform_output.num_completed_passes, 1);
+                    assert!(
+                        !out.viewport_output[&egui::ViewportId::ROOT]
+                            .repaint_delay
+                            .is_zero()
+                    );
+                }
+            }
+            if width < 200.0 {
+                assert!(tall >= 60.0, "{tall}");
+            } else {
+                assert_eq!(tall, 30.0);
+            }
+        }
+    }
+
     /// `right_last` never produces an inverted rect even when the row is narrower
     /// than the right-side widget plus spacing.
     #[test]
@@ -362,7 +432,7 @@ mod tests {
         let ctx = eframe::egui::Context::default();
         let id = eframe::egui::Id::unique("narrow right_last");
         let mut left_width = -1.0_f32;
-        for _ in 0..3 {
+        for pass in 0..3 {
             let mut out = ctx.run_ui(Default::default(), |ui| {
                 ui.set_max_width(40.0);
                 super::right_last(
@@ -380,6 +450,9 @@ mod tests {
                     },
                 );
             });
+            if pass > 0 {
+                assert_eq!(out.platform_output.num_completed_passes, 1);
+            }
             out.textures_delta.clear();
         }
         assert!(left_width >= 0.0, "left rect must not invert: {left_width}");

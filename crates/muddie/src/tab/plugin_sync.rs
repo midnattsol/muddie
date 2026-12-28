@@ -187,7 +187,7 @@ impl Tab {
     pub fn official_changed(&mut self) {
         self.find_plugins();
         if self.is_connected() {
-            let host = self.config.host.clone();
+            let host = self.session_host().to_owned();
             self.offer_plugin_for(&host, "");
         } else if self.profile.is_some() {
             self.load_scripts();

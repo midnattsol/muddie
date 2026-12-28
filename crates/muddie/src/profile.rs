@@ -16,6 +16,15 @@ use serde::{Deserialize, Serialize};
 
 mod store;
 
+/// Keep an IPv6 host distinct from its port wherever a session is named.
+pub fn address_with_port(host: &str, port: impl std::fmt::Display) -> String {
+    if host.contains(':') && !host.starts_with('[') {
+        format!("[{host}]:{port}")
+    } else {
+        format!("{host}:{port}")
+    }
+}
+
 /// What `profile.toml` holds. Missing fields take their defaults: a file
 /// need have only what is not.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

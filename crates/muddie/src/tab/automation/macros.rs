@@ -6,34 +6,21 @@ impl Tab {
     pub(in crate::tab) fn macro_detail(&mut self, ui: &mut egui::Ui, index: usize) -> bool {
         let recording = self.editor.recording_key;
         let delete = self.rule_head(ui, Kind::Macro, index, tr("Macro name"));
-        let name = list::rule_title(&self.editor.draft.macros, index);
         let clashes = key_clashes(&self.editor.draft.macros, index);
         let rule = &mut self.editor.draft.macros[index];
         let toggle = key_card(ui, &rule.when.key, recording, &clashes);
-        let mistake = if rule.luau {
-            self.editor.checks.of(&self.scripts, &rule.code)
-        } else {
-            None
-        };
-        let said = action_block(
+        self.rule_action(
             ui,
-            ActionEdit {
-                luau: &mut rule.luau,
-                commands: &mut rule.send,
-                code: &mut rule.code,
+            index,
+            |rules| &mut rules.macros,
+            ActionHints {
                 matched: false,
                 commands_hint: "north",
                 script_hint: "map.go(\"Temple\")",
                 about_commands: tr("One command per line."),
                 about_script: tr("Run when the key is pressed."),
-                sizes: &mut self.editor.code,
-                name,
             },
-            mistake.as_ref(),
         );
-        if let Some(said) = said {
-            self.voice.say_now(&said);
-        }
         if toggle {
             self.editor.recording_key = !recording;
         }
@@ -43,38 +30,17 @@ impl Tab {
     /// While a macro's key is being recorded, takes the next key that can
     /// be bound as that key. Escape cancels.
     pub(in crate::tab) fn record_key(&mut self, ui: &mut egui::Ui) {
-        let held = ui.input(|input| input.modifiers);
-        let prefix = |modifiers: Modifiers| crate::tab::keys::key_name(modifiers, "");
-        // The keypad first: egui would report its keys as plain digits.
-        let mut recorded = (crate::shortcuts::keypad_left().into_iter().next())
-            .map(|(_, name)| format!("{}{name}", prefix(held)));
-        let events = ui.input(|input| input.events.clone());
-        for event in events {
-            let egui::Event::Key {
-                key,
-                pressed: true,
-                modifiers,
-                ..
-            } = event
-            else {
-                continue;
-            };
-            if key == Key::Escape {
-                self.editor.recording_key = false;
-                ui.input_mut(|input| input.events.clear());
-                return;
-            }
-            let name = key.name().to_lowercase();
-            let function_key =
-                name.len() > 1 && name.starts_with('f') && name[1..].parse::<u8>().is_ok();
-            if recorded.is_none() && (modifiers.ctrl || modifiers.alt || function_key) {
-                recorded = Some(format!("{}{name}", prefix(modifiers)));
-            }
+        if ui.input(|input| input.key_pressed(Key::Escape)) {
+            self.editor.recording_key = false;
+            ui.input_mut(|input| input.events.clear());
+            return;
         }
+        let recorded = ui
+            .input(|input| crate::shortcuts::next_press(input, crate::shortcuts::Press::for_macro));
         if let Some(key) = recorded {
             let index = self.editor.selected[MACROS];
             if let Some(rule) = self.editor.draft.macros.get_mut(index) {
-                rule.when.key = key;
+                rule.when.key = key.stored();
                 // Said, as it is not where the keyboard is; and what else
                 // has it.
                 let mut said = vec![trf("Key: {0}.", &[&key_shown(&rule.when.key)])];

@@ -228,9 +228,9 @@ impl Tab {
             return;
         };
         let rooms = self.too_many_to_tidy(&area).unwrap_or_default();
-        let (mut open, mut tidy, mut cancel) = (true, false, false);
+        let (mut open, mut tidy) = (true, false);
         let size = crate::theme::size::DIALOG_S;
-        widgets::dialog(ctx, "tidy", tr("Tidy this area"), &mut open, size, |ui| {
+        widgets::scrollable_dialog(ctx, "tidy", tr("Tidy this area"), &mut open, size, |ui| {
             ui.label(trf(
                 "{0} has {1} rooms: they are all drawn again, and what was placed by hand is lost.",
                 &[&area, &rooms.to_string()],
@@ -238,13 +238,15 @@ impl Tab {
             ui.add_space(10.0);
             ui.horizontal(|ui| {
                 tidy = widgets::primary_button(ui, tr("Tidy")).clicked();
-                cancel = widgets::quiet_button(ui, tr("Cancel")).clicked();
+                if widgets::quiet_button(ui, tr("Cancel")).clicked() || tidy {
+                    ui.close();
+                }
             });
         });
         if tidy {
             self.tidy(&area);
         }
-        if !open || tidy || cancel {
+        if !open {
             self.tidy_asked = None;
         }
     }

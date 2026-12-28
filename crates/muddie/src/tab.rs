@@ -21,7 +21,7 @@ use crate::logger::SessionLog;
 use crate::mapview::{MapAsk, MapView};
 use crate::output::{Output, server_job};
 use crate::panels::{self, Gauges};
-use crate::profile::{Profile, Profiles};
+use crate::profile::{Profile, Profiles, address_with_port};
 use crate::rules::Rules;
 use crate::secrets;
 use crate::settings::Settings;
@@ -74,6 +74,13 @@ pub use view::View;
 struct Connection {
     commands: UnboundedSender<Command>,
     events: Receiver<Event>,
+    /// What we actually connected with. The profile can change mid-session.
+    target: Target,
+    character: String,
+    encoding: String,
+    /// The formatted address is used by both bars on every frame.
+    address: String,
+    established: bool,
 }
 
 /// Active profile settings for this session, paired with the port text as
@@ -121,6 +128,15 @@ impl SessionProfile {
             .filter(|&port| port != 0)
     }
 
+    fn target(&self) -> Option<Target> {
+        Some(Target {
+            host: self.host.trim().to_owned(),
+            port: self.parsed_port()?,
+            tls: self.tls,
+            verify_certificate: self.verify_certificate,
+        })
+    }
+
     pub(super) fn to_profile(&self, language: &str) -> Option<Profile> {
         let port = self.parsed_port()?;
         let mut profile = self.data.clone();
@@ -146,14 +162,15 @@ impl SessionProfile {
 }
 
 pub struct Tab {
+    /// Stable across tab switches, renames and closing a preceding tab.
+    /// Each session owns its text edit and scroll state.
+    ui_id: egui::Id,
     /// Connection, character, encoding, plugin switches, and session prefs
     /// for this session (mirrors `Profile` + draft port string).
     config: SessionProfile,
     profiles: Option<Profiles>,
     /// The profile in use, if any.
     profile: Option<String>,
-    /// Name typed in the profile bar, to save the profile under.
-    profile_name: String,
     /// Scripts given on the command line, run after the profile's.
     extra_scripts: Vec<PathBuf>,
     /// Unterminated text waiting to settle before its triggers run.
@@ -236,7 +253,7 @@ pub struct Tab {
     started: bool,
     /// The saved profiles with where each connects, for the welcome
     /// screen; `None` until read, and again after one is saved.
-    welcome_profiles: Option<Vec<(String, String)>>,
+    welcome_profiles: Option<Rc<[(String, String)]>>,
     /// The palette of commands: whether it is open, what is typed in it, what
     /// it lists, and what the last command answered.
     palette: commands::Palette,
@@ -251,9 +268,6 @@ pub struct Tab {
     /// The settings its scripts set since the window last took them, for
     /// the other sessions of the profile.
     settings_set: Vec<(String, String, serde_json::Value)>,
-    /// Where and how the session connected, to tell when the profile's
-    /// fields say otherwise and connecting again would apply them.
-    connected_with: Option<String>,
     /// The connection is being closed to be opened again.
     reconnect_wanted: bool,
     /// What the session asked the window to do, for it to take.
@@ -311,8 +325,6 @@ pub struct Tab {
     fetching: media::Fetching,
     /// What the MUD named with MXP, and the gauges that follow those values.
     mxp_state: mxp::MxpState,
-    /// A new password typed in the bar, saved with the profile.
-    new_password: String,
     login: Login,
     /// Keypad keys pressed since the last frame, by name.
     pub keypad_pressed: Vec<&'static str>,
@@ -405,12 +417,14 @@ impl Tab {
         settings: &Settings,
         speech: crate::voice::SharedSpeech,
     ) -> Self {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT_SESSION: AtomicU64 = AtomicU64::new(0);
         let map = Rc::new(RefCell::new(Map::in_memory()));
         Self {
+            ui_id: egui::Id::unique(("session", NEXT_SESSION.fetch_add(1, Ordering::Relaxed))),
             config: SessionProfile::default(),
             profiles: profiles.clone(),
             profile: None,
-            profile_name: String::new(),
             extra_scripts: scripts,
             pending_partial: None,
             settled_partial: None,
@@ -456,7 +470,6 @@ impl Tab {
             reconnect_wanted: false,
             profile_written: false,
             settings_set: Vec::new(),
-            connected_with: None,
             messages: messages::Messages::default(),
             app_request: None,
             unprofiled_seen: false,
@@ -482,7 +495,6 @@ impl Tab {
             waited: false,
             fetching: media::Fetching::default(),
             mxp_state: mxp::MxpState::default(),
-            new_password: String::new(),
             login: Login::Idle,
             keypad_pressed: Vec::new(),
             copying: None,
@@ -502,17 +514,23 @@ impl Tab {
         self.settings.scrollback_lines
     }
 
-    /// Whether a modal dialog or the command palette is open over the session.
-    pub(super) fn overlay_open(&self, ctx: &egui::Context) -> bool {
+    /// Include dialogs requested since the last frame, before egui knows
+    /// their modal layer. Their first key belongs to them too.
+    pub(crate) fn dialog_open(&self, ctx: &egui::Context) -> bool {
         ctx.memory(|memory| memory.top_modal_layer().is_some())
-            || self.palette.open
             || self.look.is_some()
             || self.tidy_asked.is_some()
+            || self.editor.gauge_here.is_some()
+            || self.editor.code.expanded
+    }
+
+    pub(crate) fn overlay_open(&self, ctx: &egui::Context) -> bool {
+        self.palette.open || self.dialog_open(ctx)
     }
 
     /// What the session's tab is called: its profile, else its server.
     pub fn title(&self) -> String {
-        match (&self.profile, self.config.host.trim()) {
+        match (&self.profile, self.session_host()) {
             (Some(profile), _) => profile.clone(),
             (None, "") => tr("New session").to_owned(),
             (None, host) => host.to_owned(),

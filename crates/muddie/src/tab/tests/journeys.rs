@@ -94,6 +94,52 @@ fn closing_a_session_says_which_is_on_screen_now() {
     );
 }
 
+/// Changing sessions on a small screen should show the active tab and
+/// leave the controls at the end of the bar accessible.
+#[test]
+fn narrow_window_keeps_sessions_and_messages_reachable() {
+    let mut harness = window(None);
+    let size = egui::vec2(640.0, 400.0);
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+    harness.set_size(size);
+    for n in 1..=6 {
+        if n > 1 {
+            harness.key_press_modifiers(Modifiers::COMMAND, Key::T);
+            harness.run_steps(2);
+        }
+        let tab = harness.state_mut().tab_mut();
+        tab.config.host = format!("session-{n}.example.org");
+        tab.started = true;
+        harness.run_steps(3);
+    }
+    for expected in [6, 1, 2] {
+        let title = format!("session-{expected}.example.org");
+        assert_eq!(harness.state().tab().title(), title);
+        let active = harness
+            .query_all_by_role(Role::Tab)
+            .find(|tab| {
+                let node = tab.accesskit_node();
+                node.is_selected() == Some(true)
+                    && node.label().is_some_and(|label| label.starts_with(&title))
+            })
+            .unwrap()
+            .rect();
+        let add = harness
+            .get_by_role_and_label(Role::Button, "New session")
+            .rect();
+        let messages = harness.get_by_label_contains("Messages").rect();
+        for rect in [active, add, messages] {
+            assert!(screen.contains_rect(rect), "{rect:?} outside {screen:?}");
+        }
+        assert!(
+            active.right() < add.left() && add.right() < messages.left(),
+            "{expected}: {active:?}, {add:?}, {messages:?}"
+        );
+        harness.key_press_modifiers(Modifiers::COMMAND, Key::Tab);
+        harness.run_steps(5);
+    }
+}
+
 /// A session out of sight that loses its connection says which it is:
 /// "Disconnected" alone is taken for the session being played.
 #[test]
@@ -220,6 +266,69 @@ fn f6_goes_round_the_parts_of_the_editor() {
     );
 }
 
+#[test]
+fn narrow_editor_scrolls_to_each_zone_and_keeps_the_preferred_list_width() {
+    let mut harness = window(None);
+    let size = egui::vec2(640.0, 400.0);
+    harness.set_size(size);
+    let tab = harness.state_mut().tab_mut();
+    tab.editor.panes[1] = 365.0;
+    tab.rules.triggers.push(trigger("attacks", |rule| {
+        rule.name = "Fight back".into();
+        rule.tags = (1..=15).map(|id| format!("tag {id}")).collect();
+    }));
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::E);
+    harness.run_steps(4);
+    for expected in ["Triggers", "Fight back", "Name", "Triggers"] {
+        let control = harness
+            .query_all(egui_kittest::kittest::by())
+            .find(|node| node.is_focused())
+            .unwrap();
+        assert_eq!(control.accesskit_node().label().as_deref(), Some(expected));
+        let rect = control.rect();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+        assert!(screen.contains_rect(rect), "{expected}: {rect:?}");
+        if expected == "Name" {
+            let delete = harness.get_by_role_and_label(Role::Button, "Delete").rect();
+            assert!(
+                screen.contains_rect(delete),
+                "right of detail pane: {delete:?}"
+            );
+        }
+        harness.key_press(Key::F6);
+        harness.run_steps(4);
+    }
+    harness.set_size(egui::vec2(1400.0, 800.0));
+    harness.run_steps(3);
+    assert_eq!(harness.state().tab().layout().0[1], 365.0);
+}
+
+/// Zooming in should leave both the selected row and the keyboard hints visible.
+#[test]
+fn palette_keeps_the_result_and_keys_inside_a_short_window() {
+    let mut harness = window(None);
+    let size = egui::vec2(320.0, 200.0);
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+    harness.set_size(size);
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::K);
+    harness.run_steps(8);
+    for key in [Key::ArrowDown, Key::PageDown, Key::ArrowUp] {
+        let chosen = harness
+            .query_all(egui_kittest::kittest::by().role(Role::ListItem))
+            .find(|row| row.accesskit_node().is_selected() == Some(true))
+            .unwrap();
+        let hint = harness.get_by_label("close").rect();
+        assert!(screen.contains_rect(hint), "keys: {hint:?}");
+        let rect = chosen.rect();
+        assert!(
+            screen.contains_rect(rect) && rect.bottom() <= hint.top(),
+            "result: {rect:?}"
+        );
+        harness.key_press(key);
+        harness.run_steps(12);
+    }
+}
+
 /// F6 on the welcome goes from where to play to the profiles, and back.
 #[test]
 fn f6_goes_from_the_address_to_the_profiles() {
@@ -232,11 +341,23 @@ fn f6_goes_from_the_address_to_the_profiles() {
         .unwrap();
     let mut harness = window(Some(profiles));
     harness.state_mut().tab_mut().started = false;
+    let size = egui::vec2(320.0, 200.0);
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+    harness.set_size(size);
     harness.run_steps(4);
     let mut went = vec![focused(&harness).map(|(_, name)| name)];
     for _ in 0..2 {
         harness.key_press(Key::F6);
         harness.run_steps(3);
+        let tab = harness
+            .query_all(egui_kittest::kittest::by())
+            .find(|node| node.is_focused())
+            .unwrap();
+        assert!(
+            screen.contains_rect(tab.rect()),
+            "focused control outside screen: {:?}",
+            tab.rect()
+        );
         went.push(focused(&harness).map(|(_, name)| name));
     }
     let _ = std::fs::remove_dir_all(&dir);

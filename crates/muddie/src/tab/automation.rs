@@ -158,6 +158,7 @@ impl Tab {
     /// and is never saved over them.
     pub fn close_automation(&mut self) {
         self.editor.open = false;
+        self.editor.code.expanded = false;
         self.editor.recording_key = false;
         self.editor.settle.clear();
         self.flush_script();

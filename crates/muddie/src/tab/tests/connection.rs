@@ -3,6 +3,50 @@
 use super::*;
 
 #[test]
+fn the_status_describes_the_live_connection_until_reconnecting() {
+    let mut harness = window(None);
+    let app = harness.state_mut().tab_mut();
+    app.config.host = "2001:db8::1".into();
+    app.config.port = "4000".into();
+    app.config.tls = false;
+    let (_events, _sent) = fake_connection(app);
+    let mut edited = app.profile_now().unwrap();
+    edited.host = "mud.example.org".into();
+    edited.port = 5000;
+    edited.tls = true;
+    app.adopt_profile(&edited);
+    assert!(app.connection_outdated());
+    assert_eq!(app.status().1, "Connected to [2001:db8::1]:4000");
+    harness.run_steps(2);
+    assert!(
+        harness
+            .query_all_by_role(egui::accesskit::Role::Label)
+            .any(|label| {
+                let node = label.accesskit_node();
+                node.label().as_deref() == Some("Connected to [2001:db8::1]:4000")
+                    && node.value().as_deref() == Some("[2001:db8::1]:4000")
+            })
+    );
+    let app = harness.state_mut().tab_mut();
+    let (events, _sent) = fake_connection(app);
+    assert!(!app.connection_outdated());
+    app.connection.as_mut().unwrap().established = false;
+    assert_eq!(app.status().1, "Connecting to mud.example.org:5000…");
+    events.send(Event::Connected).unwrap();
+    app.handle_events();
+    assert_eq!(
+        app.status().1,
+        "Connected to mud.example.org:5000, encrypted"
+    );
+    app.config.tls = false;
+    assert!(app.connection_outdated());
+    assert_eq!(
+        app.status().1,
+        "Connected to mud.example.org:5000, encrypted"
+    );
+}
+
+#[test]
 fn typed_commands_are_split_and_reach_the_server() {
     let mut harness = window(None);
     let app = harness.state_mut().tab_mut();

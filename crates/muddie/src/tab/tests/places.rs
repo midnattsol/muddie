@@ -66,7 +66,7 @@ fn answer(app: &mut Tab, command: &str) -> Vec<String> {
             .map(|message| message.text.clone())
             .collect();
     }
-    (app.palette.results.iter().flatten())
+    (app.palette.results.as_deref().into_iter().flatten())
         .map(|item| match item.about.as_str() {
             "" => item.usage.clone(),
             about => format!("{}: {about}", item.usage),

@@ -526,7 +526,9 @@ msgstr "Enregistrer"
         let mut texts = Vec::new();
         for file in sources {
             let source = std::fs::read_to_string(&file).unwrap();
-            let code = source.split("#[cfg(test)]\nmod tests").next().unwrap();
+            // An out-of-line "mod tests;" can precede the entire implementation.
+            // Only stop at the body of an inline test module.
+            let code = source.split("#[cfg(test)]\nmod tests {").next().unwrap();
             for found in call.captures_iter(code) {
                 // As the compiler reads the literal.
                 let text = found[1]

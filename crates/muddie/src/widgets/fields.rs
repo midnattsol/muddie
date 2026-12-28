@@ -30,7 +30,9 @@ pub fn text_box(ui: &mut Ui, value: &mut String, hint: &str) -> Response {
 
 /// A field for something secret, as a password: its characters hidden.
 pub fn secret_field(ui: &mut Ui, value: &mut String, hint: &str, width: f32) -> Response {
-    named_by_hint(ui.add(single_line(value, hint, width).password(true)), hint)
+    let mut field = single_line(value, hint, width).password(true).show(ui);
+    field.state.clear_undoer();
+    named_by_hint(field.response.response, hint)
 }
 
 /// A text field for the right-hand side of a [`setting_row`].
@@ -84,7 +86,7 @@ pub fn choose<T: PartialEq + Clone>(
     choices: &[(T, String)],
     other: impl Fn(T) -> String,
 ) -> Response {
-    choose_in(ui, id, value, &[("", choices.to_vec())], other)
+    choose_in(ui, id, value, &[("", choices)], other)
 }
 
 /// The same, with the values in groups, each under its heading; a group
@@ -93,7 +95,7 @@ pub fn choose_in<T: PartialEq + Clone>(
     ui: &mut Ui,
     id: &str,
     value: &mut T,
-    groups: &[(&str, Vec<(T, String)>)],
+    groups: &[(&str, &[(T, String)])],
     other: impl Fn(T) -> String,
 ) -> Response {
     let mut all = groups.iter().flat_map(|(_, choices)| choices.iter());
@@ -101,9 +103,10 @@ pub fn choose_in<T: PartialEq + Clone>(
         .map_or_else(|| other(value.clone()), |(_, name)| name.clone());
     let mut changed = false;
     let mut response = dropdown(id)
+        .width(theme::size::FIELD_L.min(ui.available_width()))
         .selected_text(shown)
         .show_ui(ui, |ui| {
-            for (heading, choices) in groups {
+            for &(heading, choices) in groups {
                 if !heading.is_empty() {
                     menu_heading(ui, heading);
                 }

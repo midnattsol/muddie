@@ -75,7 +75,7 @@ impl Tab {
             true => self.map.borrow().called(&look.name).len(),
             false => 0,
         };
-        let (mut open, mut apply, mut cancel) = (true, false, false);
+        let (mut open, mut apply) = (true, false);
         let title = match room {
             true => tr("Room appearance"),
             false => tr("Map appearance"),
@@ -86,7 +86,7 @@ impl Tab {
             true => tr("The map's colour"),
             false => tr("The theme's colour"),
         };
-        widgets::dialog(
+        widgets::scrollable_dialog(
             ctx,
             "appearance",
             title,
@@ -97,8 +97,10 @@ impl Tab {
                 shape_choice(ui, look, room);
                 if room {
                     ui.add_space(4.0);
-                    widgets::sub_label(ui, tr("Written in it"));
-                    widgets::row_field(ui, &mut look.symbol, tr("A character or two"), 160.0);
+                    let label = widgets::field_label(ui, tr("Written in it"));
+                    let field =
+                        widgets::row_field(ui, &mut look.symbol, tr("A character or two"), 160.0);
+                    widgets::named_by(ui, &field, &label, tr("Written in it"));
                 }
                 if called > 1 {
                     ui.add_space(6.0);
@@ -106,19 +108,21 @@ impl Tab {
                         "All {0} rooms called {1}",
                         &[&called.to_string(), &look.name],
                     );
-                    widgets::switch(ui, &mut look.all, &all);
+                    widgets::switch_setting(ui, &mut look.all, &all, None);
                 }
                 ui.add_space(10.0);
                 ui.horizontal(|ui| {
                     apply = widgets::primary_button(ui, tr("Apply")).clicked();
-                    cancel = widgets::quiet_button(ui, tr("Cancel")).clicked();
+                    if widgets::quiet_button(ui, tr("Cancel")).clicked() || apply {
+                        ui.close();
+                    }
                 });
             },
         );
         if apply {
             self.apply_look();
         }
-        if !open || apply || cancel {
+        if !open {
             self.look = None;
         }
     }
@@ -154,22 +158,19 @@ impl Tab {
 
 /// The colours to choose from, and none, which is named `usual_colour`.
 fn colour_choice(ui: &mut egui::Ui, look: &mut Look, usual_colour: &str) {
-    widgets::sub_label(ui, tr("Colour"));
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 4.0;
-        if widgets::swatch_none(ui, look.colour.is_none(), usual_colour).clicked() {
-            look.colour = None;
-        }
-        for name in crate::panels::COLOUR_CHOICES {
-            let Some(shown) = crate::panels::colour_named(name) else {
-                continue;
-            };
+    let label = tr("Colour");
+    widgets::sub_label(ui, label);
+    let usual = std::iter::once((None, None, usual_colour));
+    let choices = crate::panels::COLOUR_CHOICES
+        .into_iter()
+        .filter_map(|name| {
+            let shown = crate::panels::colour_named(name)?;
             let colour = [shown.r(), shown.g(), shown.b()];
-            if widgets::swatch(ui, shown, look.colour == Some(colour), tr(name)).clicked() {
-                look.colour = Some(colour);
-            }
-        }
-    });
+            Some((Some(colour), Some(shown), tr(name)))
+        });
+    if let Some(picked) = widgets::colour_choices(ui, label, &look.colour, usual.chain(choices)) {
+        look.colour = picked;
+    }
 }
 
 /// The shapes to choose from.

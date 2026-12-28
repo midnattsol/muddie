@@ -30,8 +30,7 @@ fn variables_are_the_sessions_and_kept_only_with_a_saved_profile() {
     let app = harness.state_mut().tab_mut();
     app.config.host = "mud.example.org".into();
     app.config.port = "4000".into();
-    app.profile_name = "Reinos".into();
-    app.save_profile();
+    app.save_as_profile("Reinos").unwrap();
     assert_eq!(app.profile.as_deref(), Some("Reinos"));
     assert_eq!(app.scripts.variables().len(), 1);
     let mut later = window(Some(Profiles::at(dir.clone())));

@@ -196,7 +196,8 @@ fn what_the_palette_finds_is_said_once_typing_pauses() {
     harness.run_steps(2);
     // Nothing yet: what is typed may still change.
     assert!(harness.state().tab().voice.said.is_empty());
-    std::thread::sleep(std::time::Duration::from_millis(600));
+    harness.state_mut().tab_mut().palette.typed_at =
+        Instant::now().checked_sub(Duration::from_secs(1));
     harness.run_steps(2);
     assert_eq!(harness.state().tab().voice.said, ["No matches."]);
     assert!(harness.query_by_label("No matches.").is_some());

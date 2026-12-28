@@ -19,8 +19,7 @@ pub struct History {
 impl History {
     /// Records a sent line and ends any browsing.
     pub fn add(&mut self, line: &str) {
-        self.cursor = None;
-        self.draft.clear();
+        self.stop_browsing();
         if line.is_empty() || self.entries.last().is_some_and(|last| last == line) {
             return;
         }
@@ -30,16 +29,25 @@ impl History {
         self.entries.push(line.to_owned());
     }
 
+    /// Once the player edits a recalled command it is a new draft.
+    pub fn stop_browsing(&mut self) {
+        self.cursor = None;
+        self.draft.clear();
+    }
+
     /// The entries, oldest first.
     pub fn entries(&self) -> &[String] {
         &self.entries
     }
 
-    fn matches(&self, entry: &str) -> bool {
-        if self.anywhere {
-            entry.to_lowercase().contains(&self.draft.to_lowercase())
-        } else {
-            entry.starts_with(&self.draft)
+    fn matching(&self) -> impl Fn(&usize) -> bool {
+        let query = self.anywhere.then(|| self.draft.to_lowercase());
+        move |&index| {
+            let entry = &self.entries[index];
+            match &query {
+                Some(query) => entry.to_lowercase().contains(query),
+                None => entry.starts_with(&self.draft),
+            }
         }
     }
 
@@ -51,11 +59,11 @@ impl History {
 
     /// Replaces `input` with the previous entry containing what was typed.
     /// Repeating it goes further back.
-    pub fn search(&mut self, input: &mut String) {
-        self.back(input, true);
+    pub fn search(&mut self, input: &mut String) -> bool {
+        self.back(input, true)
     }
 
-    fn back(&mut self, input: &mut String, anywhere: bool) {
+    fn back(&mut self, input: &mut String, anywhere: bool) -> bool {
         let before = match self.cursor {
             Some(index) => index,
             None => {
@@ -64,13 +72,12 @@ impl History {
             }
         };
         self.anywhere = anywhere;
-        let found = (0..before)
-            .rev()
-            .find(|&index| self.matches(&self.entries[index]));
+        let found = (0..before).rev().find(self.matching());
         if let Some(index) = found {
             self.cursor = Some(index);
             input.clone_from(&self.entries[index]);
         }
+        found.is_some()
     }
 
     /// Replaces `input` with the next matching entry, or with what was
@@ -79,8 +86,7 @@ impl History {
         let Some(current) = self.cursor else {
             return;
         };
-        let found =
-            (current + 1..self.entries.len()).find(|&index| self.matches(&self.entries[index]));
+        let found = (current + 1..self.entries.len()).find(self.matching());
         match found {
             Some(index) => {
                 self.cursor = Some(index);
@@ -134,6 +140,14 @@ mod tests {
         let mut input = "zzz".to_owned();
         history.older(&mut input);
         assert_eq!(input, "zzz");
+    }
+
+    #[test]
+    fn search_can_find_a_command_equal_to_the_query() {
+        let mut history = history(&["look", "north"]);
+        let mut input = "look".to_owned();
+        assert!(history.search(&mut input));
+        assert!(!history.search(&mut input));
     }
 
     #[test]

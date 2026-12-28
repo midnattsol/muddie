@@ -332,7 +332,7 @@ impl Tab {
     /// What can be done with a folder, from its menu.
     fn folder_menu(&mut self, ui: &mut egui::Ui, kind: Kind, path: &str) {
         widgets::menu_width(ui);
-        if widgets::menu_item(ui, tr("Rename…"), "F2").clicked() {
+        if widgets::menu_item(ui, tr("Rename…"), crate::shortcuts::RENAME.written()).clicked() {
             self.start_renaming(path);
             ui.close();
         }
@@ -351,7 +351,8 @@ impl Tab {
             }
         }
         widgets::menu_separator(ui);
-        if widgets::menu_item(ui, tr("Delete folder"), tr("Del")).clicked() {
+        if widgets::menu_item(ui, tr("Delete folder"), crate::shortcuts::DELETE.written()).clicked()
+        {
             self.delete_folder(kind, path);
             ui.close();
         }

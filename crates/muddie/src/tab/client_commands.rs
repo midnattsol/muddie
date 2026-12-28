@@ -70,7 +70,7 @@ impl Tab {
     pub(in crate::tab) fn run_luau(&mut self, code: &str) -> bool {
         self.scripts.exec("lua", code);
         self.run_actions();
-        if self.palette.answer.is_empty() {
+        if self.palette.answer.is_empty() && self.palette.asking.is_none() {
             self.note(tr("Done."));
         }
         true

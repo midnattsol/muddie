@@ -27,40 +27,21 @@ impl Tab {
         let rule = &mut self.editor.draft.triggers[index];
         let (sample, patterns) = (&mut self.editor.sample, &mut self.editor.patterns);
         when(ui, rule, sample, patterns, &self.scripts);
-        self.trigger_does(ui, index);
-        let rule = &mut self.editor.draft.triggers[index];
-        also(ui, rule, &mut self.editor.extras_added.1, &text_panels);
-        delete
-    }
-
-    /// What it does: its commands, or its script, checked as it is typed.
-    fn trigger_does(&mut self, ui: &mut egui::Ui, index: usize) {
-        let name = list::rule_title(&self.editor.draft.triggers, index);
-        let rule = &mut self.editor.draft.triggers[index];
-        let mistake = if rule.luau {
-            self.editor.checks.of(&self.scripts, &rule.code)
-        } else {
-            None
-        };
-        let said = action_block(
+        self.rule_action(
             ui,
-            ActionEdit {
-                luau: &mut rule.luau,
-                commands: &mut rule.send,
-                code: &mut rule.code,
+            index,
+            |rules| &mut rules.triggers,
+            ActionHints {
                 matched: true,
                 commands_hint: "kill %1\nloot",
                 script_hint: "if m[1] ~= \"you\" then\n\tsend(\"assist \" .. m[1])\nend",
                 about_commands: tr("One command per line. %1, %2… are the groups of the pattern."),
                 about_script: tr("m holds the match, line the whole line."),
-                sizes: &mut self.editor.code,
-                name,
             },
-            mistake.as_ref(),
         );
-        if let Some(said) = said {
-            self.voice.say_now(&said);
-        }
+        let rule = &mut self.editor.draft.triggers[index];
+        also(ui, rule, &mut self.editor.extras_added.1, &text_panels);
+        delete
     }
 }
 
@@ -219,31 +200,32 @@ fn extra_row(
             // The names as wide as each other, so that what they take
             // lines up.
             let label = RichText::new(extra.label()).color(theme.text);
-            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                ui.set_width(150.0);
-                ui.add(Label::new(label).selectable(false).truncate());
-            });
+            let words = ui
+                .with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.set_width(150.0);
+                    ui.add(Label::new(label).selectable(false).truncate())
+                })
+                .inner;
             ui.scope(|ui| {
                 ui.set_width(ui.available_width());
-                match extra {
-                    Extra::Speak => {
-                        widgets::text_box(ui, &mut rule.when.speak, tr("%1 is here"));
-                    }
-                    Extra::Sound => {
-                        widgets::text_box(ui, &mut rule.when.sound, "alert.ogg");
-                    }
-                    Extra::Highlight => super::detail::swatches(ui, &mut rule.when.highlight),
+                let control = match extra {
+                    Extra::Speak => widgets::text_box(ui, &mut rule.when.speak, tr("%1 is here")),
+                    Extra::Sound => widgets::text_box(ui, &mut rule.when.sound, "alert.ogg"),
+                    Extra::Panel => panel_choice(ui, &mut rule.when.panel, text_panels),
+                    Extra::Highlight => return super::detail::swatches(ui, extra.label(), &mut rule.when.highlight, None),
                     Extra::Gag => {
                         let text =
                             RichText::new(tr("The line is not shown.")).color(theme.text_dim);
                         ui.label(text);
+                        return;
                     }
                     Extra::Silence => {
                         let said = tr("The line is shown, and read back with the review keys, but not read aloud as it comes.");
                         ui.label(RichText::new(said).color(theme.text_dim));
+                        return;
                     }
-                    Extra::Panel => panel_choice(ui, &mut rule.when.panel, text_panels),
-                }
+                };
+                widgets::named_by(ui, &control, &words, extra.label());
             });
         },
         |_, ui| {
@@ -255,7 +237,7 @@ fn extra_row(
 }
 
 /// The panel of text it shows its line in.
-fn panel_choice(ui: &mut egui::Ui, panel: &mut String, text_panels: &[String]) {
+fn panel_choice(ui: &mut egui::Ui, panel: &mut String, text_panels: &[String]) -> egui::Response {
     let choices: Vec<(String, String)> = (text_panels.iter())
         .map(|name| (name.clone(), name.clone()))
         .collect();
@@ -264,7 +246,7 @@ fn panel_choice(ui: &mut egui::Ui, panel: &mut String, text_panels: &[String]) {
             true => tr("Choose a panel").to_owned(),
             false => panel,
         }
-    });
+    })
 }
 
 impl Extra {

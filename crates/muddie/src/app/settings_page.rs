@@ -53,7 +53,6 @@ impl App {
         }
         let before = self.settings.clone();
         let mut open = true;
-        let height = (ctx.content_rect().height() - 160.0).clamp(300.0, 620.0);
         widgets::dialog(
             ctx,
             "settings",
@@ -69,6 +68,7 @@ impl App {
                     self.open_settings(Section::ALL[chosen]);
                 }
                 ui.add_space(size::GAP_M);
+                let height = ui.available_height().min(620.0);
                 egui::ScrollArea::vertical()
                     .id_salt(("settings", self.settings_section))
                     .max_height(height)
@@ -78,6 +78,7 @@ impl App {
                         widgets::keep_clear_of_bar(ui);
                         ui.spacing_mut().item_spacing.y = size::GAP_S;
                         self.settings_page(ui);
+                        widgets::reveal_focus(ui);
                         if let Some(error) = &self.settings_error {
                             widgets::problem_note(ui, error);
                         }
@@ -224,7 +225,10 @@ fn font_choice(ui: &mut Ui, settings: &mut Settings) -> egui::Response {
         Some(_) => tr("System fonts"),
         None => tr("Loading…"),
     };
-    let groups = [(tr("Included fonts"), included), (system_heading, system)];
+    let groups = [
+        (tr("Included fonts"), included.as_slice()),
+        (system_heading, system.as_slice()),
+    ];
     let mut family = settings.font_family.clone();
     let response = widgets::choose_in(ui, "font", &mut family, &groups, shown);
     if response.changed() {

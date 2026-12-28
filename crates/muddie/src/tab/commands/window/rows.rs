@@ -21,7 +21,8 @@ pub(super) fn group_heading(ui: &mut egui::Ui, text: &str, asked: bool) {
         };
         ui.add(
             egui::Label::new(RichText::new(text).font(font).color(theme.text_faint))
-                .selectable(false),
+                .selectable(false)
+                .truncate(),
         );
     });
     ui.add_space(4.0);
@@ -63,9 +64,10 @@ pub(super) fn answered(ui: &mut egui::Ui, text: &str, problem: bool) {
 pub(super) fn keys_at_the_foot(ui: &mut egui::Ui, chosen: Option<&Item>, asking: bool) {
     let theme = theme::current();
     ui.add_space(6.0);
-    ui.horizontal(|ui| {
-        ui.add_space(12.0);
-        ui.spacing_mut().item_spacing.x = 6.0;
+    let compact = ui.available_width() < 480.0;
+    ui.horizontal_wrapped(|ui| {
+        ui.add_space(if compact { 4.0 } else { 12.0 });
+        ui.spacing_mut().item_spacing.x = if compact { 4.0 } else { 6.0 };
         let place = chosen.is_some_and(|item| matches!(item.act, Some(Act::Place(_))));
         let more = asking && chosen.is_some();
         let keys = [
@@ -79,11 +81,16 @@ pub(super) fn keys_at_the_foot(ui: &mut egui::Ui, chosen: Option<&Item>, asking:
             let chip = RichText::new(keys)
                 .font(theme::font(Weight::Medium, 11.0))
                 .color(theme.text_dim);
-            egui::Frame::new()
-                .stroke(egui::Stroke::new(1.0, theme.border))
-                .corner_radius(egui::CornerRadius::same(4))
-                .inner_margin(egui::Margin::symmetric(5, 1))
-                .show(ui, |ui| ui.add(egui::Label::new(chip).selectable(false)));
+            let key = egui::Label::new(chip).selectable(false);
+            if compact {
+                ui.add(key);
+            } else {
+                egui::Frame::new()
+                    .stroke(egui::Stroke::new(1.0, theme.border))
+                    .corner_radius(egui::CornerRadius::same(4))
+                    .inner_margin(egui::Margin::symmetric(5, 1))
+                    .show(ui, |ui| ui.add(key));
+            }
             let words = RichText::new(does)
                 .font(theme::font(Weight::Regular, 11.5))
                 .color(theme.text_faint);
@@ -107,7 +114,12 @@ pub(super) fn palette_row(ui: &mut egui::Ui, item: &Item, chosen: bool) -> egui:
         true => usage.clone(),
         false => format!("{usage}. {about}"),
     };
-    widgets::chosen_info(&row, egui::Role::ListItem, true, chosen, said);
+    widgets::chosen_info(&row, egui::Role::ListItem, true, chosen, &said);
+    let (glyph, keys) = look_of(item);
+    widgets::shortcut_for(&row, keys);
+    if !ui.is_rect_visible(rect) {
+        return row;
+    }
     if chosen || row.hovered() {
         let fill = match chosen {
             true => theme.accent.gamma_multiply(0.18),
@@ -117,7 +129,6 @@ pub(super) fn palette_row(ui: &mut egui::Ui, item: &Item, chosen: bool) -> egui:
             .rect_filled(rect, egui::CornerRadius::same(8), fill);
     }
     let inside = rect.shrink2(egui::vec2(14.0, 0.0));
-    let (glyph, keys) = look_of(item);
     let painter = ui.painter().with_clip_rect(inside);
     // The keys first, at the right, for the rest to know its room.
     let end = paint_keys(&painter, inside, keys, &theme);
@@ -133,11 +144,21 @@ pub(super) fn palette_row(ui: &mut egui::Ui, item: &Item, chosen: bool) -> egui:
             theme.text_faint
         },
     );
-    let (start, width) = paint_usage(ui, item, inside, end, &theme);
-    // What it is for, in what room is left, cut short with an ellipsis.
-    let room = end - (start + width + 14.0);
-    if !about.is_empty() && room > 40.0 {
-        paint_about(ui, about, inside, (start + width + 14.0, room), &theme);
+    let (after, mut elided) = paint_usage(ui, item, inside, end, &theme);
+    if !about.is_empty() {
+        let room = inside.with_min_x(after + 14.0).with_max_x(end);
+        elided |= room.width() <= 40.0
+            || widgets::paint_line(
+                &painter,
+                room,
+                about,
+                theme::font(Weight::Regular, 13.0),
+                theme.text_faint,
+            )
+            .is_none();
+    }
+    if elided {
+        return widgets::name_tip(row, &said);
     }
     row
 }
@@ -171,16 +192,15 @@ fn paint_keys(
     end
 }
 
-/// What the row is, whole, after its picture, up to `end`. Returns where
-/// it starts and how wide it is.
+/// Return the right edge of the painted words and whether they were shortened.
 fn paint_usage(
     ui: &mut egui::Ui,
     item: &Item,
     inside: egui::Rect,
     end: f32,
     theme: &theme::Theme,
-) -> (f32, f32) {
-    // What it is, whole: the words of a command typed as they are, and
+) -> (f32, bool) {
+    // What it is: the words of a command typed as they are, and
     // what it is given dimmer.
     let start = inside.left() + 28.0;
     let mut job = egui::text::LayoutJob::default();
@@ -198,37 +218,15 @@ fn paint_usage(
             egui::TextFormat::simple(typed.clone(), colour),
         );
     }
-    let usage = ui.fonts_mut(|fonts| fonts.layout_job(job));
+    job.wrap = egui::text::TextWrapping::truncate_at_width((end - start).max(0.0));
+    let usage = ui.painter().layout_job(job);
     let at = egui::pos2(start, inside.center().y - usage.size().y / 2.0);
-    let width = usage.size().x;
+    let after = start + usage.size().x;
+    let elided = usage.elided;
     ui.painter()
         .with_clip_rect(inside.with_max_x(end))
         .galley(at, usage, theme.text);
-    (start, width)
-}
-
-/// What the row is for, from `x` in `room`, cut short with an ellipsis.
-fn paint_about(
-    ui: &mut egui::Ui,
-    about: &str,
-    inside: egui::Rect,
-    place: (f32, f32),
-    theme: &theme::Theme,
-) {
-    let (x, room) = place;
-    let mut job = egui::text::LayoutJob::single_section(
-        about.to_owned(),
-        egui::TextFormat::simple(theme::font(Weight::Regular, 13.0), theme.text_faint),
-    );
-    job.wrap = egui::text::TextWrapping {
-        max_width: room,
-        max_rows: 1,
-        break_anywhere: true,
-        overflow_character: Some('…'),
-    };
-    let about = ui.fonts_mut(|fonts| fonts.layout_job(job));
-    let at = egui::pos2(x, inside.center().y - about.size().y / 2.0);
-    ui.painter().galley(at, about, theme.text_faint);
+    (after, elided)
 }
 
 /// The picture of something the palette lists, by what it does, and the
@@ -247,7 +245,10 @@ fn look_of(item: &Item) -> (widgets::Glyph, &'static str) {
         Act::App(request) => match request {
             AppRequest::NewSession => (Glyph::Plus, crate::shortcuts::NEW_SESSION.written()),
             AppRequest::CloseSession => (Glyph::Close, crate::shortcuts::CLOSE_SESSION.written()),
-            AppRequest::Settings(_) => (Glyph::Settings, crate::shortcuts::SETTINGS.written()),
+            AppRequest::Settings(crate::app::Section::General) => {
+                (Glyph::Settings, crate::shortcuts::SETTINGS.written())
+            }
+            AppRequest::Settings(_) => (Glyph::Settings, ""),
             AppRequest::Shortcuts => (Glyph::Key, ""),
             AppRequest::Profiles
             | AppRequest::NewProfile

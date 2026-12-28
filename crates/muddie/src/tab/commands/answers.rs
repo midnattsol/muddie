@@ -42,7 +42,7 @@ impl Tab {
     /// Carries out a command of the client asked from the map, and shows
     /// what it answers. Returns whether it was one.
     pub(in crate::tab) fn run_command(&mut self, line: &str) -> bool {
-        self.run_command_from(line, false)
+        self.run_command_from(line, false, None)
     }
 
     /// Carries out a command of the client and shows what it answers where
@@ -50,14 +50,20 @@ impl Tab {
     /// over the corner as the client says anything; a list, in the
     /// palette, under the command, to read and to choose from. Returns
     /// whether it was one.
-    pub(in crate::tab) fn run_command_from(&mut self, line: &str, from_palette: bool) -> bool {
-        self.palette.results = None;
-        self.palette.title = None;
-        self.palette.message = None;
-        self.palette.cache = None;
-        self.palette.chosen = 0;
+    pub(super) fn run_command_from(
+        &mut self,
+        line: &str,
+        from_palette: bool,
+        title: Option<String>,
+    ) -> bool {
+        self.palette.reset_search();
         let mut ours = false;
         let (said, failed) = self.answer_of(|tab| ours = tab.do_client_command(line));
+        // A script can open a new question. Its choices take precedence
+        // over any messages the command itself produced.
+        if self.palette.asking.is_some() {
+            return ours;
+        }
         let list = said.len() > 1 || said.iter().any(|said| said.run.is_some());
         match (said.first(), list, from_palette) {
             (None, ..) => {}
@@ -83,8 +89,7 @@ impl Tab {
                 });
                 self.palette.results = Some(items.collect());
                 // Under what was chosen, by its name; never the line.
-                self.palette.title = self.palette.doing.take();
-                self.palette.query.clear();
+                self.palette.title = title;
                 self.palette.open = true;
             }
         }

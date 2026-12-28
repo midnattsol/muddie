@@ -43,8 +43,10 @@ impl Tab {
         {
             self.editor.folder = None;
         }
-        self.moved_by_keys(ui, &rows, &folders);
-        self.choosing_keys(ui, &items);
+        if !self.overlay_open(ui.ctx()) {
+            self.moved_by_keys(ui, &rows, &folders);
+            self.choosing_keys(ui, &items);
+        }
         egui::ScrollArea::vertical()
             .auto_shrink(false)
             .show(ui, |ui| {

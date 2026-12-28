@@ -93,12 +93,25 @@ impl App {
         let mut asked = None;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = theme::tokens::SPACE_XS;
-            for index in 0..self.tabs.len() {
-                if let Some(action) = self.session_tab(ui, index) {
-                    asked = Some((index, action));
-                }
-            }
-            if widgets::sign_button(ui, "+", tr("New session"), false).clicked() {
+            // The new-session button and the bell remain in reach however
+            // many sessions are open. Only the tabs scroll horizontally.
+            let status = (ui.available_width() * 0.3).min(320.0);
+            let room = ui.available_width() - 2.0 * theme::size::ICON_BUTTON - status - 20.0;
+            egui::ScrollArea::horizontal()
+                .id_salt("sessions")
+                .min_scrolled_width(0.0)
+                .max_width(room.max(0.0))
+                .show(ui, |ui| {
+                    for index in 0..self.tabs.len() {
+                        if let Some(action) = self.session_tab(ui, index) {
+                            asked = Some((index, action));
+                        }
+                    }
+                    widgets::reveal_focus(ui);
+                });
+            let new_session = widgets::sign_button(ui, "+", tr("New session"), false);
+            widgets::shortcut_for(&new_session, crate::shortcuts::NEW_SESSION.written());
+            if new_session.clicked() {
                 self.new_tab(ui.ctx());
             }
             let active = self.active;
@@ -143,7 +156,7 @@ impl App {
                 bottom: 3,
             });
         let mut asked = None;
-        frame.show(ui, |ui| {
+        let shown = frame.show(ui, |ui| {
             ui.spacing_mut().item_spacing.x = 7.0;
             widgets::status_dot(ui, dot);
             let name = session_name(ui, &title, &state, active, unread);
@@ -158,6 +171,21 @@ impl App {
                 asked = Some(SessionAction::Close);
             }
         });
+        if active {
+            // A tab can grow when a new session gets its title. Measure in
+            // content coordinates so manual scrolling never pulls it back.
+            let rect = shown.response.rect;
+            let position = (
+                index,
+                (rect.right() - ui.max_rect().left()).round(),
+                ui.clip_rect().width(),
+            );
+            let key = ui.make_persistent_id("shown session");
+            if ui.data(|data| data.get_temp(key)) != Some(position) {
+                ui.data_mut(|data| data.insert_temp(key, position));
+                ui.scroll_to_rect_animation(rect, None, egui::style::ScrollAnimation::none());
+            }
+        }
         asked
     }
 
@@ -198,11 +226,21 @@ fn session_name(
     let label = RichText::new(title)
         .font(theme::font(weight, 12.5))
         .color(colour);
-    let name = ui.add(
-        egui::Label::new(label)
-            .selectable(false)
-            .sense(Sense::click()),
-    );
+    let width = (ui.clip_rect().width() - 58.0).clamp(40.0, 250.0);
+    let name = ui
+        .allocate_ui_with_layout(
+            egui::vec2(width, 18.0),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.add(
+                    egui::Label::new(label)
+                        .selectable(false)
+                        .truncate()
+                        .sense(Sense::click()),
+                )
+            },
+        )
+        .inner;
     let name = widgets::name_tip(name, state);
     if name.has_focus() {
         widgets::paint_focus_ring(
@@ -272,9 +310,7 @@ fn session_menu(
 /// each with when it was said, to read again or copy, and the plugin
 /// offered for the MUD, to turn on there. Opened with the keyboard, the
 /// keyboard goes to the first of them.
-/// The bell with the list of messages, and what is offered with them: a
-/// plugin for the MUD, and a newer Muddie, `upgrade`, whose answer it
-/// returns.
+/// Returns the answer to an upgrade offer, if any.
 fn messages(ui: &mut Ui, tab: &mut Tab, upgrade: Option<&(String, String)>) -> Option<bool> {
     let theme = theme::current();
     let (said, unread) = tab.messages();
@@ -283,20 +319,23 @@ fn messages(ui: &mut Ui, tab: &mut Tab, upgrade: Option<&(String, String)>) -> O
         count => crate::i18n::trn("Messages, {0} new", "Messages, {0} new", count as u64),
     };
     let bell = widgets::icon_button(ui, widgets::Icon::Bell, &label, false);
+    widgets::shortcut_for(&bell, crate::shortcuts::MESSAGES.written());
     if unread > 0 {
         let at = bell.rect.right_top() + egui::vec2(-7.0, 7.0);
         ui.painter().circle_filled(at, 3.5, theme.accent);
     }
     let popup = egui::Popup::default_response_id(&bell);
     let was_open = egui::Popup::is_id_open(ui.ctx(), popup);
-    if ui.input_mut(|input| crate::shortcuts::MESSAGES.pressed(input)) {
+    if !tab.overlay_open(ui.ctx())
+        && ui.input_mut(|input| crate::shortcuts::MESSAGES.pressed(input))
+    {
         egui::Popup::toggle_id(ui.ctx(), popup);
     }
-    let said: Vec<_> = said.iter().rev().take(60).cloned().collect();
-    let offered = tab.plugin_offered();
     let mut asked = Asked::default();
-    let shown = crate::widgets::menu_of(&bell).width(420.0).show(|ui| {
-        asked = messages_list(ui, &said, (offered.as_ref(), upgrade));
+    let width = (ui.ctx().content_rect().width() - 32.0).clamp(0.0, 420.0);
+    let shown = crate::widgets::menu_of(&bell).width(width).show(|ui| {
+        let offered = tab.plugin_offered();
+        asked = messages_list(ui, said, (offered.as_ref(), upgrade));
     });
     if shown.is_some() {
         tab.messages_read();
@@ -446,7 +485,7 @@ fn messages_list(
             widgets::keep_clear_of_bar(ui);
             let list = egui::UiBuilder::new().accessibility_role(egui::accesskit::Role::List);
             ui.scope_builder(list, |ui| {
-                for (index, message) in said.iter().enumerate() {
+                for (index, message) in said.iter().rev().take(60).enumerate() {
                     message_row(ui, (index, message), copy_hint, &theme, &mut asked);
                 }
             });

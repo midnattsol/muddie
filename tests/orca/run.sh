@@ -241,6 +241,30 @@ if since | grep -aqF "Nobody hears this."; then
     failures=$((failures + 1))
 fi
 
+# Follow focus into a nested dialog and back again in a small window.
+xdotool windowsize "$window" 640 400
+remember
+keys ctrl+k
+sleep 1
+type_text "profiles"
+sleep 1
+keys Return
+expect "the profiles dialog is named" "SPEECH OUTPUT: 'Profiles dialog"
+expect "profiles starts at its close button" "SPEECH OUTPUT: 'Close button'"
+remember
+keys Tab
+expect "the first profile can be created by keyboard" "SPEECH OUTPUT: 'New profile button'"
+remember
+keys Return
+expect "the new profile dialog is named" "SPEECH OUTPUT: 'New profile dialog"
+expect "the game picker has focus" "SPEECH OUTPUT: 'Game combo box'"
+remember
+keys Escape
+expect "cancelling returns to the new profile button" "SPEECH OUTPUT: 'New profile button'"
+remember
+keys Escape
+expect "leaving profiles returns to the game" "SPEECH OUTPUT: 'Command entry"
+
 if [ "$failures" -gt 0 ]; then
     keep=1
     echo "$failures failed; the logs are in $work"

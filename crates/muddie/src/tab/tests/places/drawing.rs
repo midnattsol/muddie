@@ -54,6 +54,39 @@ fn a_very_large_area_is_tidied_only_once_the_user_says_so() {
     assert_eq!(last_said(app), "The map is as tidy as it gets.");
 }
 
+#[test]
+fn the_colour_picker_has_one_tab_stop_and_uses_arrows() {
+    use egui::accesskit::Role;
+    let mut harness = window(None);
+    harness.state_mut().tab_mut().open_map_appearance();
+    harness.run_steps(3);
+    harness.get_by_role_and_label(Role::RadioGroup, "Colour");
+    let usual = "The theme's colour";
+    harness.get_by_label(usual).focus();
+    harness.run_steps(2);
+    for (key, colour) in [
+        (Key::ArrowRight, "red"),
+        (Key::End, "white"),
+        (Key::Home, usual),
+    ] {
+        harness.key_press(key);
+        harness.run_steps(2);
+        let picked = harness.get_by_role_and_label(Role::RadioButton, colour);
+        assert!(picked.is_focused(), "{colour}");
+        assert_eq!(
+            picked.accesskit_node().toggled(),
+            Some(egui::accesskit::Toggled::True)
+        );
+    }
+    harness.key_press(Key::Tab);
+    harness.run_steps(2);
+    assert!(
+        !harness
+            .get_all_by_role(Role::RadioButton)
+            .any(|button| button.is_focused())
+    );
+}
+
 /// The appearance of the map, from its menu, and of a room, from the
 /// room's: for it, or for every room called as it is; a room of no colour
 /// or shape of its own takes the map's.
@@ -84,11 +117,18 @@ fn the_appearance_of_the_map_and_of_rooms_is_chosen() {
     harness.state_mut().tab_mut().open_look(called[1]);
     harness.run_steps(2);
     harness.get_by_label("Diamond").click();
-    harness.get_by_label("A character or two").click();
-    harness.run_steps(1);
-    harness.get_by_label("A character or two").type_text("~");
     harness
-        .get_by_label(&format!("All {} rooms called Dunas", called.len()))
+        .get_by_role_and_label(egui::accesskit::Role::TextInput, "Written in it")
+        .click();
+    harness.run_steps(1);
+    harness
+        .get_by_role_and_label(egui::accesskit::Role::TextInput, "Written in it")
+        .type_text("~");
+    harness
+        .get_by_role_and_label(
+            egui::accesskit::Role::Switch,
+            &format!("All {} rooms called Dunas", called.len()),
+        )
         .click();
     harness.run_steps(1);
     harness.get_by_label("Apply").click();
